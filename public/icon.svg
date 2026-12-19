@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <polygon
+    points="32,4 58,19 58,45 32,60 6,45 6,19"
+    stroke="#FFFFFF"
+    stroke-width="4.2"
+    stroke-linejoin="round"
+  />
+  <polygon
+    points="32,14 48,42 16,42"
+    stroke="#FFFFFF"
+    stroke-width="3.6"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M32 4V14M58 19L48 42M6 19L16 42M32 60L16 42M32 60L48 42"
+    stroke="#FFFFFF"
+    stroke-width="2.6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

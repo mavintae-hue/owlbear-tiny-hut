@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+:root {
+  --bg-void: #0f1117;
+  --bg-panel: #171b24;
+  --bg-raised: #202634;
+  --ink-primary: #f2efe9;
+  --ink-muted: #939cae;
+  --amber-forge: #e8a838;
+  --arcane-violet: #8b6ce8;
+  --ember-crit: #e0533c;
+  --border-subtle: #283042;
+}
+
+@theme inline {
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+}
+
+/* Keep html/body transparent so /arena renders cleanly over the Owlbear battlemap */
+html,
+body {
+  background: transparent;
+  color: var(--ink-primary);
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.font-display {
+  font-family: var(--font-display), Georgia, serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+#tinyhut-dice-box,
+#tinyhut-dice-box canvas {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  display: block;
+  pointer-events: none !important;
+  background: transparent !important;
+}
+
+@keyframes splashPop {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.92);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0) scale(1.03);
+  }
+  25% {
+    transform: translateY(0) scale(1);
+  }
+  88% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}
+
+.animate-splash-pop {
+  animation: splashPop 4.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-splash-pop {
+    animation: none;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-void);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #43506b;
+}

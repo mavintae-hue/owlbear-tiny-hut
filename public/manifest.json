@@ -1,0 +1,16 @@
+{
+  "name": "Evil DM's Tiny Hut",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "author": "mavintae-hue",
+  "description": "Multi-dice D&D presets, damage-type breakdowns, PDF character sheet roller, and transparent 3D battlemap dice for Owlbear Rodeo.",
+  "icon": "/icon.svg",
+  "background_url": "/background",
+  "action": {
+    "title": "Evil DM's Tiny Hut",
+    "icon": "/icon.svg",
+    "popover": "/",
+    "height": 680,
+    "width": 440
+  }
+}
