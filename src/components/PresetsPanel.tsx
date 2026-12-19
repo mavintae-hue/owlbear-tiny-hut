@@ -102,13 +102,18 @@ export default function PresetsPanel({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing || !editing.name.trim()) return;
+    const safeGroups =
+      editing.groups.length > 0 ? editing.groups : [createEmptyGroup(6, "slashing")];
     onSavePreset({
       ...editing,
       name: editing.name.trim(),
       range: editing.range.trim() || "5 ft.",
       notes: editing.notes.trim(),
-      groups:
-        editing.groups.length > 0 ? editing.groups : [createEmptyGroup(6, "slashing")],
+      groups: safeGroups,
+      upcastDiceCount: editing.spellLevel ? (editing.upcastDiceCount ?? 1) : undefined,
+      upcastDieSides: editing.spellLevel
+        ? (editing.upcastDieSides ?? safeGroups[0].sides)
+        : undefined,
     });
     setEditing(null);
   };
@@ -277,9 +282,14 @@ export default function PresetsPanel({
                 value={editing.spellLevel ?? ""}
                 onChange={(e) => {
                   const v = parseInt(e.target.value, 10);
+                  const valid = v >= 1 && v <= 9 ? v : undefined;
                   setEditing({
                     ...editing,
-                    spellLevel: v >= 1 && v <= 9 ? v : undefined,
+                    spellLevel: valid,
+                    upcastDiceCount: valid ? (editing.upcastDiceCount ?? 1) : undefined,
+                    upcastDieSides: valid
+                      ? (editing.upcastDieSides ?? editing.groups[0]?.sides ?? 6)
+                      : undefined,
                   });
                 }}
                 className="w-10 bg-transparent text-right font-bold tabular-nums text-[#C4B5FD] focus:outline-none"
