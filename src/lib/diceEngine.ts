@@ -1,6 +1,7 @@
-import { CRIT_BANTER, DAMAGE_TYPE_META, FAIL_BANTER } from "./constants";
+import { CRIT_BANTER, DAMAGE_TYPE_META, DEFAULT_BUFFS, FAIL_BANTER } from "./constants";
 import {
   ActionPreset,
+  CombatBuffs,
   CritRule,
   DamageDiceGroup,
   DamageType,
@@ -54,11 +55,6 @@ export function formatPresetFormula(preset: ActionPreset): string {
   return parts.join(" + ").replace(/\+ -/g, "- ") || "1d6";
 }
 
-/**
- * Builds deterministic @3d-dice/dice-box-threejs notation:
- * Example: [{ notation: "1d8", rolls: [6] }, { notation: "2d6", rolls: [4, 5] }]
- *   -> "1d8+2d6@6,4,5"
- */
 function buildForcedNotation(
   entries: { count: number; sides: number; rolls: number[] }[]
 ): string {
@@ -71,8 +67,12 @@ function buildForcedNotation(
 
 function rollHitInternal(
   hitBonus: number,
-  mode: HitMode
-): { hit: HitRollBreakdown; dieEntry: { count: number; sides: number; rolls: number[] } } {
+  mode: HitMode,
+  bonusD4Label?: string
+): {
+  hit: HitRollBreakdown;
+  dieEntries: { count: number; sides: number; rolls: number[] }[];
+} {
   const count = mode === "normal" ? 1 : 2;
   const rawRolls = Array.from({ length: count }, () => rollDie(20));
   const chosen =
@@ -82,40 +82,100 @@ function rollHitInternal(
       ? Math.min(...rawRolls)
       : rawRolls[0];
 
+  const dieEntries: { count: number; sides: number; rolls: number[] }[] = [
+    { count, sides: 20, rolls: rawRolls },
+  ];
+
+  const bonusDice: { label: string; roll: number }[] = [];
+  let extra = 0;
+  if (bonusD4Label) {
+    const r4 = rollDie(4);
+    bonusDice.push({ label: bonusD4Label, roll: r4 });
+    dieEntries.push({ count: 1, sides: 4, rolls: [r4] });
+    extra += r4;
+  }
+
   return {
     hit: {
       chosen,
       rawRolls,
+      bonusDice: bonusDice.length > 0 ? bonusDice : undefined,
       modifier: hitBonus,
-      total: chosen + hitBonus,
+      total: chosen + hitBonus + extra,
       mode,
       isNat20: chosen === 20,
       isNat1: chosen === 1,
     },
-    dieEntry: { count, sides: 20, rolls: rawRolls },
+    dieEntries,
   };
 }
 
 function rollDamageInternal(
-  groups: DamageDiceGroup[],
-  flatModifier: number,
+  preset: ActionPreset,
   isCrit: boolean,
-  critRule: CritRule
+  critRule: CritRule,
+  buffs: CombatBuffs = DEFAULT_BUFFS,
+  castLevel?: number
 ): {
   breakdowns: RollGroupBreakdown[];
   dieEntries: { count: number; sides: number; rolls: number[] }[];
+  flatMod: number;
   total: number;
+  buffLabels: string[];
 } {
-  const safeGroups =
-    groups.length > 0
-      ? groups
+  const baseGroups: DamageDiceGroup[] =
+    preset.groups.length > 0
+      ? preset.groups.map((g) => ({ ...g }))
       : [{ id: "fallback", count: 1, sides: 6 as DieSides, damageType: "slashing" as DamageType }];
+
+  // Apply Spell Upcasting if castLevel > preset.spellLevel
+  if (
+    preset.spellLevel &&
+    castLevel &&
+    castLevel > preset.spellLevel &&
+    preset.upcastDiceCount &&
+    preset.upcastDiceCount > 0
+  ) {
+    const extraLevels = castLevel - preset.spellLevel;
+    const extraCount = extraLevels * preset.upcastDiceCount;
+    const upcastSides = preset.upcastDieSides ?? baseGroups[0].sides;
+    if (baseGroups[0].sides === upcastSides) {
+      baseGroups[0] = { ...baseGroups[0], count: baseGroups[0].count + extraCount };
+    } else {
+      baseGroups.push({
+        id: "upcast-extra",
+        count: extraCount,
+        sides: upcastSides,
+        damageType: baseGroups[0].damageType,
+      });
+    }
+  }
+
+  const buffLabels: string[] = [];
+
+  // Apply Hunter's Mark / Hex (+1d6) on weapon/attack presets
+  if (buffs.huntersMark && preset.hasHit) {
+    baseGroups.push({
+      id: "buff-mark",
+      count: 1,
+      sides: 6,
+      damageType: "custom",
+      customLabel: "Mark/Hex",
+    });
+    buffLabels.push("Mark/Hex +1d6");
+  }
+
+  let flatMod = preset.flatModifier;
+  if (buffs.rage && preset.hasHit) {
+    flatMod += 2;
+    buffLabels.push("Rage +2");
+  }
 
   const breakdowns: RollGroupBreakdown[] = [];
   const dieEntries: { count: number; sides: number; rolls: number[] }[] = [];
-  let sum = flatModifier;
+  let sum = flatMod;
 
-  for (const g of safeGroups) {
+  for (const g of baseGroups) {
     const baseCount = Math.max(1, Math.min(20, Math.round(g.count)));
     const diceToRoll = isCrit && critRule === "double" ? baseCount * 2 : baseCount;
     const crunchyBonus = isCrit && critRule === "crunchy" ? baseCount * g.sides : 0;
@@ -136,15 +196,20 @@ function rollDamageInternal(
     dieEntries.push({ count: diceToRoll, sides: g.sides, rolls });
   }
 
-  return { breakdowns, dieEntries, total: sum };
+  return { breakdowns, dieEntries, flatMod, total: sum, buffLabels };
 }
 
 export function buildHitRoll(
   preset: ActionPreset,
   mode: HitMode,
-  identity: RollerIdentity
+  identity: RollerIdentity,
+  buffs: CombatBuffs = DEFAULT_BUFFS
 ): RollPayload {
-  const { hit, dieEntry } = rollHitInternal(preset.hitBonus, mode);
+  const { hit, dieEntries } = rollHitInternal(
+    preset.hitBonus,
+    mode,
+    buffs.bless ? "Bless" : undefined
+  );
   const kind: RollKind =
     mode === "adv" ? "hit_adv" : mode === "disadv" ? "hit_disadv" : "hit_normal";
 
@@ -153,8 +218,12 @@ export function buildHitRoll(
     ...identity,
     actionName: `${preset.name} (Hit)`,
     kind,
-    forcedNotation: buildForcedNotation([dieEntry]),
-    formulaLabel: `${mode === "normal" ? "1d20" : "2d20"} ${formatSigned(preset.hitBonus)}`,
+    sourcePresetId: preset.id,
+    activeBuffLabels: buffs.bless ? ["Bless +1d4"] : undefined,
+    forcedNotation: buildForcedNotation(dieEntries),
+    formulaLabel: `${mode === "normal" ? "1d20" : "2d20"} ${formatSigned(preset.hitBonus)}${
+      buffs.bless ? " + 1d4" : ""
+    }`,
     hitResult: hit,
     grandTotal: hit.total,
     isNat20: hit.isNat20,
@@ -172,24 +241,37 @@ export function buildDamageRoll(
   preset: ActionPreset,
   isCrit: boolean,
   critRule: CritRule,
-  identity: RollerIdentity
+  identity: RollerIdentity,
+  buffs: CombatBuffs = DEFAULT_BUFFS,
+  castLevel?: number
 ): RollPayload {
-  const { breakdowns, dieEntries, total } = rollDamageInternal(
-    preset.groups,
-    preset.flatModifier,
+  const { breakdowns, dieEntries, flatMod, total, buffLabels } = rollDamageInternal(
+    preset,
     isCrit,
-    critRule
+    critRule,
+    buffs,
+    castLevel
   );
+
+  const lvlTag =
+    preset.spellLevel && castLevel && castLevel > preset.spellLevel
+      ? ` (Lv ${castLevel})`
+      : "";
 
   return {
     id: makeRollId(),
     ...identity,
-    actionName: isCrit ? `${preset.name} (CRIT!)` : `${preset.name} (Damage)`,
+    actionName: isCrit
+      ? `${preset.name}${lvlTag} (CRIT!)`
+      : `${preset.name}${lvlTag} (Damage)`,
     kind: isCrit ? "damage_crit" : "damage_normal",
+    sourcePresetId: preset.id,
+    castLevel,
+    activeBuffLabels: buffLabels.length > 0 ? buffLabels : undefined,
     forcedNotation: buildForcedNotation(dieEntries),
     formulaLabel: formatPresetFormula(preset),
     damageGroups: breakdowns,
-    damageFlatModifier: preset.flatModifier,
+    damageFlatModifier: flatMod,
     damageTotal: total,
     grandTotal: total,
     isNat20: false,
@@ -198,37 +280,40 @@ export function buildDamageRoll(
   };
 }
 
-/**
- * Rolls Hit (d20 or 2d20) AND all mixed damage dice in a single 3D throw.
- * Automatically upgrades damage to a Critical Hit when the Hit d20 lands on Natural 20!
- */
 export function buildComboRoll(
   preset: ActionPreset,
   hitMode: HitMode,
   critRule: CritRule,
-  identity: RollerIdentity
+  identity: RollerIdentity,
+  buffs: CombatBuffs = DEFAULT_BUFFS,
+  castLevel?: number
 ): RollPayload {
-  const { hit, dieEntry: hitEntry } = rollHitInternal(preset.hitBonus, hitMode);
-  const { breakdowns, dieEntries, total } = rollDamageInternal(
-    preset.groups,
-    preset.flatModifier,
-    hit.isNat20,
-    critRule
+  const { hit, dieEntries: hitEntries } = rollHitInternal(
+    preset.hitBonus,
+    hitMode,
+    buffs.bless ? "Bless" : undefined
   );
+  const { breakdowns, dieEntries: dmgEntries, flatMod, total, buffLabels } =
+    rollDamageInternal(preset, hit.isNat20, critRule, buffs, castLevel);
 
   const kind: RollKind =
     hitMode === "adv" ? "combo_adv" : hitMode === "disadv" ? "combo_disadv" : "combo";
+
+  const allBuffs = [...(buffs.bless ? ["Bless +1d4"] : []), ...buffLabels];
 
   return {
     id: makeRollId(),
     ...identity,
     actionName: hit.isNat20 ? `${preset.name} (NAT 20 CRIT!)` : `${preset.name} (Hit + Dmg)`,
     kind,
-    forcedNotation: buildForcedNotation([hitEntry, ...dieEntries]),
+    sourcePresetId: preset.id,
+    castLevel,
+    activeBuffLabels: allBuffs.length > 0 ? allBuffs : undefined,
+    forcedNotation: buildForcedNotation([...hitEntries, ...dmgEntries]),
     formulaLabel: `Hit ${formatSigned(preset.hitBonus)} · ${formatPresetFormula(preset)}`,
     hitResult: hit,
     damageGroups: breakdowns,
-    damageFlatModifier: preset.flatModifier,
+    damageFlatModifier: flatMod,
     damageTotal: total,
     grandTotal: total,
     isNat20: hit.isNat20,
@@ -252,7 +337,6 @@ export function buildQuickPoolRoll(
   const entries: { count: number; sides: DieSides; rolls: number[] }[] = [];
   const breakdowns: RollGroupBreakdown[] = [];
 
-  // Special case: pure 1d20 with Adv or Disadv
   const activeSides = sidesOrder.filter((s) => (counts[s] ?? 0) > 0);
   if (
     activeSides.length === 1 &&
@@ -260,13 +344,13 @@ export function buildQuickPoolRoll(
     counts[20] === 1 &&
     d20Mode !== "normal"
   ) {
-    const { hit, dieEntry } = rollHitInternal(flatModifier, d20Mode);
+    const { hit, dieEntries } = rollHitInternal(flatModifier, d20Mode);
     return {
       id: makeRollId(),
       ...identity,
       actionName: `Quick d20 (${d20Mode === "adv" ? "Advantage" : "Disadvantage"})`,
       kind: d20Mode === "adv" ? "hit_adv" : "hit_disadv",
-      forcedNotation: buildForcedNotation([dieEntry]),
+      forcedNotation: buildForcedNotation(dieEntries),
       formulaLabel: `2d20${flatModifier !== 0 ? ` ${formatSigned(flatModifier)}` : ""}`,
       hitResult: hit,
       grandTotal: hit.total,
@@ -338,9 +422,17 @@ export function buildD20CheckRoll(
   modifier: number,
   mode: HitMode,
   kind: "check" | "save",
-  identity: RollerIdentity
+  identity: RollerIdentity,
+  buffs: CombatBuffs = DEFAULT_BUFFS
 ): RollPayload {
-  const { hit, dieEntry } = rollHitInternal(modifier, mode);
+  const bonusLabel =
+    kind === "save" && buffs.bless
+      ? "Bless"
+      : kind === "check" && buffs.guidance
+      ? "Guidance"
+      : undefined;
+
+  const { hit, dieEntries } = rollHitInternal(modifier, mode, bonusLabel);
 
   return {
     id: makeRollId(),
@@ -350,8 +442,11 @@ export function buildD20CheckRoll(
         ? label
         : `${label} (${mode === "adv" ? "Adv" : "Dis"})`,
     kind,
-    forcedNotation: buildForcedNotation([dieEntry]),
-    formulaLabel: `${mode === "normal" ? "1d20" : "2d20"} ${formatSigned(modifier)}`,
+    activeBuffLabels: bonusLabel ? [`${bonusLabel} +1d4`] : undefined,
+    forcedNotation: buildForcedNotation(dieEntries),
+    formulaLabel: `${mode === "normal" ? "1d20" : "2d20"} ${formatSigned(modifier)}${
+      bonusLabel ? " + 1d4" : ""
+    }`,
     hitResult: hit,
     grandTotal: hit.total,
     isNat20: hit.isNat20,
@@ -365,12 +460,47 @@ export function buildD20CheckRoll(
   };
 }
 
+export function buildDeathSaveRoll(identity: RollerIdentity): RollPayload {
+  const { hit, dieEntries } = rollHitInternal(0, "normal");
+  const outcome =
+    hit.chosen === 20
+      ? "revive"
+      : hit.chosen === 1
+      ? "crit_fail"
+      : hit.chosen >= 10
+      ? "success"
+      : "fail";
+
+  return {
+    id: makeRollId(),
+    ...identity,
+    actionName:
+      outcome === "revive"
+        ? "Death Save (NAT 20 — Regain 1 HP!)"
+        : outcome === "crit_fail"
+        ? "Death Save (NAT 1 — 2 Failures!)"
+        : outcome === "success"
+        ? "Death Save (Success)"
+        : "Death Save (Failure)",
+    kind: "death_save",
+    forcedNotation: buildForcedNotation(dieEntries),
+    formulaLabel: "1d20 Death Save",
+    hitResult: hit,
+    grandTotal: hit.total,
+    isNat20: hit.isNat20,
+    isNat1: hit.isNat1,
+    deathSaveOutcome: outcome,
+    splashMessage: hit.isNat20
+      ? "รอดตาย! ลุกขึ้นมา +1 HP!"
+      : hit.isNat1
+      ? "เห้ออออออ... 2 Failure!"
+      : undefined,
+    timestamp: Date.now(),
+  };
+}
+
 const VALID_SIDES = new Set<number>([4, 6, 8, 10, 12, 20, 100]);
 
-/**
- * Parses a legacy damage string (e.g. "1d8 + 2d6 + 4", "2d6+3 slashing")
- * into structured multi-dice DamageDiceGroup[] + flatModifier.
- */
 export function parseFormulaToPresetGroups(raw: string): {
   groups: DamageDiceGroup[];
   flatModifier: number;

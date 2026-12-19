@@ -2,20 +2,44 @@
 
 import React, { useRef, useState } from "react";
 import {
+  AlertTriangle,
   FileUp,
   Heart,
+  Minus,
+  Moon,
+  Plus,
   Shield,
+  Skull,
   Sparkles,
+  Sun,
   Trash2,
   Zap,
 } from "lucide-react";
 import { formatSigned, parseFormulaToPresetGroups } from "@/lib/diceEngine";
 import { parseDnDBeyondPdf } from "@/lib/pdfParser";
-import { ActionPreset, HitMode, ParsedCharacter } from "@/lib/types";
+import {
+  ActionPreset,
+  DeathSaves,
+  HitMode,
+  ParsedCharacter,
+  SpellSlotsMap,
+} from "@/lib/types";
 
 interface SheetPanelProps {
   character: ParsedCharacter | null;
+  globalHitMode: HitMode;
+  deathSaves: DeathSaves;
+  spellSlots: SpellSlotsMap;
+  hasLinkedToken: boolean;
   onCharacterLoaded: (character: ParsedCharacter | null) => void;
+  onAdjustMyHp: (delta: number, isDamage: boolean) => void;
+  onSetMyTempHp: (tempHp: number) => void;
+  onUpdateDeathSaves: (next: DeathSaves) => void;
+  onRollDeathSave: () => void;
+  onToggleSpellSlot: (level: number, slotIndex: number) => void;
+  onAdjustSpellSlotMax: (level: number, max: number) => void;
+  onShortRest: () => void;
+  onLongRest: () => void;
   onImportPresets: (presets: ActionPreset[]) => void;
   onRollCheck: (label: string, modifier: number, mode: HitMode, kind: "check" | "save") => void;
 }
@@ -31,15 +55,29 @@ const ABILITY_META = [
 
 export default function SheetPanel({
   character,
+  globalHitMode,
+  deathSaves,
+  spellSlots,
+  hasLinkedToken,
   onCharacterLoaded,
+  onAdjustMyHp,
+  onSetMyTempHp,
+  onUpdateDeathSaves,
+  onRollDeathSave,
+  onToggleSpellSlot,
+  onAdjustSpellSlotMax,
+  onShortRest,
+  onLongRest,
   onImportPresets,
   onRollCheck,
 }: SheetPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [mode, setMode] = useState<HitMode>("normal");
+  const [hpAmount, setHpAmount] = useState<number>(5);
+  const [concentrationDc, setConcentrationDc] = useState<number | null>(null);
   const [isParsing, setIsParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [importedMsg, setImportedMsg] = useState<string | null>(null);
+  const [editingSlots, setEditingSlots] = useState(false);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -81,6 +119,20 @@ export default function SheetPanel({
     setImportedMsg(`Imported ${converted.length} weapon presets into Presets tab.`);
   };
 
+  const handleTakeDamage = () => {
+    const amt = Math.max(1, hpAmount);
+    onAdjustMyHp(amt, true);
+    setConcentrationDc(Math.max(10, Math.floor(amt / 2)));
+  };
+
+  const conSaveMod =
+    character?.saves.find((s) => s.name === "Constitution")?.modifier ??
+    Math.floor(((character?.abilityScores.con ?? 10) - 10) / 2);
+
+  const activeSpellLevels = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(
+    (lvl) => (spellSlots[lvl]?.max ?? 0) > 0 || editingSlots
+  );
+
   return (
     <section aria-label="Character Sheet PDF Roller" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
@@ -89,7 +141,7 @@ export default function SheetPanel({
             Character Sheet
           </h2>
           <p className="text-[11px] text-[#939CAE]">
-            Import a D&amp;D Beyond PDF for 1-click checks, saves, and presets.
+            HP, Death Saves, Spell Slots, and D&amp;D Beyond PDF checks.
           </p>
         </div>
 
@@ -135,103 +187,317 @@ export default function SheetPanel({
         </div>
       )}
 
-      {!character ? (
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#283042] bg-[#171B24]/60 px-4 py-10 text-center transition-colors hover:border-[#E8A838]/60 hover:bg-[#171B24]"
-        >
-          <FileUp className="h-7 w-7 text-[#E8A838]" />
-          <p className="text-sm font-semibold text-[#F2EFE9]">
-            Upload D&amp;D Beyond PDF Sheet
-          </p>
-          <p className="max-w-xs text-xs text-[#939CAE]">
-            Extracts ability scores, saving throws, all 18 skills, initiative, and weapon actions locally in your browser.
-          </p>
-        </button>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {/* Character summary banner */}
-          <div className="rounded-xl border border-[#283042] bg-[#171B24] p-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="font-display text-sm font-bold text-[#F2EFE9]">
-                  {character.name}
-                </h3>
-                <p className="text-[11px] text-[#939CAE]">
-                  {[character.race, character.classLevel].filter(Boolean).join(" · ") ||
-                    "Imported Hero"}
+      {/* Auto Concentration Check Prompt on Damage */}
+      {concentrationDc !== null && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E8A838] bg-[#E8A838]/15 px-3 py-2">
+          <div className="flex items-center gap-2 text-xs">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#E8A838]" />
+            <span>
+              Concentrating? <strong className="text-[#FACC15]">DC {concentrationDc} CON Save</strong>
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onRollCheck(
+                  `Concentration Save (DC ${concentrationDc})`,
+                  conSaveMod,
+                  globalHitMode,
+                  "save"
+                );
+                setConcentrationDc(null);
+              }}
+              className="rounded-md bg-[#E8A838] px-2.5 py-1 text-[11px] font-bold text-[#0F1117]"
+            >
+              Roll CON {formatSigned(conSaveMod)}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConcentrationDc(null)}
+              className="text-xs text-[#939CAE] hover:text-[#F2EFE9]"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Interactive HP, Temp HP & Rest Card (works even before PDF upload or synced with PDF/Token!) */}
+      <div className="flex flex-col gap-2.5 rounded-xl border border-[#283042] bg-[#171B24] p-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-sm font-bold text-[#F2EFE9]">
+              {character?.name ?? "Vitals & Rest"}
+            </h3>
+            <p className="text-[11px] text-[#939CAE]">
+              {hasLinkedToken
+                ? "Synced two-way with your Owlbear map token"
+                : character
+                ? [character.race, character.classLevel].filter(Boolean).join(" · ")
+                : "Track HP, Temp HP, Death Saves & Spell Slots"}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onShortRest}
+              title="Short Rest (resets Death Saves)"
+              className="inline-flex items-center gap-1 rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1 text-[10px] font-bold text-[#939CAE] hover:border-[#E8A838] hover:text-[#F2EFE9]"
+            >
+              <Sun className="h-3 w-3 text-[#E8A838]" />
+              <span>Short</span>
+            </button>
+            <button
+              type="button"
+              onClick={onLongRest}
+              title="Long Rest (restores Max HP, Spell Slots, Death Saves)"
+              className="inline-flex items-center gap-1 rounded-md border border-[#8B6CE8]/50 bg-[#8B6CE8]/18 px-2 py-1 text-[10px] font-bold text-[#DDD6FE] hover:bg-[#8B6CE8]/30"
+            >
+              <Moon className="h-3 w-3" />
+              <span>Long Rest</span>
+            </button>
+          </div>
+        </div>
+
+        {character && (
+          <>
+            <div className="grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
+              <div className="rounded-lg border border-[#283042] bg-[#0F1117] py-1.5">
+                <span className="inline-flex items-center gap-1 text-[10px] text-[#939CAE]">
+                  <Heart className="h-3 w-3 text-[#E0533C]" /> HP
+                </span>
+                <p className="font-black text-[#F2EFE9]">
+                  {character.hpCurrent}/{character.hpMax}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  onRollCheck("Initiative", character.initiative, mode, "check")
-                }
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E8A838]/50 bg-[#E8A838]/15 px-2.5 py-1 text-xs font-bold tabular-nums text-[#E8A838] hover:bg-[#E8A838]/25"
-              >
-                <Zap className="h-3.5 w-3.5" />
-                <span>Init {formatSigned(character.initiative)}</span>
-              </button>
-            </div>
-
-            <div className="mt-2.5 grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
+              <div className="rounded-lg border border-[#283042] bg-[#0F1117] py-1.5">
+                <span className="inline-flex items-center gap-1 text-[10px] text-[#38BDF8]">
+                  <Sparkles className="h-3 w-3" /> Temp HP
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  value={character.tempHp ?? 0}
+                  onChange={(e) =>
+                    onSetMyTempHp(Math.max(0, parseInt(e.target.value, 10) || 0))
+                  }
+                  aria-label="Temporary HP"
+                  className="w-full bg-transparent text-center font-black text-[#38BDF8] focus:outline-none"
+                />
+              </div>
               <div className="rounded-lg border border-[#283042] bg-[#0F1117] py-1.5">
                 <span className="inline-flex items-center gap-1 text-[10px] text-[#939CAE]">
                   <Shield className="h-3 w-3 text-[#60A5FA]" /> AC
                 </span>
-                <p className="font-black text-[#F2EFE9]">{character.ac}</p>
-              </div>
-              <div className="rounded-lg border border-[#283042] bg-[#0F1117] py-1.5">
-                <span className="inline-flex items-center gap-1 text-[10px] text-[#939CAE]">
-                  <Heart className="h-3 w-3 text-[#E0533C]" /> Max HP
-                </span>
-                <p className="font-black text-[#F2EFE9]">{character.hpMax}</p>
-              </div>
-              <div className="rounded-lg border border-[#283042] bg-[#0F1117] py-1.5">
-                <span className="text-[10px] text-[#939CAE]">Proficiency</span>
-                <p className="font-black text-[#E8A838]">
-                  {formatSigned(character.proficiencyBonus)}
-                </p>
+                <p className="font-black text-[#E8A838]">{character.ac}</p>
               </div>
             </div>
 
-            {character.actions.length > 0 && (
+            {/* Quick -Dmg / Amount / +Heal + Initiative */}
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={handleImportWeapons}
-                className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E8A838]/50 bg-[#E8A838]/12 py-1.5 text-xs font-bold text-[#E8A838] hover:bg-[#E8A838]/22"
+                onClick={handleTakeDamage}
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#E0533C]/50 bg-[#E0533C]/18 py-1.5 text-xs font-bold text-[#FCA5A5] hover:bg-[#E0533C]/30"
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>Import {character.actions.length} PDF weapons into Presets</span>
+                <Minus className="h-3.5 w-3.5" />
+                <span>Damage</span>
               </button>
-            )}
+
+              <input
+                type="number"
+                min={1}
+                value={hpAmount}
+                onChange={(e) => setHpAmount(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                aria-label="HP change amount"
+                className="w-14 rounded-lg border border-[#283042] bg-[#0F1117] py-1.5 text-center text-xs font-bold tabular-nums text-[#F2EFE9]"
+              />
+
+              <button
+                type="button"
+                onClick={() => onAdjustMyHp(Math.max(1, hpAmount), false)}
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#4ADE80]/50 bg-[#4ADE80]/15 py-1.5 text-xs font-bold text-[#86EFAC] hover:bg-[#4ADE80]/28"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Heal</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onRollCheck("Initiative", character.initiative, globalHitMode, "check")
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E8A838]/50 bg-[#E8A838]/15 px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#E8A838] hover:bg-[#E8A838]/25"
+              >
+                <Zap className="h-3.5 w-3.5" />
+                <span>{formatSigned(character.initiative)}</span>
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* Death Saves Tracker */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#283042] pt-2">
+          <div className="flex items-center gap-3 text-[11px]">
+            <div className="flex items-center gap-1">
+              <span className="text-[#86EFAC]">Pass</span>
+              {[1, 2, 3].map((n) => (
+                <button
+                  key={`s-${n}`}
+                  type="button"
+                  aria-label={`Death save success ${n}`}
+                  onClick={() =>
+                    onUpdateDeathSaves({
+                      ...deathSaves,
+                      successes: deathSaves.successes === n ? n - 1 : n,
+                    })
+                  }
+                  className={[
+                    "h-3.5 w-3.5 rounded-full border transition-colors",
+                    deathSaves.successes >= n
+                      ? "border-[#4ADE80] bg-[#4ADE80]"
+                      : "border-[#283042] bg-[#0F1117]",
+                  ].join(" ")}
+                />
+              ))}
+            </div>
+            <div className="flex items-center gap-1">
+              <span className="text-[#FCA5A5]">Fail</span>
+              {[1, 2, 3].map((n) => (
+                <button
+                  key={`f-${n}`}
+                  type="button"
+                  aria-label={`Death save failure ${n}`}
+                  onClick={() =>
+                    onUpdateDeathSaves({
+                      ...deathSaves,
+                      failures: deathSaves.failures === n ? n - 1 : n,
+                    })
+                  }
+                  className={[
+                    "h-3.5 w-3.5 rounded-full border transition-colors",
+                    deathSaves.failures >= n
+                      ? "border-[#E0533C] bg-[#E0533C]"
+                      : "border-[#283042] bg-[#0F1117]",
+                  ].join(" ")}
+                />
+              ))}
+            </div>
           </div>
 
-          {/* Roll Mode selector (Normal / Adv / Dis) */}
-          <div className="grid grid-cols-3 gap-1.5">
-            {(
-              [
-                ["normal", "Normal"],
-                ["adv", "Advantage"],
-                ["disadv", "Disadvantage"],
-              ] as [HitMode, string][]
-            ).map(([m, label]) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMode(m)}
-                className={[
-                  "rounded-lg border py-1 text-xs font-bold transition-colors",
-                  mode === m
-                    ? "border-[#E8A838] bg-[#E8A838]/18 text-[#E8A838]"
-                    : "border-[#283042] bg-[#171B24] text-[#939CAE] hover:text-[#F2EFE9]",
-                ].join(" ")}
+          <button
+            type="button"
+            onClick={onRollDeathSave}
+            className="inline-flex items-center gap-1 rounded-md border border-[#E0533C]/50 bg-[#E0533C]/15 px-2.5 py-1 text-[11px] font-bold text-[#FCA5A5] hover:bg-[#E0533C]/28"
+          >
+            <Skull className="h-3 w-3" />
+            <span>Roll Death Save</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Spell Slots Tracker (1st–9th level checkboxes) */}
+      <div className="rounded-xl border border-[#283042] bg-[#171B24] p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-xs font-bold text-[#F2EFE9]">Spell Slots</p>
+          <button
+            type="button"
+            onClick={() => setEditingSlots((v) => !v)}
+            className="text-[11px] font-semibold text-[#E8A838] hover:underline"
+          >
+            {editingSlots ? "Done" : "Edit max"}
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          {activeSpellLevels.map((lvl) => {
+            const slot = spellSlots[lvl] ?? { max: 0, used: 0 };
+            return (
+              <div
+                key={lvl}
+                className="flex items-center justify-between gap-2 rounded-md border border-[#283042]/70 bg-[#0F1117] px-2.5 py-1.5"
               >
-                {label}
-              </button>
-            ))}
-          </div>
+                <span className="text-xs font-bold text-[#C4B5FD]">Lv {lvl}</span>
+
+                {editingSlots ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onAdjustSpellSlotMax(lvl, Math.max(0, slot.max - 1))}
+                      className="rounded border border-[#283042] px-1.5 py-0.5 text-xs text-[#939CAE]"
+                    >
+                      -
+                    </button>
+                    <span className="w-6 text-center text-xs font-bold tabular-nums text-[#F2EFE9]">
+                      {slot.max}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onAdjustSpellSlotMax(lvl, Math.min(6, slot.max + 1))}
+                      className="rounded border border-[#283042] px-1.5 py-0.5 text-xs text-[#E8A838]"
+                    >
+                      +
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    {Array.from({ length: slot.max }, (_, idx) => {
+                      const isUsed = idx < slot.used;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          aria-label={`Level ${lvl} slot ${idx + 1}`}
+                          onClick={() => onToggleSpellSlot(lvl, idx)}
+                          className={[
+                            "h-4 w-4 rounded border transition-colors",
+                            isUsed
+                              ? "border-[#283042] bg-[#171B24]"
+                              : "border-[#8B6CE8] bg-[#8B6CE8]",
+                          ].join(" ")}
+                        />
+                      );
+                    })}
+                    <span className="ml-1 text-[10px] tabular-nums text-[#939CAE]">
+                      {slot.max - slot.used}/{slot.max}
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* PDF Character Sheet Stats / Saves / Skills */}
+      {!character ? (
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#283042] bg-[#171B24]/60 px-4 py-8 text-center transition-colors hover:border-[#E8A838]/60 hover:bg-[#171B24]"
+        >
+          <FileUp className="h-6 w-6 text-[#E8A838]" />
+          <p className="text-sm font-semibold text-[#F2EFE9]">
+            Upload D&amp;D Beyond PDF Sheet
+          </p>
+          <p className="max-w-xs text-xs text-[#939CAE]">
+            Extracts Ability Scores, Saving Throws, all 18 Skills, AC/HP, and Weapon Presets.
+          </p>
+        </button>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {character.actions.length > 0 && (
+            <button
+              type="button"
+              onClick={handleImportWeapons}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E8A838]/50 bg-[#E8A838]/12 py-1.5 text-xs font-bold text-[#E8A838] hover:bg-[#E8A838]/22"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Import {character.actions.length} PDF weapons into Presets</span>
+            </button>
+          )}
 
           {/* 6 Ability Checks */}
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
@@ -242,7 +508,7 @@ export default function SheetPanel({
                 <button
                   key={key}
                   type="button"
-                  onClick={() => onRollCheck(`${label} Check`, mod, mode, "check")}
+                  onClick={() => onRollCheck(`${label} Check`, mod, globalHitMode, "check")}
                   className="flex flex-col items-center rounded-lg border border-[#283042] bg-[#171B24] py-2 transition-colors hover:border-[#E8A838]"
                 >
                   <span className="text-[10px] font-bold text-[#939CAE]">{label}</span>
@@ -264,7 +530,7 @@ export default function SheetPanel({
                   key={save.name}
                   type="button"
                   onClick={() =>
-                    onRollCheck(`${save.name} Save`, save.modifier, mode, "save")
+                    onRollCheck(`${save.name} Save`, save.modifier, globalHitMode, "save")
                   }
                   className="flex items-center justify-between rounded-lg border border-[#283042] bg-[#0F1117] px-2.5 py-1.5 text-xs transition-colors hover:border-[#E8A838]"
                 >
@@ -295,7 +561,7 @@ export default function SheetPanel({
                     key={skill.name}
                     type="button"
                     onClick={() =>
-                      onRollCheck(skill.name, skill.modifier, mode, "check")
+                      onRollCheck(skill.name, skill.modifier, globalHitMode, "check")
                     }
                     className="flex items-center justify-between rounded-md border border-[#283042]/70 bg-[#0F1117] px-2.5 py-1.5 text-xs transition-colors hover:border-[#E8A838]"
                   >

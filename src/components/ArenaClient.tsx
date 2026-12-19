@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import OBR from "@owlbear-rodeo/sdk";
 import DiceArenaView from "./DiceArenaView";
-import { ARENA_ROLL_CHANNEL } from "@/lib/constants";
+import { ARENA_ROLL_CHANNEL, ROLL_LANDED_CHANNEL } from "@/lib/constants";
 import { decodePayloadFromUrl, waitForObrReady } from "@/lib/obrSync";
 import { RollPayload } from "@/lib/types";
 
@@ -37,5 +37,14 @@ export default function ArenaClient() {
     };
   }, []);
 
-  return <DiceArenaView payload={payload} />;
+  const handleRollLanded = useCallback((landedPayload: RollPayload) => {
+    // Notify local /background and popover the exact millisecond the 3D dice stop!
+    void OBR.broadcast
+      .sendMessage(ROLL_LANDED_CHANNEL, landedPayload, { destination: "LOCAL" })
+      .catch(() => {
+        // ignore if standalone
+      });
+  }, []);
+
+  return <DiceArenaView payload={payload} onRollLanded={handleRollLanded} />;
 }

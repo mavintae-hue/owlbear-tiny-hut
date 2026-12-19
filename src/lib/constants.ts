@@ -1,11 +1,23 @@
-import { ActionPreset, DamageType, DieSides, UserSettings } from "./types";
+import {
+  ActionPreset,
+  CombatBuffs,
+  DamageType,
+  DieSides,
+  SpellSlotsMap,
+  UserSettings,
+} from "./types";
 
 export const PLUGIN_ID = "com.tinyhut.obr";
 export const ROLL_BROADCAST_CHANNEL = `${PLUGIN_ID}/roll`;
 export const SECRET_ROLL_CHANNEL = `${PLUGIN_ID}/secret_roll`;
 export const ARENA_ROLL_CHANNEL = `${PLUGIN_ID}/arena_live`;
+export const ROLL_LANDED_CHANNEL = `${PLUGIN_ID}/roll_landed`;
 export const ROOM_LOG_META_KEY = `${PLUGIN_ID}/roll_log`;
+export const PLAYER_LAST_ROLL_META_KEY = `${PLUGIN_ID}/last_roll`;
+export const TOKEN_VITALS_META_KEY = `${PLUGIN_ID}/vitals`;
+export const TOKEN_OVERLAY_META_KEY = `${PLUGIN_ID}/vitals_overlay`;
 export const ARENA_MODAL_ID = `${PLUGIN_ID}/arena_modal`;
+export const TOKEN_CONTEXT_MENU_ID = `${PLUGIN_ID}/token_vitals_menu`;
 
 export const DIE_SIDES_LIST: DieSides[] = [20, 12, 10, 8, 6, 4, 100];
 
@@ -63,7 +75,6 @@ export const DAMAGE_TYPE_META: Record<
 
 export const DAMAGE_TYPES_LIST = Object.keys(DAMAGE_TYPE_META) as DamageType[];
 
-/** Iconic Thai banter carried over from Evil DM's Tiny Hut */
 export const CRIT_BANTER = [
   "เช็ดเย้ โหดวะ!",
   "DM มี Silvery Barb ไหม?",
@@ -79,12 +90,37 @@ export const FAIL_BANTER = [
   "จบบบบบบบ...",
 ];
 
+export const DEFAULT_BUFFS: CombatBuffs = {
+  bless: false,
+  guidance: false,
+  huntersMark: false,
+  rage: false,
+  inspiration: false,
+};
+
+export const DEFAULT_SPELL_SLOTS: SpellSlotsMap = {
+  1: { max: 4, used: 0 },
+  2: { max: 3, used: 0 },
+  3: { max: 2, used: 0 },
+  4: { max: 0, used: 0 },
+  5: { max: 0, used: 0 },
+  6: { max: 0, used: 0 },
+  7: { max: 0, used: 0 },
+  8: { max: 0, used: 0 },
+  9: { max: 0, used: 0 },
+};
+
 export const DEFAULT_SETTINGS: UserSettings = {
   diceColor: "#9b111e",
   diceTheme: "dragon",
   enable3D: true,
   critRule: "double",
   secretMode: false,
+  globalHitMode: "normal",
+  buffs: DEFAULT_BUFFS,
+  deathSaves: { successes: 0, failures: 0 },
+  spellSlots: DEFAULT_SPELL_SLOTS,
+  linkedTokenId: null,
 };
 
 export const STARTER_PRESETS: ActionPreset[] = [
@@ -117,12 +153,15 @@ export const STARTER_PRESETS: ActionPreset[] = [
   },
   {
     id: "starter-fireball",
-    name: "Fireball (3rd Level)",
+    name: "Fireball",
     range: "150 ft. (20 ft. sphere)",
     hasHit: false,
     hitBonus: 0,
     groups: [{ id: "g6", count: 8, sides: 6, damageType: "fire" }],
     flatModifier: 0,
     notes: "DEX Save DC 15 — half on success",
+    spellLevel: 3,
+    upcastDiceCount: 1,
+    upcastDieSides: 6,
   },
 ];

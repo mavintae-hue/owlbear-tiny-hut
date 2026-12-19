@@ -179,7 +179,13 @@ export default function LogAndStylePanel({
                 {/* Hit die breakdown */}
                 {log.hitResult && (
                   <p className="mt-1 text-[11px] tabular-nums text-[#939CAE]">
-                    d20: [{log.hitResult.rawRolls.join(", ")}]{" "}
+                    d20: [{log.hitResult.rawRolls.join(", ")}]
+                    {log.hitResult.bonusDice?.map((b, i) => (
+                      <span key={i} className="text-[#FACC15]">
+                        {" "}
+                        + {b.label}({b.roll})
+                      </span>
+                    ))}{" "}
                     {log.hitResult.modifier !== 0
                       ? formatSigned(log.hitResult.modifier)
                       : ""}{" "}

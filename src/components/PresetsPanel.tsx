@@ -19,6 +19,7 @@ import {
 import { formatSigned, getDamageLabel } from "@/lib/diceEngine";
 import {
   ActionPreset,
+  CombatBuffs,
   CritRule,
   DamageDiceGroup,
   DamageType,
@@ -29,9 +30,12 @@ import {
 interface PresetsPanelProps {
   presets: ActionPreset[];
   critRule: CritRule;
+  globalHitMode: HitMode;
+  buffs: CombatBuffs;
+  onToggleBuff: (key: keyof CombatBuffs) => void;
   onRollHit: (preset: ActionPreset, mode: HitMode) => void;
-  onRollDamage: (preset: ActionPreset, isCrit: boolean) => void;
-  onRollCombo: (preset: ActionPreset, mode: HitMode) => void;
+  onRollDamage: (preset: ActionPreset, isCrit: boolean, castLevel?: number) => void;
+  onRollCombo: (preset: ActionPreset, mode: HitMode, castLevel?: number) => void;
   onSavePreset: (preset: ActionPreset) => void;
   onDeletePreset: (id: string) => void;
 }
@@ -58,9 +62,20 @@ function createBlankPreset(): ActionPreset {
   };
 }
 
+const BUFF_CHIPS: { key: keyof CombatBuffs; label: string; hint: string }[] = [
+  { key: "bless", label: "Bless +1d4", hint: "Adds +1d4 to Hit & Saving Throws" },
+  { key: "guidance", label: "Guidance +1d4", hint: "Adds +1d4 to Ability & Skill Checks" },
+  { key: "huntersMark", label: "Mark/Hex +1d6", hint: "Adds +1d6 damage to weapon attacks" },
+  { key: "rage", label: "Rage +2", hint: "Adds +2 flat damage to weapon attacks" },
+  { key: "inspiration", label: "Inspiration", hint: "Track Heroic Inspiration" },
+];
+
 export default function PresetsPanel({
   presets,
   critRule,
+  globalHitMode,
+  buffs,
+  onToggleBuff,
   onRollHit,
   onRollDamage,
   onRollCombo,
@@ -69,6 +84,7 @@ export default function PresetsPanel({
 }: PresetsPanelProps) {
   const [editing, setEditing] = useState<ActionPreset | null>(null);
   const [isNew, setIsNew] = useState(false);
+  const [castLevels, setCastLevels] = useState<Record<string, number>>({});
 
   const openNew = () => {
     setIsNew(true);
@@ -145,6 +161,29 @@ export default function PresetsPanel({
         </button>
       </div>
 
+      {/* D&D Beyond-style Combat Buff Toggles */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {BUFF_CHIPS.map((b) => {
+          const active = buffs[b.key];
+          return (
+            <button
+              key={b.key}
+              type="button"
+              title={b.hint}
+              onClick={() => onToggleBuff(b.key)}
+              className={[
+                "rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition-colors",
+                active
+                  ? "border-[#E8A838] bg-[#E8A838]/20 text-[#FACC15]"
+                  : "border-[#283042] bg-[#171B24] text-[#939CAE] hover:border-[#3A4660] hover:text-[#F2EFE9]",
+              ].join(" ")}
+            >
+              {b.label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Inline Editor Drawer */}
       {editing && (
         <form
@@ -185,7 +224,7 @@ export default function PresetsPanel({
             />
           </div>
 
-          {/* Attack Roll Toggle + Hit Bonus + Flat Damage Modifier */}
+          {/* Attack Roll Toggle + Hit Bonus + Flat Modifier */}
           <div className="grid grid-cols-3 gap-2">
             <label className="flex items-center gap-1.5 rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1.5 text-[11px] text-[#F2EFE9]">
               <input
@@ -226,6 +265,63 @@ export default function PresetsPanel({
             </label>
           </div>
 
+          {/* Optional Spell Upcast config */}
+          <div className="grid grid-cols-3 gap-2">
+            <label className="flex items-center justify-between gap-1 rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1 text-[11px] text-[#939CAE]">
+              <span>Spell Lv</span>
+              <input
+                type="number"
+                min={0}
+                max={9}
+                placeholder="—"
+                value={editing.spellLevel ?? ""}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value, 10);
+                  setEditing({
+                    ...editing,
+                    spellLevel: v >= 1 && v <= 9 ? v : undefined,
+                  });
+                }}
+                className="w-10 bg-transparent text-right font-bold tabular-nums text-[#C4B5FD] focus:outline-none"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-1 rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1 text-[11px] text-[#939CAE]">
+              <span>+Dice/Lv</span>
+              <input
+                type="number"
+                min={0}
+                max={6}
+                disabled={!editing.spellLevel}
+                value={editing.upcastDiceCount ?? 1}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    upcastDiceCount: Math.max(0, parseInt(e.target.value, 10) || 0),
+                  })
+                }
+                className="w-10 bg-transparent text-right font-bold tabular-nums text-[#F2EFE9] focus:outline-none disabled:opacity-40"
+              />
+            </label>
+            <select
+              disabled={!editing.spellLevel}
+              value={editing.upcastDieSides ?? 6}
+              onChange={(e) =>
+                setEditing({
+                  ...editing,
+                  upcastDieSides: Number(e.target.value) as DieSides,
+                })
+              }
+              aria-label="Upcast die size"
+              className="rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1 text-xs font-bold text-[#E8A838] disabled:opacity-40"
+            >
+              {DIE_SIDES_LIST.map((s) => (
+                <option key={s} value={s}>
+                  {`d${s}/lvl`}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Multi-Dice Damage Groups */}
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
@@ -240,7 +336,7 @@ export default function PresetsPanel({
                     onClick={() => addGroup(s)}
                     className="rounded border border-[#283042] bg-[#0F1117] px-1.5 py-0.5 text-[10px] font-semibold text-[#E8A838] hover:border-[#E8A838]"
                   >
-                    +d{s}
+                    {`+d${s}`}
                   </button>
                 ))}
               </div>
@@ -274,7 +370,7 @@ export default function PresetsPanel({
                 >
                   {DIE_SIDES_LIST.map((s) => (
                     <option key={s} value={s}>
-                      d{s}
+                      {`d${s}`}
                     </option>
                   ))}
                 </select>
@@ -353,134 +449,182 @@ export default function PresetsPanel({
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
-          {presets.map((preset) => (
-            <article
-              key={preset.id}
-              className="flex flex-col gap-2.5 rounded-xl border border-[#283042] bg-[#171B24] p-3 transition-colors hover:border-[#3A4660]"
-            >
-              {/* Top line: name + range + edit/delete */}
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <Swords className="h-3.5 w-3.5 shrink-0 text-[#E8A838]" />
-                    <h3 className="truncate text-sm font-bold text-[#F2EFE9]">
-                      {preset.name}
-                    </h3>
+          {presets.map((preset) => {
+            const activeCastLevel = preset.spellLevel
+              ? castLevels[preset.id] ?? preset.spellLevel
+              : undefined;
+            const extraLevels =
+              preset.spellLevel && activeCastLevel
+                ? Math.max(0, activeCastLevel - preset.spellLevel)
+                : 0;
+
+            return (
+              <article
+                key={preset.id}
+                className="flex flex-col gap-2.5 rounded-xl border border-[#283042] bg-[#171B24] p-3 transition-colors hover:border-[#3A4660]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <Swords className="h-3.5 w-3.5 shrink-0 text-[#E8A838]" />
+                      <h3 className="truncate text-sm font-bold text-[#F2EFE9]">
+                        {preset.name}
+                      </h3>
+                      {preset.spellLevel && (
+                        <span className="rounded bg-[#8B6CE8]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#C4B5FD]">
+                          Lv {activeCastLevel}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-[#939CAE]">
+                      {preset.range}
+                      {preset.notes ? ` · ${preset.notes}` : ""}
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-[#939CAE]">
-                    {preset.range}
-                    {preset.notes ? ` · ${preset.notes}` : ""}
-                  </p>
-                </div>
 
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(preset)}
-                    aria-label={`Edit ${preset.name}`}
-                    className="rounded p-1 text-[#939CAE] hover:bg-[#202634] hover:text-[#F2EFE9]"
-                  >
-                    <Edit2 className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeletePreset(preset.id)}
-                    aria-label={`Delete ${preset.name}`}
-                    className="rounded p-1 text-[#939CAE] hover:bg-[#202634] hover:text-[#E0533C]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Damage-type dice pills preview */}
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
-                {preset.groups.map((grp) => {
-                  const meta = DAMAGE_TYPE_META[grp.damageType];
-                  return (
-                    <span
-                      key={grp.id}
-                      className="rounded-md px-2 py-0.5 font-semibold"
-                      style={{ backgroundColor: meta.bg, color: meta.color }}
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(preset)}
+                      aria-label={`Edit ${preset.name}`}
+                      className="rounded p-1 text-[#939CAE] hover:bg-[#202634] hover:text-[#F2EFE9]"
                     >
-                      {grp.count}d{grp.sides} {getDamageLabel(grp)}
+                      <Edit2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeletePreset(preset.id)}
+                      aria-label={`Delete ${preset.name}`}
+                      className="rounded p-1 text-[#939CAE] hover:bg-[#202634] hover:text-[#E0533C]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Upcast level selector pills (for spells) */}
+                {preset.spellLevel && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-[10px] font-semibold text-[#939CAE]">Cast at:</span>
+                    {Array.from(
+                      { length: Math.min(5, 10 - preset.spellLevel) },
+                      (_, idx) => (preset.spellLevel as number) + idx
+                    ).map((lvl) => (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() =>
+                          setCastLevels((prev) => ({ ...prev, [preset.id]: lvl }))
+                        }
+                        className={[
+                          "rounded px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors",
+                          activeCastLevel === lvl
+                            ? "bg-[#8B6CE8] text-white"
+                            : "border border-[#283042] bg-[#0F1117] text-[#939CAE] hover:text-[#F2EFE9]",
+                        ].join(" ")}
+                      >
+                        Lv {lvl}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Damage-type dice pills preview */}
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
+                  {preset.groups.map((grp, idx) => {
+                    const meta = DAMAGE_TYPE_META[grp.damageType];
+                    const bonusDice =
+                      idx === 0 &&
+                      extraLevels > 0 &&
+                      preset.upcastDiceCount &&
+                      (preset.upcastDieSides ?? grp.sides) === grp.sides
+                        ? extraLevels * preset.upcastDiceCount
+                        : 0;
+                    return (
+                      <span
+                        key={grp.id}
+                        className="rounded-md px-2 py-0.5 font-semibold"
+                        style={{ backgroundColor: meta.bg, color: meta.color }}
+                      >
+                        {`${grp.count + bonusDice}d${grp.sides} ${getDamageLabel(grp)}`}
+                      </span>
+                    );
+                  })}
+                  {preset.flatModifier !== 0 && (
+                    <span className="rounded-md bg-white/8 px-2 py-0.5 font-semibold text-[#F2EFE9]">
+                      {formatSigned(preset.flatModifier)}
                     </span>
-                  );
-                })}
-                {preset.flatModifier !== 0 && (
-                  <span className="rounded-md bg-white/8 px-2 py-0.5 font-semibold text-[#F2EFE9]">
-                    {formatSigned(preset.flatModifier)}
-                  </span>
-                )}
-              </div>
+                  )}
+                </div>
 
-              {/* Action roll bar: Hit (N / Adv / Dis) | Dmg | Crit | Roll All */}
-              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#283042]/80 pt-2">
-                {preset.hasHit && (
-                  <div className="inline-flex overflow-hidden rounded-lg border border-[#283042] bg-[#0F1117]">
-                    <button
-                      type="button"
-                      onClick={() => onRollHit(preset, "normal")}
-                      className="px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#F2EFE9] transition-colors hover:bg-[#202634] hover:text-[#E8A838]"
-                    >
-                      Hit {formatSigned(preset.hitBonus)}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onRollHit(preset, "adv")}
-                      title="Roll Hit with Advantage"
-                      className="border-l border-[#283042] px-2 py-1.5 text-[11px] font-bold text-[#4ADE80] transition-colors hover:bg-[#4ADE80]/15"
-                    >
-                      Adv
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onRollHit(preset, "disadv")}
-                      title="Roll Hit with Disadvantage"
-                      className="border-l border-[#283042] px-2 py-1.5 text-[11px] font-bold text-[#F87171] transition-colors hover:bg-[#F87171]/15"
-                    >
-                      Dis
-                    </button>
-                  </div>
-                )}
+                {/* Action roll bar: Hit (N / Adv / Dis) | Dmg | Crit | Roll All */}
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-[#283042]/80 pt-2">
+                  {preset.hasHit && (
+                    <div className="inline-flex overflow-hidden rounded-lg border border-[#283042] bg-[#0F1117]">
+                      <button
+                        type="button"
+                        onClick={() => onRollHit(preset, globalHitMode)}
+                        className="px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#F2EFE9] transition-colors hover:bg-[#202634] hover:text-[#E8A838]"
+                      >
+                        Hit {formatSigned(preset.hitBonus)}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRollHit(preset, "adv")}
+                        title="Roll Hit with Advantage"
+                        className="border-l border-[#283042] px-2 py-1.5 text-[11px] font-bold text-[#4ADE80] transition-colors hover:bg-[#4ADE80]/15"
+                      >
+                        Adv
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRollHit(preset, "disadv")}
+                        title="Roll Hit with Disadvantage"
+                        className="border-l border-[#283042] px-2 py-1.5 text-[11px] font-bold text-[#F87171] transition-colors hover:bg-[#F87171]/15"
+                      >
+                        Dis
+                      </button>
+                    </div>
+                  )}
 
-                <button
-                  type="button"
-                  onClick={() => onRollDamage(preset, false)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#283042] bg-[#0F1117] px-2.5 py-1.5 text-xs font-bold text-[#F2EFE9] transition-colors hover:border-[#E8A838]/70 hover:text-[#E8A838]"
-                >
-                  <Flame className="h-3.5 w-3.5 text-[#FB923C]" />
-                  <span>Dmg</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onRollDamage(preset, true)}
-                  title={
-                    critRule === "crunchy"
-                      ? "Crunchy Crit (Max base + Roll)"
-                      : "Critical Hit (Double all dice)"
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E0533C]/50 bg-[#E0533C]/15 px-2.5 py-1.5 text-xs font-bold text-[#FCA5A5] transition-colors hover:bg-[#E0533C]/30"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Crit</span>
-                </button>
-
-                {preset.hasHit && (
                   <button
                     type="button"
-                    onClick={() => onRollCombo(preset, "normal")}
-                    title="Roll Hit + Damage together (auto-crits on Nat 20)"
-                    className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#E8A838] px-2.5 py-1.5 text-xs font-bold text-[#0F1117] transition-colors hover:bg-[#F3B94F]"
+                    onClick={() => onRollDamage(preset, false, activeCastLevel)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#283042] bg-[#0F1117] px-2.5 py-1.5 text-xs font-bold text-[#F2EFE9] transition-colors hover:border-[#E8A838]/70 hover:text-[#E8A838]"
                   >
-                    <Zap className="h-3.5 w-3.5" />
-                    <span>Roll All</span>
+                    <Flame className="h-3.5 w-3.5 text-[#FB923C]" />
+                    <span>Dmg</span>
                   </button>
-                )}
-              </div>
-            </article>
-          ))}
+
+                  <button
+                    type="button"
+                    onClick={() => onRollDamage(preset, true, activeCastLevel)}
+                    title={
+                      critRule === "crunchy"
+                        ? "Crunchy Crit (Max base + Roll)"
+                        : "Critical Hit (Double all dice)"
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E0533C]/50 bg-[#E0533C]/15 px-2.5 py-1.5 text-xs font-bold text-[#FCA5A5] transition-colors hover:bg-[#E0533C]/30"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Crit</span>
+                  </button>
+
+                  {preset.hasHit && (
+                    <button
+                      type="button"
+                      onClick={() => onRollCombo(preset, globalHitMode, activeCastLevel)}
+                      title="Roll Hit + Damage together (auto-crits on Nat 20)"
+                      className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#E8A838] px-2.5 py-1.5 text-xs font-bold text-[#0F1117] transition-colors hover:bg-[#F3B94F]"
+                    >
+                      <Zap className="h-3.5 w-3.5" />
+                      <span>Roll All</span>
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </section>

@@ -1,6 +1,11 @@
 "use client";
 
-import { DEFAULT_SETTINGS, STARTER_PRESETS } from "./constants";
+import {
+  DEFAULT_BUFFS,
+  DEFAULT_SETTINGS,
+  DEFAULT_SPELL_SLOTS,
+  STARTER_PRESETS,
+} from "./constants";
 import { ActionPreset, ExportBundle, ParsedCharacter, UserSettings } from "./types";
 
 const PRESETS_KEY = "tinyhut_presets_v1";
@@ -58,7 +63,17 @@ export function loadSettings(): UserSettings {
   try {
     const raw = window.localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<UserSettings>) };
+    const parsed = JSON.parse(raw) as Partial<UserSettings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      buffs: { ...DEFAULT_BUFFS, ...(parsed.buffs ?? {}) },
+      deathSaves: {
+        successes: parsed.deathSaves?.successes ?? 0,
+        failures: parsed.deathSaves?.failures ?? 0,
+      },
+      spellSlots: { ...DEFAULT_SPELL_SLOTS, ...(parsed.spellSlots ?? {}) },
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -79,7 +94,7 @@ export function buildExportBundle(
   settings: UserSettings
 ): ExportBundle {
   return {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     presets,
     character,

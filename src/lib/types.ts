@@ -33,7 +33,8 @@ export type RollKind =
   | "combo_disadv"
   | "quick"
   | "check"
-  | "save";
+  | "save"
+  | "death_save";
 
 export interface DamageDiceGroup {
   id: string;
@@ -52,7 +53,32 @@ export interface ActionPreset {
   groups: DamageDiceGroup[];
   flatModifier: number;
   notes: string;
+  /** Optional base spell level (1-9) to enable D&D Beyond upcast selector */
+  spellLevel?: number;
+  /** Dice added per spell slot level above spellLevel */
+  upcastDiceCount?: number;
+  upcastDieSides?: DieSides;
 }
+
+export interface CombatBuffs {
+  bless: boolean;       // +1d4 to Hit & Saves
+  guidance: boolean;    // +1d4 to Ability & Skill Checks
+  huntersMark: boolean; // +1d6 to Damage & Combo
+  rage: boolean;        // +2 flat damage
+  inspiration: boolean; // visual tracker (consumable advantage reminder)
+}
+
+export interface DeathSaves {
+  successes: number; // 0..3
+  failures: number;  // 0..3
+}
+
+export interface SpellSlotLevel {
+  max: number;
+  used: number;
+}
+
+export type SpellSlotsMap = Record<number, SpellSlotLevel>; // keys 1..9
 
 export interface RollGroupBreakdown {
   label: string;
@@ -66,6 +92,7 @@ export interface RollGroupBreakdown {
 export interface HitRollBreakdown {
   chosen: number;
   rawRolls: number[];
+  bonusDice?: { label: string; roll: number }[];
   modifier: number;
   total: number;
   mode: HitMode;
@@ -86,16 +113,33 @@ export interface RollPayload {
   /** Exact @3d-dice/dice-box-threejs deterministic notation, e.g. "1d8+2d6@7,4,5" */
   forcedNotation: string;
   formulaLabel: string;
+  sourcePresetId?: string;
+  castLevel?: number;
+  activeBuffLabels?: string[];
   hitResult?: HitRollBreakdown;
   damageGroups?: RollGroupBreakdown[];
   damageFlatModifier?: number;
   damageTotal?: number;
-  /** Primary headline number (Hit total for hit/check/save, Damage total for damage/quick) */
   grandTotal: number;
   isNat20: boolean;
   isNat1: boolean;
   splashMessage?: string;
+  deathSaveOutcome?: "revive" | "success" | "fail" | "crit_fail";
   timestamp: number;
+}
+
+export interface TokenVitals {
+  tokenId: string;
+  name: string;
+  imageUrl?: string;
+  hp: number;
+  maxHp: number;
+  tempHp: number;
+  ac: number;
+  isEnemy?: boolean;
+  hiddenFromPlayers?: boolean;
+  linkedPlayerId?: string;
+  updatedAt: number;
 }
 
 export interface ParsedSkill {
@@ -119,6 +163,7 @@ export interface ParsedCharacter {
   ac: number;
   hpMax: number;
   hpCurrent: number;
+  tempHp?: number;
   initiative: number;
   speed: string;
   proficiencyBonus: number;
@@ -140,10 +185,15 @@ export interface UserSettings {
   enable3D: boolean;
   critRule: CritRule;
   secretMode: boolean;
+  globalHitMode: HitMode;
+  buffs: CombatBuffs;
+  deathSaves: DeathSaves;
+  spellSlots: SpellSlotsMap;
+  linkedTokenId: string | null;
 }
 
 export interface ExportBundle {
-  version: 1;
+  version: 2;
   exportedAt: string;
   presets: ActionPreset[];
   character: ParsedCharacter | null;
