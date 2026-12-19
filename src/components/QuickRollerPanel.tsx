@@ -114,7 +114,7 @@ export default function QuickRollerPanel({
                 className="flex w-full flex-col items-center py-1"
               >
                 <span className="text-sm font-black tracking-tight text-[#F2EFE9]">
-                  d{sides}
+                  {`d${sides}`}
                 </span>
                 <span className="text-[10px] text-[#939CAE]">
                   {count > 0 ? `×${count}` : "Tap +1"}

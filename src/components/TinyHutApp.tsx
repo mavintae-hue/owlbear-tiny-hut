@@ -353,9 +353,16 @@ export default function TinyHutApp() {
             ].join(" ")}
           >
             <div className="min-w-0">
-              <p className="truncate font-semibold text-[#F2EFE9]">
-                {latestRoll.playerName} · {latestRoll.actionName}
-                {latestRoll.splashMessage ? ` — ${latestRoll.splashMessage}` : ""}
+              <p className="flex items-center gap-1.5 truncate font-semibold text-[#F2EFE9]">
+                <span className="truncate">
+                  {latestRoll.playerName} · {latestRoll.actionName}
+                  {latestRoll.splashMessage ? ` — ${latestRoll.splashMessage}` : ""}
+                </span>
+                {latestRoll.isSecret && (
+                  <span className="shrink-0 rounded bg-[#8B6CE8]/30 px-1.5 py-0.5 text-[10px] font-bold text-[#DDD6FE]">
+                    Secret
+                  </span>
+                )}
               </p>
               {latestRoll.damageGroups && latestRoll.damageGroups.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1 text-[10px] tabular-nums">
