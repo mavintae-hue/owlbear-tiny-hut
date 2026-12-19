@@ -1,7 +1,12 @@
 "use client";
 
 import * as pdfjsLib from "pdfjs-dist";
-import { ParsedCharacter } from "./types";
+import {
+  ActionCategory,
+  ParsedAction,
+  ParsedCharacter,
+  ParsedSpell,
+} from "./types";
 
 if (typeof window !== "undefined") {
   pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
@@ -14,17 +19,121 @@ interface PdfAnnotation {
   exportValue?: unknown;
 }
 
+function cleanVal(ann: PdfAnnotation | undefined): string {
+  if (!ann) return "";
+  return String(ann.fieldValue || ann.buttonValue || ann.exportValue || "").trim();
+}
+
+function extractFirstDice(text: string): string {
+  const m = text.match(/(\d+d\d+(?:\s*[+-]\s*\d+)?)/i);
+  return m ? m[1].replace(/\s+/g, "") : "";
+}
+
+/**
+ * Parses D&D Beyond's "=== ACTIONS ===", "=== BONUS ACTIONS ===", "=== REACTIONS ==="
+ * multiline text blocks (commonly stored in Actions1 / Actions2 / FeaturesTraits fields).
+ */
+function parseStructuredActionText(
+  rawText: string,
+  outActions: ParsedAction[],
+  outBonus: ParsedAction[],
+  outReactions: ParsedAction[]
+) {
+  if (!rawText.trim()) return;
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  let currentBucket: ActionCategory = "action";
+  const seen = new Set<string>(
+    [...outActions, ...outBonus, ...outReactions].map((a) => a.name.toLowerCase())
+  );
+
+  for (const line of lines) {
+    if (/===\s*ACTIONS\s*===/i.test(line)) {
+      currentBucket = "action";
+      continue;
+    }
+    if (/===\s*BONUS\s+ACTIONS\s*===/i.test(line)) {
+      currentBucket = "bonus";
+      continue;
+    }
+    if (/===\s*REACTIONS\s*===/i.test(line)) {
+      currentBucket = "reaction";
+      continue;
+    }
+    if (/===\s*(SPECIAL|LIMITED|OTHER)/i.test(line)) {
+      currentBucket = "action";
+      continue;
+    }
+
+    // D&D Beyond formats entries like "• Second Wind: 1/Short Rest — 1d10+5" or "Cunning Action (Bonus Action)"
+    const bulletMatch = line.match(/^[•*-]?\s*([A-Z][A-Za-z0-9'’\-\s]{2,40}?)(?:\s*[:•(—-]\s*(.*))?$/);
+    if (!bulletMatch) continue;
+    const rawName = bulletMatch[1].trim();
+    const rest = (bulletMatch[2] || "").trim();
+
+    // Skip generic boilerplate lines from D&D Beyond's Standard Actions list
+    if (
+      /^(Standard Actions|Attack, Cast a Spell|Dash, Disengage|Opportunity Attack|Two-Weapon Fighting)$/i.test(
+        rawName
+      )
+    ) {
+      continue;
+    }
+
+    let bucket = currentBucket;
+    if (/bonus\s+action/i.test(rest) || /bonus\s+action/i.test(rawName)) {
+      bucket = "bonus";
+    } else if (/reaction/i.test(rest)) {
+      bucket = "reaction";
+    }
+
+    const key = `${bucket}:${rawName.toLowerCase()}`;
+    if (seen.has(key) || seen.has(rawName.toLowerCase())) continue;
+    seen.add(key);
+
+    const dice = extractFirstDice(rest);
+    const hitMatch = rest.match(/([+-]\d+)\s*to\s*hit/i);
+    const item: ParsedAction = {
+      name: rawName,
+      category: bucket,
+      hitBonus: hitMatch ? parseInt(hitMatch[1], 10) || 0 : 0,
+      damageDice: dice || "",
+      range: /self/i.test(rest) ? "Self" : /touch/i.test(rest) ? "Touch" : "—",
+      notes: rest.slice(0, 120),
+    };
+
+    if (bucket === "bonus") outBonus.push(item);
+    else if (bucket === "reaction") outReactions.push(item);
+    else outActions.push(item);
+  }
+}
+
 export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
   const arrayBuffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
   const pdf = await loadingTask.promise;
 
-  const page = await pdf.getPage(1);
-  const annotations = (await page.getAnnotations()) as PdfAnnotation[];
-  const textContent = await page.getTextContent();
-  const textItems = (textContent.items as { str?: string }[])
-    .map((item) => item.str ?? "")
-    .join(" ");
+  // Read annotations and text from EVERY page (Page 1 = stats/weapons, Pages 2-4 = actions & spells!)
+  const allAnnotations: PdfAnnotation[] = [];
+  let page1Text = "";
+  const allPagesText: string[] = [];
+
+  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+    const page = await pdf.getPage(pageNum);
+    const [anns, textContent] = await Promise.all([
+      page.getAnnotations() as Promise<PdfAnnotation[]>,
+      page.getTextContent(),
+    ]);
+    allAnnotations.push(...anns);
+    const pageStr = (textContent.items as { str?: string }[])
+      .map((item) => item.str ?? "")
+      .join(" ");
+    if (pageNum === 1) page1Text = pageStr;
+    allPagesText.push(pageStr);
+  }
 
   const result: ParsedCharacter = {
     name: "Adventurer",
@@ -33,6 +142,7 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
     ac: 10,
     hpMax: 10,
     hpCurrent: 10,
+    tempHp: 0,
     initiative: 0,
     speed: "30 ft.",
     proficiencyBonus: 2,
@@ -40,6 +150,9 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
     skills: [],
     saves: [],
     actions: [],
+    bonusActions: [],
+    reactions: [],
+    spells: [],
     senses: {
       passive_perception: 10,
       passive_investigation: 10,
@@ -49,7 +162,7 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
   };
 
   const getAnn = (name: string | RegExp): string => {
-    const ann = annotations.find((a) => {
+    const ann = allAnnotations.find((a) => {
       if (!a.fieldName) return false;
       const field = a.fieldName.trim();
       if (typeof name === "string") {
@@ -58,8 +171,7 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
       }
       return name.test(field);
     });
-    if (!ann) return "";
-    return String(ann.fieldValue || ann.buttonValue || ann.exportValue || "");
+    return cleanVal(ann);
   };
 
   result.name = getAnn("CharacterName") || result.name;
@@ -69,7 +181,7 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
   const hpRaw = getAnn("MaxHP") || getAnn(/hp.*max/i);
   result.hpMax = parseInt(hpRaw, 10) || 10;
   if (result.hpMax === 10) {
-    const hpMatch = textItems.match(/(\d+)\s*\/\s*(\d+)/);
+    const hpMatch = page1Text.match(/(\d+)\s*\/\s*(\d+)/);
     if (hpMatch) result.hpMax = parseInt(hpMatch[2], 10) || 10;
   }
   result.hpCurrent = result.hpMax;
@@ -77,7 +189,7 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
   const acRaw = getAnn("AC");
   result.ac = parseInt(acRaw, 10) || 10;
   if (result.ac === 10) {
-    const acMatch = textItems.match(/AC\s*(\d+)/i);
+    const acMatch = page1Text.match(/AC\s*(\d+)/i);
     if (acMatch) result.ac = parseInt(acMatch[1], 10) || 10;
   }
 
@@ -85,6 +197,13 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
   result.speed = getAnn("Speed") || "30 ft.";
   result.proficiencyBonus = parseInt(getAnn("ProfBonus").replace(/[^-0-9]/g, ""), 10) || 2;
 
+  const spellDcRaw = getAnn("spellSaveDC0") || getAnn(/spell.*save.*dc/i);
+  const spellAtkRaw = getAnn("spellAtkBonus0") || getAnn(/spell.*atk.*bonus/i);
+  if (spellDcRaw) result.spellSaveDc = parseInt(spellDcRaw.replace(/[^0-9]/g, ""), 10) || undefined;
+  if (spellAtkRaw)
+    result.spellAttackBonus = parseInt(spellAtkRaw.replace(/[^-0-9]/g, ""), 10) || undefined;
+
+  // --- Ability Scores ---
   const scoreKeys: [string, string][] = [
     ["str", "STR"],
     ["dex", "DEX"],
@@ -98,6 +217,7 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
     if (!Number.isNaN(v)) result.abilityScores[key] = v;
   }
 
+  // --- Weapons / Attacks (Page 1) ---
   for (let i = 1; i <= 10; i++) {
     const wpnName = getAnn(`Wpn Name ${i}`) || (i === 1 ? getAnn("Wpn Name") : "");
     if (!wpnName) continue;
@@ -124,15 +244,135 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
         ? "Ranged"
         : "5 ft.";
 
-    result.actions.push({
+    const isBonus = /off-?hand|bonus\s+action/i.test(lower);
+    const entry: ParsedAction = {
       name: wpnName,
+      category: isBonus ? "bonus" : "action",
       hitBonus,
       damageDice: damageVal || "1d6",
       range,
       notes,
-    });
+    };
+
+    if (isBonus) {
+      result.bonusActions?.push(entry);
+    } else {
+      result.actions.push(entry);
+    }
   }
 
+  // --- Actions / Bonus Actions / Reactions blocks (D&D Beyond Actions1, Actions2, FeaturesTraits) ---
+  const actionBlockFields = allAnnotations.filter(
+    (a) => a.fieldName && /^(Actions\d*|FeaturesTraits\d*)$/i.test(a.fieldName.trim())
+  );
+  for (const ann of actionBlockFields) {
+    parseStructuredActionText(
+      cleanVal(ann),
+      result.actions,
+      result.bonusActions!,
+      result.reactions!
+    );
+  }
+
+  // --- Spells across ALL pages (D&D Beyond PDF form fields: spellName0..N, spellHeader0..N) ---
+  const spellMap = new Map<string, string>();
+  for (const ann of allAnnotations) {
+    if (!ann.fieldName) continue;
+    const val = cleanVal(ann);
+    if (val) spellMap.set(ann.fieldName.trim(), val);
+  }
+
+  // Track current spell level using spellHeader / spellName sequential indices
+  let currentLevel = 0;
+  const seenSpells = new Set<string>();
+  const spellIndices = new Set<number>();
+
+  for (const key of spellMap.keys()) {
+    const m = key.match(/^spell(?:Name|Header)(\d+)$/i);
+    if (m) spellIndices.add(parseInt(m[1], 10));
+  }
+
+  const sortedIndices = Array.from(spellIndices).sort((a, b) => a - b);
+  for (const idx of sortedIndices) {
+    const header = spellMap.get(`spellHeader${idx}`) || "";
+    if (header) {
+      if (/cantrip/i.test(header)) currentLevel = 0;
+      else {
+        const lvlMatch = header.match(/(\d+)/);
+        if (lvlMatch) currentLevel = Math.min(9, Math.max(0, parseInt(lvlMatch[1], 10)));
+      }
+    }
+
+    const sName = spellMap.get(`spellName${idx}`) || "";
+    if (!sName) continue;
+    const cleanName = sName.replace(/\s*\([A-Z, ]+\)\s*$/, "").trim();
+    if (!cleanName || seenSpells.has(cleanName.toLowerCase())) continue;
+    seenSpells.add(cleanName.toLowerCase());
+
+    const castTime =
+      spellMap.get(`spellCastingTime${idx}`) ||
+      spellMap.get(`spellTime${idx}`) ||
+      "1 Action";
+    const sRange = spellMap.get(`spellRange${idx}`) || "—";
+    const saveHit =
+      spellMap.get(`spellSaveHit${idx}`) ||
+      spellMap.get(`spellHitDC${idx}`) ||
+      "";
+    const sNotes =
+      spellMap.get(`spellNotes${idx}`) ||
+      spellMap.get(`spellEffect${idx}`) ||
+      "";
+
+    const detectedDice = extractFirstDice(`${sNotes} ${saveHit}`);
+
+    const parsedSpell: ParsedSpell = {
+      name: cleanName,
+      level: currentLevel,
+      castingTime: castTime,
+      range: sRange,
+      saveOrAttack: saveHit,
+      damageDice: detectedDice,
+      notes: sNotes.slice(0, 110),
+    };
+    result.spells!.push(parsedSpell);
+
+    // If a spell's casting time is a Bonus Action, also surface it under Bonus Actions!
+    if (/1\s*BA|bonus/i.test(castTime)) {
+      result.bonusActions!.push({
+        name: cleanName,
+        category: "bonus",
+        hitBonus: result.spellAttackBonus ?? 0,
+        damageDice: detectedDice,
+        range: sRange,
+        notes: `Spell (Lv ${currentLevel === 0 ? "Cantrip" : currentLevel}) · ${sNotes}`.slice(
+          0,
+          110
+        ),
+        spellLevel: currentLevel > 0 ? currentLevel : undefined,
+      });
+    }
+  }
+
+  // Fallback for older classic 5e PDF field naming (`Spells 1014`, `Spells 1016`...)
+  if (result.spells!.length === 0) {
+    for (const [key, val] of spellMap.entries()) {
+      if (!/^Spells\s+\d+$/i.test(key)) continue;
+      const cleanName = val.trim();
+      if (!cleanName || seenSpells.has(cleanName.toLowerCase())) continue;
+      seenSpells.add(cleanName.toLowerCase());
+      result.spells!.push({
+        name: cleanName,
+        level: 1,
+        castingTime: "1 Action",
+        range: "—",
+        saveOrAttack: "",
+        damageDice: extractFirstDice(cleanName),
+        notes: "",
+      });
+    }
+  }
+
+  // --- Skills ---
   const skillList = [
     "Acrobatics",
     "Animal",
@@ -169,6 +409,7 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
     });
   }
 
+  // --- Saving Throws ---
   const saveList = [
     { key: "str", name: "Strength" },
     { key: "dex", name: "Dexterity" },
@@ -208,5 +449,6 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
     darkvision: getAnn("AdditionalSenses") || "",
   };
 
+  void allPagesText;
   return result;
 }

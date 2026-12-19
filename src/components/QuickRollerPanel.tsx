@@ -37,7 +37,8 @@ export default function QuickRollerPanel({
 
   const activeEntries = DIE_SIDES_LIST.filter((s) => (counts[s] ?? 0) > 0);
   const totalDice = activeEntries.reduce((acc, s) => acc + (counts[s] ?? 0), 0);
-  const isPureSingleD20 = activeEntries.length === 1 && activeEntries[0] === 20 && counts[20] === 1;
+  const isPureSingleD20 =
+    activeEntries.length === 1 && activeEntries[0] === 20 && counts[20] === 1;
 
   const handleReset = () => {
     setCounts({});
@@ -60,6 +61,7 @@ export default function QuickRollerPanel({
     onSavePoolAsPreset({
       id: `preset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: saveName.trim(),
+      category: "action",
       range: "Custom Pool",
       hasHit: false,
       hitBonus: 0,
@@ -75,26 +77,26 @@ export default function QuickRollerPanel({
     <section aria-label="Quick Multi-Dice Roller" className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="font-display text-base font-bold text-[#F2EFE9]">
+          <h2 className="font-display text-base font-bold tracking-wide text-[#F5ECD7]">
             Quick Mixed Pool
           </h2>
-          <p className="text-[11px] text-[#939CAE]">
-            Tap multiple die types to throw them together in one 3D roll.
+          <p className="text-[11px] text-[#B5A48B]">
+            Stack any mix of dice to throw together in one 3D roll.
           </p>
         </div>
         {totalDice > 0 && (
           <button
             type="button"
             onClick={() => setShowSave((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-md border border-[#283042] bg-[#171B24] px-2 py-1 text-[11px] font-semibold text-[#E8A838] hover:border-[#E8A838]"
+            className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] font-semibold text-[#D9A441] hover:border-[#D9A441]"
           >
             <BookmarkPlus className="h-3.5 w-3.5" />
             <span>Save preset</span>
           </button>
         )}
       </div>
+      <div className="dnd-rule" />
 
-      {/* Die picker grid */}
       <div className="grid grid-cols-4 gap-2">
         {DIE_SIDES_LIST.map((sides) => {
           const count = counts[sides] ?? 0;
@@ -104,8 +106,8 @@ export default function QuickRollerPanel({
               className={[
                 "relative flex flex-col items-center rounded-xl border p-2 transition-colors",
                 count > 0
-                  ? "border-[#E8A838] bg-[#E8A838]/12"
-                  : "border-[#283042] bg-[#171B24] hover:border-[#3A4660]",
+                  ? "border-[#D9A441] bg-[#9E1B1B]/25"
+                  : "border-[#3E2F25] bg-[#1C1614] hover:border-[#6B523E]",
               ].join(" ")}
             >
               <button
@@ -113,10 +115,10 @@ export default function QuickRollerPanel({
                 onClick={() => adjustDie(sides, 1)}
                 className="flex w-full flex-col items-center py-1"
               >
-                <span className="text-sm font-black tracking-tight text-[#F2EFE9]">
+                <span className="text-sm font-black tracking-tight text-[#F5ECD7]">
                   {`d${sides}`}
                 </span>
-                <span className="text-[10px] text-[#939CAE]">
+                <span className="text-[10px] text-[#B5A48B]">
                   {count > 0 ? `×${count}` : "Tap +1"}
                 </span>
               </button>
@@ -126,7 +128,7 @@ export default function QuickRollerPanel({
                   type="button"
                   onClick={() => adjustDie(sides, -1)}
                   aria-label={`Remove one d${sides}`}
-                  className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#0F1117] text-[#939CAE] ring-1 ring-[#283042] hover:text-[#E0533C]"
+                  className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#120E0D] text-[#B5A48B] ring-1 ring-[#3E2F25] hover:text-[#C82828]"
                 >
                   <Minus className="h-2.5 w-2.5" />
                 </button>
@@ -135,20 +137,18 @@ export default function QuickRollerPanel({
           );
         })}
 
-        {/* Flat Modifier tile */}
-        <div className="flex flex-col items-center justify-center rounded-xl border border-[#283042] bg-[#171B24] p-2">
-          <span className="text-[10px] font-semibold text-[#939CAE]">Modifier</span>
+        <div className="flex flex-col items-center justify-center rounded-xl border border-[#3E2F25] bg-[#1C1614] p-2">
+          <span className="text-[10px] font-semibold text-[#B5A48B]">Modifier</span>
           <input
             type="number"
             value={flatMod}
             onChange={(e) => setFlatMod(parseInt(e.target.value, 10) || 0)}
             aria-label="Flat modifier"
-            className="mt-0.5 w-full rounded bg-[#0F1117] py-1 text-center text-sm font-bold tabular-nums text-[#E8A838] focus:outline-none"
+            className="mt-0.5 w-full rounded bg-[#120E0D] py-1 text-center text-sm font-bold tabular-nums text-[#D9A441] focus:outline-none"
           />
         </div>
       </div>
 
-      {/* Advantage / Disadvantage bar when rolling a single d20 */}
       {isPureSingleD20 && (
         <div className="grid grid-cols-3 gap-1.5">
           {(
@@ -165,8 +165,8 @@ export default function QuickRollerPanel({
               className={[
                 "rounded-lg border py-1.5 text-xs font-bold transition-colors",
                 d20Mode === mode
-                  ? "border-[#E8A838] bg-[#E8A838]/18 text-[#E8A838]"
-                  : "border-[#283042] bg-[#171B24] text-[#939CAE] hover:text-[#F2EFE9]",
+                  ? "border-[#D9A441] bg-[#D9A441]/18 text-[#D9A441]"
+                  : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:text-[#F5ECD7]",
               ].join(" ")}
             >
               {label}
@@ -175,7 +175,6 @@ export default function QuickRollerPanel({
         </div>
       )}
 
-      {/* Save-as-preset mini form */}
       {showSave && totalDice > 0 && (
         <form onSubmit={handleSaveAsPreset} className="flex gap-2">
           <input
@@ -185,36 +184,35 @@ export default function QuickRollerPanel({
             value={saveName}
             onChange={(e) => setSaveName(e.target.value)}
             placeholder="Preset name (e.g. Guiding Bolt)"
-            className="min-w-0 flex-1 rounded-lg border border-[#283042] bg-[#0F1117] px-2.5 py-1.5 text-xs text-[#F2EFE9] focus:border-[#E8A838] focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
           />
           <button
             type="submit"
-            className="rounded-lg bg-[#E8A838] px-3 py-1.5 text-xs font-bold text-[#0F1117]"
+            className="rounded-lg bg-[#D9A441] px-3 py-1.5 text-xs font-bold text-[#120E0D]"
           >
             Save
           </button>
         </form>
       )}
 
-      {/* Live formula preview tray */}
-      <div className="flex min-h-[48px] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-[#283042] bg-[#0F1117] p-3">
+      <div className="flex min-h-[48px] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-[#3E2F25] bg-[#120E0D] p-3">
         {totalDice === 0 ? (
-          <span className="inline-flex items-center gap-1.5 text-xs text-[#939CAE]">
-            <Dices className="h-4 w-4 text-[#E8A838]/60" />
+          <span className="inline-flex items-center gap-1.5 text-xs text-[#B5A48B]">
+            <Dices className="h-4 w-4 text-[#D9A441]/70" />
             Select any combination of dice above
           </span>
         ) : (
           <>
             {activeEntries.map((sides, i) => (
               <React.Fragment key={sides}>
-                {i > 0 && <span className="text-xs font-bold text-[#939CAE]">+</span>}
-                <span className="rounded-md bg-[#E8A838]/16 px-2 py-0.5 text-sm font-bold tabular-nums text-[#E8A838]">
-                  {counts[sides]}d{sides}
+                {i > 0 && <span className="text-xs font-bold text-[#B5A48B]">+</span>}
+                <span className="rounded-md bg-[#D9A441]/18 px-2 py-0.5 text-sm font-bold tabular-nums text-[#D9A441]">
+                  {`${counts[sides]}d${sides}`}
                 </span>
               </React.Fragment>
             ))}
             {flatMod !== 0 && (
-              <span className="rounded-md bg-white/10 px-2 py-0.5 text-sm font-bold tabular-nums text-[#F2EFE9]">
+              <span className="rounded-md bg-white/10 px-2 py-0.5 text-sm font-bold tabular-nums text-[#F5ECD7]">
                 {formatSigned(flatMod)}
               </span>
             )}
@@ -222,12 +220,11 @@ export default function QuickRollerPanel({
         )}
       </div>
 
-      {/* Roll / Clear buttons */}
       <div className="flex gap-2">
         <button
           type="button"
           onClick={handleReset}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#283042] bg-[#171B24] px-3.5 py-2.5 text-xs font-bold text-[#939CAE] hover:text-[#F2EFE9]"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#3E2F25] bg-[#1C1614] px-3.5 py-2.5 text-xs font-bold text-[#B5A48B] hover:text-[#F5ECD7]"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>Reset</span>
@@ -236,10 +233,12 @@ export default function QuickRollerPanel({
           type="button"
           disabled={totalDice === 0}
           onClick={() => onRollQuick(counts, flatMod, d20Mode)}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#E8A838] px-4 py-2.5 text-xs font-black text-[#0F1117] transition-colors hover:bg-[#F3B94F] disabled:opacity-40"
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#D9A441]/60 bg-gradient-to-b from-[#B91C1C] to-[#8C1414] px-4 py-2.5 text-xs font-black text-[#F5ECD7] transition-colors hover:from-[#C82828] hover:to-[#9E1B1B] disabled:opacity-40"
         >
-          <Play className="h-3.5 w-3.5 fill-current" />
-          <span>Roll Pool ({totalDice} {totalDice === 1 ? "die" : "dice"})</span>
+          <Play className="h-3.5 w-3.5 fill-current text-[#D9A441]" />
+          <span>
+            Roll Pool ({totalDice} {totalDice === 1 ? "die" : "dice"})
+          </span>
         </button>
       </div>
     </section>

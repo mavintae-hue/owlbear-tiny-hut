@@ -8,7 +8,6 @@ import { RollPayload } from "@/lib/types";
 
 interface DiceArenaViewProps {
   payload: RollPayload | null;
-  /** Fired the exact moment the 3D physics dice stop bouncing (or fallback timeout) */
   onRollLanded?: (payload: RollPayload) => void;
 }
 
@@ -43,7 +42,6 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
       onRollLandedRef.current?.(payload);
     };
 
-    // Safety fallback so a WebGL failure never hides results forever
     const safetyTimer = setTimeout(markLanded, 4800);
 
     const runRoll = async () => {
@@ -100,7 +98,6 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
         const activeBox = boxRef.current;
         if (!activeBox || cancelled) return;
 
-        // Await actual physics completion — dice stop bouncing BEFORE result & notification appear!
         await activeBox.roll(payload.forcedNotation);
         markLanded();
       } catch (err) {
@@ -123,25 +120,22 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden bg-transparent">
-      {/* Transparent 3D Three.js Dice Canvas */}
       <div id="tinyhut-dice-box" ref={containerRef} />
 
-      {/* Suspense Rolling Banner (shown while 3D dice are tumbling — no spoilers!) */}
       {!showResult && (
         <div className="pointer-events-none fixed inset-x-0 bottom-8 flex justify-center px-4">
-          <div className="inline-flex items-center gap-2.5 rounded-full border border-[#E8A838]/60 bg-[#0F1117]/90 px-4 py-2 shadow-2xl backdrop-blur-md">
-            <Dices className="h-4 w-4 animate-spin text-[#E8A838]" />
-            <span className="text-xs font-bold text-[#F2EFE9]">
+          <div className="inline-flex items-center gap-2.5 rounded-full border border-[#D9A441]/70 bg-[#120E0D]/92 px-4 py-2 shadow-2xl backdrop-blur-md">
+            <Dices className="h-4 w-4 animate-spin text-[#D9A441]" />
+            <span className="text-xs font-bold text-[#F5ECD7]">
               {payload.playerName}
             </span>
-            <span className="text-xs text-[#939CAE]">
+            <span className="text-xs text-[#B5A48B]">
               rolling {payload.actionName}…
             </span>
           </div>
         </div>
       )}
 
-      {/* Thai Nat 20 / Nat 1 Splash Banter — ONLY after dice stop! */}
       {showResult && (payload.isNat20 || payload.isNat1) && payload.splashMessage && (
         <div
           key={`splash-${payload.id}`}
@@ -149,23 +143,22 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
         >
           <div
             className={[
-              "rounded-2xl border px-6 py-3 text-center shadow-2xl backdrop-blur-md",
+              "rounded-2xl border-2 px-6 py-3 text-center shadow-2xl backdrop-blur-md",
               payload.isNat20
-                ? "border-[#E8A838] bg-[#0F1117]/92 text-[#FACC15]"
-                : "border-[#E0533C] bg-[#0F1117]/92 text-[#FCA5A5]",
+                ? "border-[#D9A441] bg-[#120E0D]/94 text-[#FACC15]"
+                : "border-[#C82828] bg-[#120E0D]/94 text-[#FCA5A5]",
             ].join(" ")}
           >
             <p className="font-display text-xs font-bold tracking-[0.2em] uppercase">
               {payload.isNat20 ? "Natural 20 — Critical!" : "Natural 1 — Fumble!"}
             </p>
-            <p className="mt-0.5 text-2xl font-extrabold text-[#F2EFE9] sm:text-3xl">
+            <p className="mt-0.5 text-2xl font-extrabold text-[#F5ECD7] sm:text-3xl">
               {payload.splashMessage}
             </p>
           </div>
         </div>
       )}
 
-      {/* Bottom-center Result Pill — ONLY after dice stop! */}
       {showResult && (
         <div
           key={`card-${payload.id}`}
@@ -173,14 +166,14 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
         >
           <div
             className={[
-              "flex max-w-lg flex-col gap-1.5 rounded-2xl border px-5 py-3 shadow-2xl backdrop-blur-md",
+              "flex max-w-lg flex-col gap-1.5 rounded-2xl border-2 px-5 py-3 shadow-2xl backdrop-blur-md",
               payload.isSecret
-                ? "border-[#8B6CE8] bg-[#0F1117]/92"
+                ? "border-[#7C3AED] bg-[#120E0D]/94"
                 : payload.isNat20
-                ? "border-[#E8A838] bg-[#0F1117]/92"
+                ? "border-[#D9A441] bg-[#120E0D]/94"
                 : payload.isNat1
-                ? "border-[#E0533C] bg-[#0F1117]/92"
-                : "border-[#283042] bg-[#0F1117]/90",
+                ? "border-[#C82828] bg-[#120E0D]/94"
+                : "border-[#5A4230] bg-[#120E0D]/92",
             ].join(" ")}
           >
             <div className="flex items-center justify-between gap-4">
@@ -189,12 +182,12 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
                   className="h-2.5 w-2.5 rounded-full"
                   style={{ backgroundColor: payload.playerColor }}
                 />
-                <span className="text-xs font-bold text-[#F2EFE9]">
+                <span className="text-xs font-bold text-[#F5ECD7]">
                   {payload.playerName}
                 </span>
-                <span className="text-xs text-[#939CAE]">{payload.actionName}</span>
+                <span className="text-xs text-[#B5A48B]">{payload.actionName}</span>
                 {payload.isSecret && (
-                  <span className="rounded bg-[#8B6CE8]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#C4B5FD]">
+                  <span className="rounded bg-[#7C3AED]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#DDD6FE]">
                     GM Secret
                   </span>
                 )}
@@ -202,17 +195,17 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
 
               <div className="flex items-center gap-3 tabular-nums">
                 {payload.hitResult && (
-                  <span className="text-sm font-bold text-[#E8A838]">
+                  <span className="text-sm font-bold text-[#D9A441]">
                     Hit {payload.hitResult.total}
                   </span>
                 )}
                 {payload.damageTotal !== undefined && (
-                  <span className="text-xl font-black text-[#F2EFE9]">
+                  <span className="text-xl font-black text-[#F5ECD7]">
                     {payload.damageTotal}
                   </span>
                 )}
                 {!payload.hitResult && payload.damageTotal === undefined && (
-                  <span className="text-xl font-black text-[#F2EFE9]">
+                  <span className="text-xl font-black text-[#F5ECD7]">
                     {payload.grandTotal}
                   </span>
                 )}
@@ -229,7 +222,7 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
                       className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold"
                       style={{
                         backgroundColor: meta?.bg ?? "rgba(255,255,255,0.08)",
-                        color: meta?.color ?? "#F2EFE9",
+                        color: meta?.color ?? "#F5ECD7",
                       }}
                     >
                       <span>{grp.label}</span>
@@ -243,7 +236,7 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
                 })}
                 {typeof payload.damageFlatModifier === "number" &&
                   payload.damageFlatModifier !== 0 && (
-                    <span className="rounded-md bg-white/10 px-2 py-0.5 font-semibold text-[#F2EFE9]">
+                    <span className="rounded-md bg-white/10 px-2 py-0.5 font-semibold text-[#F5ECD7]">
                       Mod {formatSigned(payload.damageFlatModifier)}
                     </span>
                   )}

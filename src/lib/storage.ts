@@ -19,17 +19,21 @@ export function loadPresets(): ActionPreset[] {
     if (!raw) return STARTER_PRESETS;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      // Backfill v2 spell upcast defaults on starter-fireball for returning v1 users
+      // Backfill v2/v3 defaults on starter presets for returning users
       return (parsed as ActionPreset[]).map((p) => {
         if (p.id === "starter-fireball" && !p.spellLevel) {
           return {
             ...p,
+            category: p.category ?? "spell",
             spellLevel: 3,
             upcastDiceCount: p.upcastDiceCount ?? 1,
             upcastDieSides: p.upcastDieSides ?? 6,
           };
         }
-        return p;
+        return {
+          ...p,
+          category: p.category ?? (p.spellLevel ? "spell" : "action"),
+        };
       });
     }
   } catch {

@@ -18,6 +18,16 @@ export type DamageType =
   | "sneak"
   | "custom";
 
+export type ActionCategory = "action" | "bonus" | "spell" | "reaction";
+
+export type HealthBarTheme =
+  | "dynamic"
+  | "crimson"
+  | "emerald"
+  | "gold"
+  | "arcane"
+  | "frost";
+
 export type CritRule = "double" | "crunchy";
 
 export type HitMode = "normal" | "adv" | "disadv";
@@ -47,30 +57,29 @@ export interface DamageDiceGroup {
 export interface ActionPreset {
   id: string;
   name: string;
+  category?: ActionCategory;
   range: string;
   hasHit: boolean;
   hitBonus: number;
   groups: DamageDiceGroup[];
   flatModifier: number;
   notes: string;
-  /** Optional base spell level (1-9) to enable D&D Beyond upcast selector */
   spellLevel?: number;
-  /** Dice added per spell slot level above spellLevel */
   upcastDiceCount?: number;
   upcastDieSides?: DieSides;
 }
 
 export interface CombatBuffs {
-  bless: boolean;       // +1d4 to Hit & Saves
-  guidance: boolean;    // +1d4 to Ability & Skill Checks
-  huntersMark: boolean; // +1d6 to Damage & Combo
-  rage: boolean;        // +2 flat damage
-  inspiration: boolean; // visual tracker (consumable advantage reminder)
+  bless: boolean;
+  guidance: boolean;
+  huntersMark: boolean;
+  rage: boolean;
+  inspiration: boolean;
 }
 
 export interface DeathSaves {
-  successes: number; // 0..3
-  failures: number;  // 0..3
+  successes: number;
+  failures: number;
 }
 
 export interface SpellSlotLevel {
@@ -78,7 +87,7 @@ export interface SpellSlotLevel {
   used: number;
 }
 
-export type SpellSlotsMap = Record<number, SpellSlotLevel>; // keys 1..9
+export type SpellSlotsMap = Record<number, SpellSlotLevel>;
 
 export interface RollGroupBreakdown {
   label: string;
@@ -110,7 +119,6 @@ export interface RollPayload {
   isSecret: boolean;
   diceColor: string;
   diceTheme: string;
-  /** Exact @3d-dice/dice-box-threejs deterministic notation, e.g. "1d8+2d6@7,4,5" */
   forcedNotation: string;
   formulaLabel: string;
   sourcePresetId?: string;
@@ -136,6 +144,7 @@ export interface TokenVitals {
   maxHp: number;
   tempHp: number;
   ac: number;
+  barTheme?: HealthBarTheme;
   isEnemy?: boolean;
   hiddenFromPlayers?: boolean;
   linkedPlayerId?: string;
@@ -150,9 +159,21 @@ export interface ParsedSkill {
 
 export interface ParsedAction {
   name: string;
+  category: ActionCategory;
   hitBonus: number;
   damageDice: string;
   range: string;
+  notes: string;
+  spellLevel?: number;
+}
+
+export interface ParsedSpell {
+  name: string;
+  level: number; // 0 = cantrip, 1..9 = leveled spell
+  castingTime: string;
+  range: string;
+  saveOrAttack: string;
+  damageDice: string;
   notes: string;
 }
 
@@ -167,10 +188,15 @@ export interface ParsedCharacter {
   initiative: number;
   speed: string;
   proficiencyBonus: number;
+  spellSaveDc?: number;
+  spellAttackBonus?: number;
   abilityScores: Record<string, number>;
   skills: ParsedSkill[];
   saves: ParsedSkill[];
   actions: ParsedAction[];
+  bonusActions?: ParsedAction[];
+  reactions?: ParsedAction[];
+  spells?: ParsedSpell[];
   senses: {
     passive_perception: number;
     passive_investigation: number;
@@ -186,6 +212,7 @@ export interface UserSettings {
   critRule: CritRule;
   secretMode: boolean;
   globalHitMode: HitMode;
+  defaultBarTheme: HealthBarTheme;
   buffs: CombatBuffs;
   deathSaves: DeathSaves;
   spellSlots: SpellSlotsMap;

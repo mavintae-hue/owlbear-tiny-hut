@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --bg-void: #0f1117;
-  --bg-panel: #171b24;
-  --bg-raised: #202634;
-  --ink-primary: #f2efe9;
-  --ink-muted: #939cae;
-  --amber-forge: #e8a838;
-  --arcane-violet: #8b6ce8;
-  --ember-crit: #e0533c;
-  --border-subtle: #283042;
+  --dnd-obsidian: #120e0d;
+  --dnd-leather: #1c1614;
+  --dnd-raised: #261e1a;
+  --dnd-parchment: #f5ecd7;
+  --dnd-bronze: #b5a48b;
+  --dnd-gold: #d9a441;
+  --dnd-crimson: #9e1b1b;
+  --dnd-crimson-bright: #c82828;
+  --dnd-border: #3e2f25;
 }
 
 @theme inline {
@@ -21,7 +21,7 @@
 html,
 body {
   background: transparent;
-  color: var(--ink-primary);
+  color: var(--dnd-parchment);
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
   min-height: 100%;
   margin: 0;
@@ -34,6 +34,25 @@ body {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Subtle D&D leather & ember backdrop for the popover shell */
+.dnd-shell-bg {
+  background-color: #120e0d;
+  background-image:
+    radial-gradient(ellipse at top, rgba(158, 27, 27, 0.16) 0%, transparent 55%),
+    radial-gradient(ellipse at bottom right, rgba(217, 164, 65, 0.08) 0%, transparent 50%);
+}
+
+/* Classic D&D 5e red-gold tapered statblock divider */
+.dnd-rule {
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(158, 27, 27, 0.95) 0%,
+    rgba(217, 164, 65, 0.75) 55%,
+    transparent 100%
+  );
 }
 
 #tinyhut-dice-box,
@@ -85,14 +104,14 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-void);
+  background: var(--dnd-obsidian);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-subtle);
+  background: var(--dnd-border);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #43506b;
+  background: #6b523e;
 }

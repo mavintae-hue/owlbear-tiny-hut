@@ -15,6 +15,8 @@ import {
   DAMAGE_TYPE_META,
   DICE_COLORS,
   DICE_THEMES,
+  HEALTH_BAR_THEME_LIST,
+  HEALTH_BAR_THEMES,
 } from "@/lib/constants";
 import { formatSigned } from "@/lib/diceEngine";
 import { ExportBundle, RollPayload, UserSettings } from "@/lib/types";
@@ -86,26 +88,27 @@ export default function LogAndStylePanel({
   return (
     <section aria-label="Roll Log and Dice Settings" className="flex flex-col gap-4">
       {/* LIVE ROLL LOG */}
-      <div className="rounded-xl border border-[#283042] bg-[#171B24] p-3">
-        <div className="mb-2.5 flex items-center justify-between">
-          <h2 className="flex items-center gap-1.5 font-display text-sm font-bold text-[#F2EFE9]">
-            <ScrollText className="h-4 w-4 text-[#E8A838]" />
+      <div className="rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="flex items-center gap-1.5 font-display text-sm font-bold tracking-wide text-[#F5ECD7]">
+            <ScrollText className="h-4 w-4 text-[#D9A441]" />
             <span>Room Roll Log</span>
           </h2>
           {canClearLogs && logs.length > 0 && (
             <button
               type="button"
               onClick={onClearLogs}
-              className="inline-flex items-center gap-1 text-[11px] text-[#939CAE] hover:text-[#E0533C]"
+              className="inline-flex items-center gap-1 text-[11px] text-[#B5A48B] hover:text-[#C82828]"
             >
               <Trash2 className="h-3 w-3" />
               <span>Clear</span>
             </button>
           )}
         </div>
+        <div className="dnd-rule mb-2.5" />
 
         {logs.length === 0 ? (
-          <p className="py-6 text-center text-xs text-[#939CAE]">
+          <p className="py-6 text-center text-xs text-[#B5A48B]">
             No rolls yet. Throw a preset or mixed dice pool to see live results here.
           </p>
         ) : (
@@ -116,12 +119,12 @@ export default function LogAndStylePanel({
                 className={[
                   "rounded-lg border p-2.5",
                   log.isSecret
-                    ? "border-[#8B6CE8]/60 bg-[#8B6CE8]/10"
+                    ? "border-[#7C3AED]/60 bg-[#7C3AED]/12"
                     : log.isNat20
-                    ? "border-[#E8A838]/70 bg-[#E8A838]/10"
+                    ? "border-[#D9A441]/75 bg-[#D9A441]/12"
                     : log.isNat1
-                    ? "border-[#E0533C]/70 bg-[#E0533C]/10"
-                    : "border-[#283042] bg-[#0F1117]",
+                    ? "border-[#C82828]/70 bg-[#9E1B1B]/18"
+                    : "border-[#3E2F25] bg-[#120E0D]",
                 ].join(" ")}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -131,31 +134,30 @@ export default function LogAndStylePanel({
                         className="h-2 w-2 shrink-0 rounded-full"
                         style={{ backgroundColor: log.playerColor }}
                       />
-                      <span className="truncate text-xs font-bold text-[#F2EFE9]">
+                      <span className="truncate text-xs font-bold text-[#F5ECD7]">
                         {log.playerName}
                       </span>
-                      <span className="text-[10px] tabular-nums text-[#939CAE]">
+                      <span className="text-[10px] tabular-nums text-[#B5A48B]">
                         {formatClock(log.timestamp)}
                       </span>
                       {log.isSecret && (
-                        <span className="inline-flex items-center gap-0.5 rounded bg-[#8B6CE8]/25 px-1.5 py-0.5 text-[9px] font-bold text-[#C4B5FD]">
+                        <span className="inline-flex items-center gap-0.5 rounded bg-[#7C3AED]/25 px-1.5 py-0.5 text-[9px] font-bold text-[#DDD6FE]">
                           <EyeOff className="h-2.5 w-2.5" /> Secret
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 truncate text-[11px] text-[#939CAE]">
+                    <p className="mt-0.5 truncate text-[11px] text-[#B5A48B]">
                       {log.actionName}
                     </p>
                   </div>
 
-                  {/* Result totals */}
                   <div className="shrink-0 text-right tabular-nums">
                     {log.hitResult && log.damageTotal !== undefined ? (
                       <div className="flex items-center gap-2">
-                        <span className="rounded bg-[#E8A838]/15 px-1.5 py-0.5 text-xs font-bold text-[#E8A838]">
+                        <span className="rounded bg-[#D9A441]/18 px-1.5 py-0.5 text-xs font-bold text-[#D9A441]">
                           Hit {log.hitResult.total}
                         </span>
-                        <span className="text-base font-black text-[#F2EFE9]">
+                        <span className="text-base font-black text-[#F5ECD7]">
                           {log.damageTotal}
                         </span>
                       </div>
@@ -166,8 +168,8 @@ export default function LogAndStylePanel({
                           log.isNat20
                             ? "text-[#FACC15]"
                             : log.isNat1
-                            ? "text-[#F87171]"
-                            : "text-[#F2EFE9]",
+                            ? "text-[#FCA5A5]"
+                            : "text-[#F5ECD7]",
                         ].join(" ")}
                       >
                         {log.grandTotal}
@@ -176,9 +178,8 @@ export default function LogAndStylePanel({
                   </div>
                 </div>
 
-                {/* Hit die breakdown */}
                 {log.hitResult && (
-                  <p className="mt-1 text-[11px] tabular-nums text-[#939CAE]">
+                  <p className="mt-1 text-[11px] tabular-nums text-[#B5A48B]">
                     d20: [{log.hitResult.rawRolls.join(", ")}]
                     {log.hitResult.bonusDice?.map((b, i) => (
                       <span key={i} className="text-[#FACC15]">
@@ -189,12 +190,11 @@ export default function LogAndStylePanel({
                     {log.hitResult.modifier !== 0
                       ? formatSigned(log.hitResult.modifier)
                       : ""}{" "}
-                    = <strong className="text-[#E8A838]">{log.hitResult.total}</strong>
+                    = <strong className="text-[#D9A441]">{log.hitResult.total}</strong>
                     {log.splashMessage ? ` — ${log.splashMessage}` : ""}
                   </p>
                 )}
 
-                {/* Per-group damage type pills */}
                 {log.damageGroups && log.damageGroups.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] tabular-nums">
                     {log.damageGroups.map((g, idx) => {
@@ -205,7 +205,7 @@ export default function LogAndStylePanel({
                           className="rounded px-1.5 py-0.5 font-semibold"
                           style={{
                             backgroundColor: meta?.bg ?? "rgba(255,255,255,0.08)",
-                            color: meta?.color ?? "#F2EFE9",
+                            color: meta?.color ?? "#F5ECD7",
                           }}
                         >
                           {g.label}: {g.subtotal} [{g.rolls.join(",")}
@@ -215,7 +215,7 @@ export default function LogAndStylePanel({
                     })}
                     {typeof log.damageFlatModifier === "number" &&
                       log.damageFlatModifier !== 0 && (
-                        <span className="rounded bg-white/10 px-1.5 py-0.5 font-semibold text-[#F2EFE9]">
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 font-semibold text-[#F5ECD7]">
                           Mod {formatSigned(log.damageFlatModifier)}
                         </span>
                       )}
@@ -228,15 +228,14 @@ export default function LogAndStylePanel({
       </div>
 
       {/* 3D DICE STYLE & TABLE RULES */}
-      <div className="flex flex-col gap-3 rounded-xl border border-[#283042] bg-[#171B24] p-3">
-        <h3 className="flex items-center gap-1.5 text-xs font-bold text-[#F2EFE9]">
-          <Palette className="h-3.5 w-3.5 text-[#E8A838]" />
+      <div className="flex flex-col gap-3 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
+        <h3 className="flex items-center gap-1.5 font-display text-xs font-bold tracking-wide text-[#F5ECD7]">
+          <Palette className="h-3.5 w-3.5 text-[#D9A441]" />
           <span>3D Dice Style &amp; Rules</span>
         </h3>
 
-        {/* 10 Colors */}
         <div>
-          <span className="mb-1.5 block text-[11px] text-[#939CAE]">Dice color</span>
+          <span className="mb-1.5 block text-[11px] text-[#B5A48B]">Dice color</span>
           <div className="flex flex-wrap gap-1.5">
             {DICE_COLORS.map((c) => (
               <button
@@ -247,7 +246,7 @@ export default function LogAndStylePanel({
                 className={[
                   "h-6 w-6 rounded-full border-2 transition-transform hover:scale-110",
                   settings.diceColor === c.hex
-                    ? "border-[#E8A838] ring-2 ring-[#E8A838]/40"
+                    ? "border-[#D9A441] ring-2 ring-[#D9A441]/40"
                     : "border-white/20",
                 ].join(" ")}
                 style={{ backgroundColor: c.hex }}
@@ -257,9 +256,8 @@ export default function LogAndStylePanel({
           </div>
         </div>
 
-        {/* 14 Textures */}
         <div>
-          <span className="mb-1.5 block text-[11px] text-[#939CAE]">3D texture</span>
+          <span className="mb-1.5 block text-[11px] text-[#B5A48B]">3D texture</span>
           <div className="flex flex-wrap gap-1.5">
             {DICE_THEMES.map((t) => (
               <button
@@ -269,8 +267,8 @@ export default function LogAndStylePanel({
                 className={[
                   "rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors",
                   settings.diceTheme === t.id
-                    ? "border-[#E8A838] bg-[#E8A838]/18 text-[#E8A838]"
-                    : "border-[#283042] bg-[#0F1117] text-[#939CAE] hover:text-[#F2EFE9]",
+                    ? "border-[#D9A441] bg-[#9E1B1B]/35 text-[#F5ECD7]"
+                    : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B] hover:text-[#F5ECD7]",
                 ].join(" ")}
               >
                 {t.name}
@@ -279,10 +277,41 @@ export default function LogAndStylePanel({
           </div>
         </div>
 
+        {/* Default Health Bar Style */}
+        <div>
+          <span className="mb-1.5 block text-[11px] text-[#B5A48B]">
+            Default token health bar style
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {HEALTH_BAR_THEME_LIST.map((key) => {
+              const spec = HEALTH_BAR_THEMES[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onUpdateSettings({ defaultBarTheme: key })}
+                  className={[
+                    "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors",
+                    settings.defaultBarTheme === key
+                      ? "border-[#D9A441] bg-[#261E1A] text-[#F5ECD7]"
+                      : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B] hover:text-[#F5ECD7]",
+                  ].join(" ")}
+                >
+                  <span
+                    className="h-2.5 w-3.5 rounded-sm"
+                    style={{ background: spec.swatch }}
+                  />
+                  <span>{spec.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Crit Rule + 3D Toggle */}
-        <div className="grid grid-cols-1 gap-2 border-t border-[#283042] pt-2.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 border-t border-[#3E2F25] pt-2.5 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] text-[#939CAE]">Critical hit rule</span>
+            <span className="text-[11px] text-[#B5A48B]">Critical hit rule</span>
             <div className="grid grid-cols-2 gap-1">
               <button
                 type="button"
@@ -290,8 +319,8 @@ export default function LogAndStylePanel({
                 className={[
                   "rounded-md border py-1 text-[11px] font-bold",
                   settings.critRule === "double"
-                    ? "border-[#E8A838] bg-[#E8A838]/18 text-[#E8A838]"
-                    : "border-[#283042] bg-[#0F1117] text-[#939CAE]",
+                    ? "border-[#D9A441] bg-[#9E1B1B]/35 text-[#F5ECD7]"
+                    : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B]",
                 ].join(" ")}
               >
                 5e Double
@@ -302,8 +331,8 @@ export default function LogAndStylePanel({
                 className={[
                   "rounded-md border py-1 text-[11px] font-bold",
                   settings.critRule === "crunchy"
-                    ? "border-[#E8A838] bg-[#E8A838]/18 text-[#E8A838]"
-                    : "border-[#283042] bg-[#0F1117] text-[#939CAE]",
+                    ? "border-[#D9A441] bg-[#9E1B1B]/35 text-[#F5ECD7]"
+                    : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B]",
                 ].join(" ")}
               >
                 Crunchy
@@ -312,15 +341,15 @@ export default function LogAndStylePanel({
           </div>
 
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] text-[#939CAE]">3D map dice overlay</span>
+            <span className="text-[11px] text-[#B5A48B]">3D map dice overlay</span>
             <button
               type="button"
               onClick={() => onUpdateSettings({ enable3D: !settings.enable3D })}
               className={[
                 "rounded-md border py-1 text-[11px] font-bold",
                 settings.enable3D
-                  ? "border-[#4ADE80]/60 bg-[#4ADE80]/15 text-[#86EFAC]"
-                  : "border-[#283042] bg-[#0F1117] text-[#939CAE]",
+                  ? "border-[#16A34A]/60 bg-[#16A34A]/18 text-[#86EFAC]"
+                  : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B]",
               ].join(" ")}
             >
               {settings.enable3D ? "3D Dice Enabled" : "Instant Mode (No 3D)"}
@@ -328,14 +357,14 @@ export default function LogAndStylePanel({
           </div>
         </div>
 
-        {/* JSON Export / Import Backup */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-[#283042] pt-2.5">
+        {/* JSON Export / Import */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-[#3E2F25] pt-2.5">
           <button
             type="button"
             onClick={onExportJson}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#283042] bg-[#0F1117] px-2.5 py-1.5 text-xs font-semibold text-[#F2EFE9] hover:border-[#E8A838]"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs font-semibold text-[#F5ECD7] hover:border-[#D9A441]"
           >
-            <Download className="h-3.5 w-3.5 text-[#E8A838]" />
+            <Download className="h-3.5 w-3.5 text-[#D9A441]" />
             <span>Export JSON</span>
           </button>
           <input
@@ -348,30 +377,29 @@ export default function LogAndStylePanel({
           <button
             type="button"
             onClick={() => importRef.current?.click()}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#283042] bg-[#0F1117] px-2.5 py-1.5 text-xs font-semibold text-[#F2EFE9] hover:border-[#E8A838]"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs font-semibold text-[#F5ECD7] hover:border-[#D9A441]"
           >
-            <Upload className="h-3.5 w-3.5 text-[#E8A838]" />
+            <Upload className="h-3.5 w-3.5 text-[#D9A441]" />
             <span>Import JSON</span>
           </button>
         </div>
-        {importStatus && <p className="text-[11px] text-[#E8A838]">{importStatus}</p>}
+        {importStatus && <p className="text-[11px] text-[#D9A441]">{importStatus}</p>}
       </div>
 
-      {/* Owlbear Manifest URL Helper */}
       {transport !== "owlbear" && (
-        <div className="rounded-xl border border-[#283042] bg-[#171B24] p-3">
-          <p className="text-xs font-bold text-[#F2EFE9]">Add to Owlbear Rodeo</p>
-          <p className="mt-0.5 text-[11px] text-[#939CAE]">
+        <div className="rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
+          <p className="font-display text-xs font-bold text-[#F5ECD7]">Add to Owlbear Rodeo</p>
+          <p className="mt-0.5 text-[11px] text-[#B5A48B]">
             Paste this manifest URL under Profile → Extensions → Add Custom Extension.
           </p>
           <div className="mt-2 flex items-center gap-1.5">
-            <code className="min-w-0 flex-1 truncate rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1.5 text-[11px] text-[#F2EFE9]">
+            <code className="min-w-0 flex-1 truncate rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-[11px] text-[#F5ECD7]">
               {manifestUrl}
             </code>
             <button
               type="button"
               onClick={handleCopyManifest}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#E8A838] px-2.5 py-1.5 text-xs font-bold text-[#0F1117]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D]"
             >
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               <span>{copied ? "Copied" : "Copy"}</span>

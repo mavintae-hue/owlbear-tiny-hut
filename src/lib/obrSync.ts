@@ -24,10 +24,6 @@ export interface ObrIdentity {
 const LOCAL_LOG_KEY = "tinyhut_local_roll_log_v1";
 const LOCAL_BC_NAME = "tinyhut_local_bc_v1";
 
-/**
- * Prevents /background and / (popover) from double-opening the /arena modal
- * for the exact same rollId on the same client.
- */
 export function claimRollDisplayLock(rollId: string): boolean {
   if (typeof window === "undefined") return true;
   const key = `tinyhut_lock_${rollId}`;
@@ -108,10 +104,6 @@ export function formatNotificationText(p: RollPayload): string {
   return `${p.playerName} rolled ${p.grandTotal} (${p.actionName})`;
 }
 
-/**
- * Appends a roll to OBR room metadata. Called by GM (who always has room.setMetadata permission)
- * so non-GM player rolls are guaranteed to be persisted in the room Roll Log.
- */
 export async function persistRollToObrRoomLog(payload: RollPayload): Promise<void> {
   if (payload.isSecret) return;
   try {
@@ -123,7 +115,7 @@ export async function persistRollToObrRoomLog(payload: RollPayload): Promise<voi
     const nextLogs = [payload, ...existing].slice(0, 20);
     await OBR.room.setMetadata({ [ROOM_LOG_META_KEY]: nextLogs });
   } catch {
-    // Non-GM clients may not have room metadata write permission; GM persists on arrival.
+    // Non-GM players may lack room metadata write permission; GM persists on receipt.
   }
 }
 
@@ -165,19 +157,21 @@ export async function connectTinyHut(callbacks: {
   const ready = await waitForObrReady(4000);
 
   if (ready) {
-    const [playerId, playerName, playerColor, role, rawMeta] = await Promise.all([
-      OBR.player.getId(),
-      OBR.player.getName(),
-      OBR.player.getColor(),
-      OBR.player.getRole(),
-      OBR.room.getMetadata(),
-    ]);
+    const [playerId, playerName, playerColor, role, rawMeta, initialParty] =
+      await Promise.all([
+        OBR.player.getId(),
+        OBR.player.getName(),
+        OBR.player.getColor(),
+        OBR.player.getRole(),
+        OBR.room.getMetadata(),
+        OBR.party.getPlayers().catch(() => []),
+      ]);
 
     const identity: ObrIdentity = {
       transport: "owlbear",
       playerId,
       playerName: playerName || "Adventurer",
-      playerColor: playerColor || "#E8A838",
+      playerColor: playerColor || "#D9A441",
       role: role === "GM" ? "GM" : "PLAYER",
       roomId: OBR.room.id || "obr-room",
     };
@@ -187,15 +181,18 @@ export async function connectTinyHut(callbacks: {
       ? (metaObj[ROOM_LOG_META_KEY] as RollPayload[])
       : [];
 
+    // Seed seenRollIds ONLY with pre-existing logs & pre-existing party metadata IDs on mount.
+    // ZERO clock-skew checks — any new roll ID after mount ALWAYS triggers immediately!
     const seenRollIds = new Set<string>(initialLogs.map((r) => r.id));
+    for (const p of initialParty) {
+      const existingLast = (p.metadata as Record<string, unknown> | undefined)?.[
+        PLAYER_LAST_ROLL_META_KEY
+      ] as RollPayload | undefined;
+      if (existingLast?.id) seenRollIds.add(existingLast.id);
+    }
 
     const handleObservedRoll = (payload: RollPayload | undefined) => {
       if (!payload?.id || seenRollIds.has(payload.id)) return;
-      // Ignore stale player metadata older than 12s on initial join
-      if (Date.now() - payload.timestamp > 12_000) {
-        seenRollIds.add(payload.id);
-        return;
-      }
       seenRollIds.add(payload.id);
       callbacks.onIncomingRoll(payload);
       if (identity.role === "GM" && !payload.isSecret) {
@@ -210,13 +207,12 @@ export async function connectTinyHut(callbacks: {
       }
     });
 
-    // Primary channel: instant OBR broadcast
+    // Primary channel: instant OBR broadcast (works across all connected clients)
     const unsubPublic = OBR.broadcast.onMessage(ROLL_BROADCAST_CHANNEL, (ev) => {
       handleObservedRoll(ev.data as RollPayload | undefined);
     });
 
-    // Redundant backup channel: OBR.party.onChange watches EVERY player's own metadata
-    // (guaranteed to work for non-GM players even if broadcast or room metadata fails!)
+    // Redundant clock-independent backup channel: watches every party player's own metadata!
     const unsubParty = OBR.party.onChange((partyPlayers) => {
       for (const p of partyPlayers) {
         const lastRoll = (p.metadata as Record<string, unknown> | undefined)?.[
@@ -252,19 +248,18 @@ export async function connectTinyHut(callbacks: {
         seenRollIds.add(payload.id);
 
         if (payload.isSecret) {
-          // GM Secret Roll: ONLY local to this client's /background
           await OBR.broadcast.sendMessage(SECRET_ROLL_CHANNEL, payload, {
             destination: "LOCAL",
           });
           return;
         }
 
-        // 1. Broadcast to everyone in the room (triggers /background -> 3D /arena modal)
+        // 1. Send to all peers & local /background via OBR Broadcast
         await OBR.broadcast.sendMessage(ROLL_BROADCAST_CHANNEL, payload, {
           destination: "ALL",
         });
 
-        // 2. Write to own player metadata (100% allowed for non-GM players -> triggers DM's party.onChange!)
+        // 2. Write to own player metadata (100% permitted for non-GM players -> triggers DM's party.onChange!)
         try {
           await OBR.player.setMetadata({
             [PLAYER_LAST_ROLL_META_KEY]: payload,
@@ -273,7 +268,7 @@ export async function connectTinyHut(callbacks: {
           // ignore
         }
 
-        // 3. If GM, also persist directly into shared room Roll Log
+        // 3. If GM, persist directly into shared room Roll Log
         if (identity.role === "GM") {
           void persistRollToObrRoomLog(payload);
         }
@@ -306,7 +301,7 @@ export async function connectTinyHut(callbacks: {
     transport: "local",
     playerId: `local-${suffix}`,
     playerName: `DM ${suffix.slice(0, 2)}`,
-    playerColor: "#E8A838",
+    playerColor: "#D9A441",
     role: "GM",
     roomId: "LOCAL",
   };

@@ -79,7 +79,7 @@ export default function TinyHutApp() {
     transport: "local",
     playerId: "local",
     playerName: "Adventurer",
-    playerColor: "#E8A838",
+    playerColor: "#D9A441",
     role: "GM",
     roomId: "LOCAL",
   });
@@ -93,7 +93,6 @@ export default function TinyHutApp() {
   const [partyVitals, setPartyVitals] = useState<TokenVitals[]>(() => readLocalPartyVitals());
   const [activeTab, setActiveTab] = useState<TabId>("presets");
 
-  // Suspense rolling state: holds roll hidden until 3D dice stop!
   const [rollingNow, setRollingNow] = useState<RollPayload | null>(null);
   const [latestRoll, setLatestRoll] = useState<RollPayload | null>(null);
   const [standaloneOverlay, setStandaloneOverlay] = useState<RollPayload | null>(null);
@@ -130,7 +129,6 @@ export default function TinyHutApp() {
       );
     }
 
-    // Apply Death Save result automatically to own Death Saves tracker
     if (payload.kind === "death_save" && payload.deathSaveOutcome) {
       setSettings((prev) => {
         const ds = { ...prev.deathSaves };
@@ -151,18 +149,20 @@ export default function TinyHutApp() {
     }
   }, []);
 
-  const triggerStandaloneOverlay = useCallback((payload: RollPayload) => {
-    if (!settingsRef.current.enable3D) {
-      // Short 650ms suspense beat in Instant mode
+  const triggerStandaloneOverlay = useCallback(
+    (payload: RollPayload) => {
+      if (!settingsRef.current.enable3D) {
+        setRollingNow(payload);
+        setTimeout(() => revealSettledRoll(payload), 650);
+        return;
+      }
       setRollingNow(payload);
-      setTimeout(() => revealSettledRoll(payload), 650);
-      return;
-    }
-    setRollingNow(payload);
-    setStandaloneOverlay(payload);
-    if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
-    overlayTimerRef.current = setTimeout(() => setStandaloneOverlay(null), 7800);
-  }, [revealSettledRoll]);
+      setStandaloneOverlay(payload);
+      if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+      overlayTimerRef.current = setTimeout(() => setStandaloneOverlay(null), 7800);
+    },
+    [revealSettledRoll]
+  );
 
   const handleStandaloneLanded = useCallback(
     (payload: RollPayload) => {
@@ -173,7 +173,6 @@ export default function TinyHutApp() {
     [revealSettledRoll]
   );
 
-  // Main Owlbear / Standalone Sync Effect
   useEffect(() => {
     let cancelled = false;
     let unsubSceneItems: (() => void) | null = null;
@@ -190,8 +189,6 @@ export default function TinyHutApp() {
           if (connRef.current?.identity.transport === "local") {
             triggerStandaloneOverlay(payload);
           } else {
-            // Inside Owlbear Rodeo: /background normally opens /arena,
-            // but after 120ms fail-safe if /background didn't claim it, open /arena directly!
             if (settingsRef.current.enable3D) {
               setTimeout(() => {
                 if (!cancelled && claimRollDisplayLock(payload.id)) {
@@ -223,13 +220,11 @@ export default function TinyHutApp() {
       setIdentity(conn.identity);
       setPublicLogs(conn.initialLogs);
 
-      // Subscribe to Owlbear Scene Items for Two-Way Party Vitals Sync!
       if (conn.identity.transport === "owlbear") {
         const syncVitals = (items: Parameters<typeof extractVitalsFromItems>[0]) => {
           const list = extractVitalsFromItems(items);
           setPartyVitals(list);
 
-          // Mirror linked token HP/TempHP/AC straight back onto the user's Sheet!
           const linkedId = settingsRef.current.linkedTokenId;
           if (linkedId && characterRef.current) {
             const mine = list.find((v) => v.tokenId === linkedId);
@@ -254,7 +249,7 @@ export default function TinyHutApp() {
             if (!cancelled) syncVitals(items);
           });
         } catch {
-          // Scene may not be ready yet
+          // Scene not ready yet
         }
       }
 
@@ -286,7 +281,6 @@ export default function TinyHutApp() {
     if (!payload) return;
     setRollingNow(payload);
 
-    // Inside Owlbear Rodeo, wait for /arena onRollLanded (with fallback reveal timer)
     if (identity.transport === "owlbear") {
       if (settings.enable3D) {
         setTimeout(() => {
@@ -308,7 +302,6 @@ export default function TinyHutApp() {
     }
   };
 
-  // Follow-up Reroll / Roll Damage / Roll Crit on the latest settled roll
   const handleRerollLatest = () => {
     if (!latestRoll) return;
     const preset = latestRoll.sourcePresetId
@@ -316,21 +309,44 @@ export default function TinyHutApp() {
       : undefined;
 
     if (preset) {
-      if (latestRoll.kind === "hit_normal" || latestRoll.kind === "hit_adv" || latestRoll.kind === "hit_disadv") {
+      if (
+        latestRoll.kind === "hit_normal" ||
+        latestRoll.kind === "hit_adv" ||
+        latestRoll.kind === "hit_disadv"
+      ) {
         void executeRoll(
-          buildHitRoll(preset, latestRoll.hitResult?.mode ?? settings.globalHitMode, getRollerIdentity(), settings.buffs)
+          buildHitRoll(
+            preset,
+            latestRoll.hitResult?.mode ?? settings.globalHitMode,
+            getRollerIdentity(),
+            settings.buffs
+          )
         );
         return;
       }
       if (latestRoll.kind === "damage_normal" || latestRoll.kind === "damage_crit") {
         void executeRoll(
-          buildDamageRoll(preset, latestRoll.kind === "damage_crit", settings.critRule, getRollerIdentity(), settings.buffs, latestRoll.castLevel)
+          buildDamageRoll(
+            preset,
+            latestRoll.kind === "damage_crit",
+            settings.critRule,
+            getRollerIdentity(),
+            settings.buffs,
+            latestRoll.castLevel
+          )
         );
         return;
       }
       if (latestRoll.kind.startsWith("combo")) {
         void executeRoll(
-          buildComboRoll(preset, latestRoll.hitResult?.mode ?? settings.globalHitMode, settings.critRule, getRollerIdentity(), settings.buffs, latestRoll.castLevel)
+          buildComboRoll(
+            preset,
+            latestRoll.hitResult?.mode ?? settings.globalHitMode,
+            settings.critRule,
+            getRollerIdentity(),
+            settings.buffs,
+            latestRoll.castLevel
+          )
         );
         return;
       }
@@ -355,7 +371,6 @@ export default function TinyHutApp() {
     }
   };
 
-  // --- Preset & Settings Handlers ---
   const handleSavePreset = (preset: ActionPreset) => {
     setPresets((prev) => {
       const exists = prev.some((p) => p.id === preset.id);
@@ -377,7 +392,9 @@ export default function TinyHutApp() {
 
   const handleImportPdfPresets = (incoming: ActionPreset[]) => {
     setPresets((prev) => {
-      const next = [...incoming, ...prev];
+      const existingNames = new Set(prev.map((p) => p.name.toLowerCase()));
+      const deduped = incoming.filter((p) => !existingNames.has(p.name.toLowerCase()));
+      const next = [...deduped, ...prev];
       savePresets(next);
       return next;
     });
@@ -402,7 +419,6 @@ export default function TinyHutApp() {
     });
   };
 
-  // --- Sheet HP & Two-Way Token Vitals Handlers ---
   const pushMyVitalsToLinkedToken = (nextChar: ParsedCharacter) => {
     if (!settings.linkedTokenId) return;
     const existing = partyVitals.find((v) => v.tokenId === settings.linkedTokenId);
@@ -427,6 +443,7 @@ export default function TinyHutApp() {
       maxHp: character.hpMax,
       tempHp: character.tempHp ?? 0,
       ac: character.ac,
+      barTheme: settings.defaultBarTheme,
       updatedAt: Date.now(),
     };
     const updatedVitals = isDamage
@@ -503,6 +520,7 @@ export default function TinyHutApp() {
       maxHp: !asEnemy && character ? character.hpMax : undefined,
       tempHp: !asEnemy && character ? character.tempHp ?? 0 : undefined,
       ac: !asEnemy && character ? character.ac : undefined,
+      barTheme: asEnemy ? "crimson" : settings.defaultBarTheme,
       isEnemy: asEnemy,
       linkedPlayerId: !asEnemy ? identity.playerId : undefined,
     });
@@ -512,7 +530,7 @@ export default function TinyHutApp() {
     if (!asEnemy) {
       handleUpdateSettings({ linkedTokenId: linked.tokenId });
     }
-    return `Linked "${linked.name}" — HP bar & AC synced on map!`;
+    return `Linked "${linked.name}" — HP bar & AC overlaid on token!`;
   };
 
   const handleAddLocalMember = (
@@ -528,6 +546,7 @@ export default function TinyHutApp() {
       maxHp,
       tempHp: 0,
       ac,
+      barTheme: isEnemy ? "crimson" : settings.defaultBarTheme,
       isEnemy,
       updatedAt: Date.now(),
     };
@@ -608,8 +627,7 @@ export default function TinyHutApp() {
   const activeBuffCount = Object.values(settings.buffs).filter(Boolean).length;
 
   return (
-    <div className="min-h-screen bg-[#0F1117] pb-16 text-[#F2EFE9]">
-      {/* Standalone 3D Arena Overlay */}
+    <div className="dnd-shell-bg min-h-screen pb-16 text-[#F5ECD7]">
       {identity.transport === "local" && standaloneOverlay && (
         <DiceArenaView
           payload={standaloneOverlay}
@@ -617,8 +635,9 @@ export default function TinyHutApp() {
         />
       )}
 
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-20 border-b border-[#283042] bg-[#0F1117]/95 backdrop-blur">
+      {/* Sticky D&D Crimson-Gold Grimoire Header */}
+      <header className="sticky top-0 z-20 border-b border-[#3E2F25] bg-[#120E0D]/95 backdrop-blur">
+        <div className="h-[3px] w-full bg-gradient-to-r from-[#9E1B1B] via-[#D9A441] to-[#9E1B1B]" />
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
           <div className="flex items-center gap-2">
             <svg
@@ -630,26 +649,26 @@ export default function TinyHutApp() {
             >
               <polygon
                 points="32,4 58,19 58,45 32,60 6,45 6,19"
-                stroke="#E8A838"
+                stroke="#D9A441"
                 strokeWidth="3.8"
                 strokeLinejoin="round"
               />
               <polygon
                 points="32,14 48,42 16,42"
-                stroke="#E0533C"
+                stroke="#C82828"
                 strokeWidth="3"
                 strokeLinejoin="round"
               />
             </svg>
             <div className="leading-tight">
-              <h1 className="font-display text-sm font-bold tracking-wide text-[#F2EFE9]">
+              <h1 className="font-display text-sm font-bold tracking-wider text-[#F5ECD7]">
                 Evil DM&apos;s Tiny Hut
               </h1>
-              <div className="flex items-center gap-1.5 text-[11px] text-[#939CAE]">
+              <div className="flex items-center gap-1.5 text-[11px] text-[#B5A48B]">
                 <Radio
                   className={[
                     "h-3 w-3",
-                    identity.transport === "owlbear" ? "text-[#4ADE80]" : "text-[#E8A838]",
+                    identity.transport === "owlbear" ? "text-[#4ADE80]" : "text-[#D9A441]",
                   ].join(" ")}
                 />
                 <span>
@@ -661,7 +680,6 @@ export default function TinyHutApp() {
             </div>
           </div>
 
-          {/* GM Secret Roll Toggle */}
           <button
             type="button"
             onClick={() => handleUpdateSettings({ secretMode: !settings.secretMode })}
@@ -669,18 +687,18 @@ export default function TinyHutApp() {
             className={[
               "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors",
               settings.secretMode
-                ? "border-[#8B6CE8] bg-[#8B6CE8]/25 text-[#DDD6FE]"
-                : "border-[#283042] bg-[#171B24] text-[#939CAE] hover:text-[#F2EFE9]",
+                ? "border-[#A78BFA] bg-[#7C3AED]/28 text-[#DDD6FE]"
+                : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#D9A441]/50 hover:text-[#F5ECD7]",
             ].join(" ")}
           >
             {settings.secretMode ? (
               <>
-                <EyeOff className="h-3.5 w-3.5 text-[#C4B5FD]" />
+                <EyeOff className="h-3.5 w-3.5 text-[#DDD6FE]" />
                 <span>Secret Roll</span>
               </>
             ) : (
               <>
-                <Eye className="h-3.5 w-3.5" />
+                <Eye className="h-3.5 w-3.5 text-[#D9A441]" />
                 <span>Public</span>
               </>
             )}
@@ -690,11 +708,11 @@ export default function TinyHutApp() {
         {/* 5-Tab Bar */}
         <nav
           aria-label="Sections"
-          className="mx-auto grid max-w-5xl grid-cols-5 border-t border-[#283042] lg:hidden"
+          className="mx-auto grid max-w-5xl grid-cols-5 border-t border-[#3E2F25] lg:hidden"
         >
           {(
             [
-              ["presets", "Presets", Swords],
+              ["presets", "Actions", Swords],
               ["quick", "Quick", Dices],
               ["sheet", "Sheet", FileText],
               ["party", "Party", Users],
@@ -708,8 +726,8 @@ export default function TinyHutApp() {
               className={[
                 "flex items-center justify-center gap-1 py-2 text-[11px] font-bold transition-colors",
                 activeTab === id
-                  ? "border-b-2 border-[#E8A838] text-[#F2EFE9]"
-                  : "text-[#939CAE] hover:text-[#F2EFE9]",
+                  ? "border-b-2 border-[#D9A441] bg-[#9E1B1B]/20 text-[#F5ECD7]"
+                  : "text-[#B5A48B] hover:text-[#F5ECD7]",
               ].join(" ")}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -719,22 +737,22 @@ export default function TinyHutApp() {
         </nav>
       </header>
 
-      {/* Rolling Suspense Banner (while dice are tumbling — no spoiler!) */}
+      {/* Rolling Suspense Banner */}
       {rollingNow && (
         <div className="mx-auto mt-2.5 max-w-5xl px-3 sm:px-5">
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E8A838]/70 bg-[#E8A838]/14 px-3 py-2 text-xs">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#D9A441]/75 bg-[#9E1B1B]/25 px-3 py-2 text-xs">
             <div className="flex items-center gap-2">
-              <Dices className="h-4 w-4 animate-spin text-[#E8A838]" />
-              <span className="font-bold text-[#F2EFE9]">
+              <Dices className="h-4 w-4 animate-spin text-[#D9A441]" />
+              <span className="font-bold text-[#F5ECD7]">
                 {rollingNow.playerName} is rolling {rollingNow.actionName}…
               </span>
             </div>
-            <span className="text-[11px] text-[#E8A838]">Waiting for dice</span>
+            <span className="text-[11px] font-semibold text-[#D9A441]">Waiting for dice</span>
           </div>
         </div>
       )}
 
-      {/* Latest Settled Roll Banner + D&D Beyond Follow-up Buttons (Roll Damage / Crit / Reroll) */}
+      {/* Latest Settled Roll Banner + Follow-Up Action Buttons */}
       {!rollingNow && latestRoll && (
         <div className="mx-auto mt-2.5 max-w-5xl px-3 sm:px-5">
           <div
@@ -742,30 +760,30 @@ export default function TinyHutApp() {
             className={[
               "flex flex-col gap-2 rounded-xl border px-3 py-2.5 text-xs",
               latestRoll.isSecret
-                ? "border-[#8B6CE8]/70 bg-[#8B6CE8]/15"
+                ? "border-[#7C3AED]/70 bg-[#7C3AED]/16"
                 : latestRoll.isNat20
-                ? "border-[#E8A838] bg-[#E8A838]/15"
+                ? "border-[#D9A441] bg-[#D9A441]/15"
                 : latestRoll.isNat1
-                ? "border-[#E0533C] bg-[#E0533C]/15"
-                : "border-[#283042] bg-[#171B24]",
+                ? "border-[#C82828] bg-[#9E1B1B]/22"
+                : "border-[#3E2F25] bg-[#1C1614]",
             ].join(" ")}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="flex items-center gap-1.5 font-semibold text-[#F2EFE9]">
+                <p className="flex items-center gap-1.5 font-semibold text-[#F5ECD7]">
                   <span className="truncate">
                     {latestRoll.playerName} · {latestRoll.actionName}
                     {latestRoll.splashMessage ? ` — ${latestRoll.splashMessage}` : ""}
                   </span>
                   {latestRoll.isSecret && (
-                    <span className="shrink-0 rounded bg-[#8B6CE8]/30 px-1.5 py-0.5 text-[10px] font-bold text-[#DDD6FE]">
+                    <span className="shrink-0 rounded bg-[#7C3AED]/30 px-1.5 py-0.5 text-[10px] font-bold text-[#DDD6FE]">
                       Secret
                     </span>
                   )}
                 </p>
 
                 {latestRoll.hitResult && (
-                  <p className="mt-0.5 text-[11px] tabular-nums text-[#939CAE]">
+                  <p className="mt-0.5 text-[11px] tabular-nums text-[#B5A48B]">
                     d20 [{latestRoll.hitResult.rawRolls.join(", ")}]
                     {latestRoll.hitResult.bonusDice?.map((b, i) => (
                       <span key={i} className="text-[#FACC15]">
@@ -789,7 +807,7 @@ export default function TinyHutApp() {
                           className="rounded px-1.5 py-0.5 font-semibold"
                           style={{
                             backgroundColor: meta?.bg ?? "rgba(255,255,255,0.08)",
-                            color: meta?.color ?? "#F2EFE9",
+                            color: meta?.color ?? "#F5ECD7",
                           }}
                         >
                           {g.label} {g.subtotal} [{g.rolls.join(",")}
@@ -799,7 +817,7 @@ export default function TinyHutApp() {
                     })}
                     {typeof latestRoll.damageFlatModifier === "number" &&
                       latestRoll.damageFlatModifier !== 0 && (
-                        <span className="rounded bg-white/10 px-1.5 py-0.5 font-semibold text-[#F2EFE9]">
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 font-semibold text-[#F5ECD7]">
                           Mod {formatSigned(latestRoll.damageFlatModifier)}
                         </span>
                       )}
@@ -810,22 +828,21 @@ export default function TinyHutApp() {
               <div className="flex shrink-0 items-center gap-2 tabular-nums">
                 {latestRoll.hitResult && latestRoll.damageTotal !== undefined ? (
                   <>
-                    <span className="rounded bg-[#E8A838]/20 px-2 py-0.5 font-bold text-[#E8A838]">
+                    <span className="rounded bg-[#D9A441]/20 px-2 py-0.5 font-bold text-[#D9A441]">
                       Hit {latestRoll.hitResult.total}
                     </span>
-                    <span className="text-lg font-black text-[#F2EFE9]">
+                    <span className="text-lg font-black text-[#F5ECD7]">
                       {latestRoll.damageTotal}
                     </span>
                   </>
                 ) : (
-                  <span className="text-lg font-black text-[#E8A838]">
+                  <span className="text-lg font-black text-[#D9A441]">
                     {latestRoll.grandTotal}
                   </span>
                 )}
               </div>
             </div>
 
-            {/* Follow-up Action Buttons (D&D Beyond style) */}
             <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-1.5">
               {showFollowUpDamage && latestSourcePreset && (
                 <>
@@ -842,7 +859,7 @@ export default function TinyHutApp() {
                         )
                       )
                     }
-                    className="inline-flex items-center gap-1 rounded-md bg-[#E8A838] px-2.5 py-1 text-[11px] font-bold text-[#0F1117] hover:bg-[#F3B94F]"
+                    className="inline-flex items-center gap-1 rounded-md bg-[#D9A441] px-2.5 py-1 text-[11px] font-bold text-[#120E0D] hover:bg-[#E7B657]"
                   >
                     <Flame className="h-3 w-3" />
                     <span>Roll Damage</span>
@@ -860,7 +877,7 @@ export default function TinyHutApp() {
                         )
                       )
                     }
-                    className="inline-flex items-center gap-1 rounded-md border border-[#E0533C]/60 bg-[#E0533C]/20 px-2.5 py-1 text-[11px] font-bold text-[#FCA5A5] hover:bg-[#E0533C]/35"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#C82828]/60 bg-[#9E1B1B]/30 px-2.5 py-1 text-[11px] font-bold text-[#FCA5A5] hover:bg-[#9E1B1B]/48"
                   >
                     <Sparkles className="h-3 w-3" />
                     <span>Roll Crit!</span>
@@ -872,7 +889,7 @@ export default function TinyHutApp() {
                 type="button"
                 onClick={handleRerollLatest}
                 title="Reroll (Lucky / Halfling Luck / Silvery Barbs)"
-                className="ml-auto inline-flex items-center gap-1 rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1 text-[11px] font-semibold text-[#939CAE] hover:border-[#E8A838] hover:text-[#F2EFE9]"
+                className="ml-auto inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] font-semibold text-[#B5A48B] hover:border-[#D9A441] hover:text-[#F5ECD7]"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>Reroll</span>
@@ -885,7 +902,7 @@ export default function TinyHutApp() {
       {/* Main Content */}
       <main className="mx-auto max-w-5xl px-3 py-4 sm:px-5">
         {!isReady ? (
-          <div className="flex min-h-[280px] items-center justify-center text-sm text-[#939CAE]">
+          <div className="flex min-h-[280px] items-center justify-center text-sm text-[#B5A48B]">
             Warming up the Tiny Hut forge…
           </div>
         ) : (
@@ -971,6 +988,31 @@ export default function TinyHutApp() {
                   onShortRest={handleShortRest}
                   onLongRest={handleLongRest}
                   onImportPresets={handleImportPdfPresets}
+                  onRollPresetDirect={(preset) => {
+                    if (preset.hasHit) {
+                      void executeRoll(
+                        buildComboRoll(
+                          preset,
+                          settings.globalHitMode,
+                          settings.critRule,
+                          getRollerIdentity(),
+                          settings.buffs,
+                          preset.spellLevel
+                        )
+                      );
+                    } else {
+                      void executeRoll(
+                        buildDamageRoll(
+                          preset,
+                          false,
+                          settings.critRule,
+                          getRollerIdentity(),
+                          settings.buffs,
+                          preset.spellLevel
+                        )
+                      );
+                    }
+                  }}
                   onRollCheck={(label, mod, mode, kind) =>
                     void executeRoll(
                       buildD20CheckRoll(
@@ -1021,8 +1063,8 @@ export default function TinyHutApp() {
         )}
       </main>
 
-      {/* D&D Beyond-style Sticky Bottom Roll Mode Bar */}
-      <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-[#283042] bg-[#0F1117]/95 px-3 py-2 backdrop-blur">
+      {/* Sticky Bottom Roll Mode Bar */}
+      <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-[#3E2F25] bg-[#120E0D]/95 px-3 py-2 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2">
           <div className="grid flex-1 grid-cols-3 gap-1 sm:max-w-xs">
             {(
@@ -1040,11 +1082,11 @@ export default function TinyHutApp() {
                   "rounded-md border py-1 text-[11px] font-bold transition-colors",
                   settings.globalHitMode === m
                     ? m === "adv"
-                      ? "border-[#4ADE80] bg-[#4ADE80]/20 text-[#86EFAC]"
+                      ? "border-[#16A34A] bg-[#16A34A]/22 text-[#86EFAC]"
                       : m === "disadv"
-                      ? "border-[#E0533C] bg-[#E0533C]/20 text-[#FCA5A5]"
-                      : "border-[#E8A838] bg-[#E8A838]/18 text-[#E8A838]"
-                    : "border-[#283042] bg-[#171B24] text-[#939CAE] hover:text-[#F2EFE9]",
+                      ? "border-[#C82828] bg-[#9E1B1B]/30 text-[#FCA5A5]"
+                      : "border-[#D9A441] bg-[#9E1B1B]/35 text-[#F5ECD7]"
+                    : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:text-[#F5ECD7]",
                 ].join(" ")}
               >
                 {label}
@@ -1052,9 +1094,9 @@ export default function TinyHutApp() {
             ))}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 text-[11px] text-[#939CAE]">
+          <div className="flex shrink-0 items-center gap-2 text-[11px] text-[#B5A48B]">
             {activeBuffCount > 0 && (
-              <span className="rounded-full bg-[#E8A838]/20 px-2 py-0.5 font-bold text-[#FACC15]">
+              <span className="rounded-full bg-[#D9A441]/20 px-2 py-0.5 font-bold text-[#FACC15]">
                 {activeBuffCount} buff{activeBuffCount > 1 ? "s" : ""}
               </span>
             )}

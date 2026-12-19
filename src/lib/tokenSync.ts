@@ -1,15 +1,52 @@
 "use client";
 
 import OBR, { buildShape, buildText, Image, Item } from "@owlbear-rodeo/sdk";
-import { TOKEN_OVERLAY_META_KEY, TOKEN_VITALS_META_KEY } from "./constants";
+import {
+  HEALTH_BAR_THEMES,
+  TOKEN_OVERLAY_META_KEY,
+  TOKEN_VITALS_META_KEY,
+} from "./constants";
 import { waitForObrReady } from "./obrSync";
-import { TokenVitals } from "./types";
+import { HealthBarTheme, TokenVitals } from "./types";
 
 const LOCAL_PARTY_KEY = "tinyhut_local_party_vitals_v1";
 const LOCAL_PARTY_BC = "tinyhut_local_party_bc_v1";
 
+// Serialize redraws per token so rapid AC / HP edits NEVER race or invert z-index!
+const tokenQueues = new Map<string, Promise<void>>();
+
+function enqueueTokenOp(tokenId: string, fn: () => Promise<void>): Promise<void> {
+  const prev = tokenQueues.get(tokenId) ?? Promise.resolve();
+  const next = prev.then(fn, fn);
+  tokenQueues.set(tokenId, next);
+  return next;
+}
+
 function isImageItem(item: Item): item is Image {
   return item.type === "IMAGE" && "image" in item;
+}
+
+export function resolveBarFillColor(
+  theme: HealthBarTheme | undefined,
+  hp: number,
+  maxHp: number
+): string {
+  const ratio = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
+  switch (theme ?? "dynamic") {
+    case "crimson":
+      return "#C82828";
+    case "emerald":
+      return "#16A34A";
+    case "gold":
+      return "#D9A441";
+    case "arcane":
+      return "#8B5CF6";
+    case "frost":
+      return "#0EA5E9";
+    case "dynamic":
+    default:
+      return ratio > 0.5 ? "#16A34A" : ratio > 0.25 ? "#D9A441" : "#C82828";
+  }
 }
 
 export function extractVitalsFromItems(items: Item[]): TokenVitals[] {
@@ -28,13 +65,16 @@ export function extractVitalsFromItems(items: Item[]): TokenVitals[] {
       maxHp: Math.max(1, Math.round(raw.maxHp)),
       tempHp: Math.max(0, Math.round(raw.tempHp ?? 0)),
       ac: Math.max(0, Math.round(raw.ac ?? 10)),
+      barTheme: raw.barTheme ?? "dynamic",
       isEnemy: Boolean(raw.isEnemy),
       hiddenFromPlayers: Boolean(raw.hiddenFromPlayers),
       linkedPlayerId: raw.linkedPlayerId,
       updatedAt: raw.updatedAt ?? Date.now(),
     });
   }
-  return list.sort((a, b) => Number(Boolean(a.isEnemy)) - Number(Boolean(b.isEnemy)) || a.name.localeCompare(b.name));
+  return list.sort(
+    (a, b) => Number(Boolean(a.isEnemy)) - Number(Boolean(b.isEnemy)) || a.name.localeCompare(b.name)
+  );
 }
 
 export function readLocalPartyVitals(): TokenVitals[] {
@@ -64,103 +104,93 @@ export function saveLocalPartyVitals(list: TokenVitals[]): void {
 }
 
 /**
- * Updates token metadata AND redraws the attached HP bar + Temp HP + AC label directly on the map token.
+ * Serialized two-way update:
+ * 1. Writes vitals to token metadata (never loses barTheme when AC changes!)
+ * 2. Draws the HP bar OVERLAYING the bottom of the character token icon + AC shield badge
+ *    on the top-right corner of the icon with explicit zIndex ordering.
  */
-export async function upsertObrTokenVitals(vitals: TokenVitals): Promise<void> {
-  const ready = await waitForObrReady(3000);
-  if (!ready) {
-    const existing = readLocalPartyVitals();
-    const idx = existing.findIndex((v) => v.tokenId === vitals.tokenId);
-    const next =
-      idx >= 0
-        ? existing.map((v) => (v.tokenId === vitals.tokenId ? vitals : v))
-        : [...existing, vitals];
-    saveLocalPartyVitals(next);
-    return;
-  }
-
-  const clean: TokenVitals = {
-    ...vitals,
-    hp: Math.max(0, Math.min(vitals.maxHp, Math.round(vitals.hp))),
-    maxHp: Math.max(1, Math.round(vitals.maxHp)),
-    tempHp: Math.max(0, Math.round(vitals.tempHp)),
-    ac: Math.max(0, Math.round(vitals.ac)),
-    updatedAt: Date.now(),
-  };
-
-  // 1. Update token's own metadata (two-way source of truth)
-  await OBR.scene.items.updateItems([clean.tokenId], (drafts) => {
-    for (const item of drafts) {
-      item.metadata[TOKEN_VITALS_META_KEY] = clean;
-    }
-  });
-
-  // 2. Redraw crisp attached HP/AC bar directly under the character token
-  try {
-    const allItems = await OBR.scene.items.getItems();
-    const oldOverlayIds = allItems
-      .filter((it) => {
-        const meta = (it.metadata as Record<string, unknown> | undefined)?.[
-          TOKEN_OVERLAY_META_KEY
-        ] as { parentId?: string } | undefined;
-        return meta?.parentId === clean.tokenId;
-      })
-      .map((it) => it.id);
-
-    if (oldOverlayIds.length > 0) {
-      await OBR.scene.items.deleteItems(oldOverlayIds);
+export function upsertObrTokenVitals(vitals: TokenVitals): Promise<void> {
+  return enqueueTokenOp(vitals.tokenId, async () => {
+    const ready = await waitForObrReady(3000);
+    if (!ready) {
+      const existing = readLocalPartyVitals();
+      const idx = existing.findIndex((v) => v.tokenId === vitals.tokenId);
+      const next =
+        idx >= 0
+          ? existing.map((v) => (v.tokenId === vitals.tokenId ? vitals : v))
+          : [...existing, vitals];
+      saveLocalPartyVitals(next);
+      return;
     }
 
-    const bounds = await OBR.scene.items.getItemBounds([clean.tokenId]);
-    if (!bounds || bounds.width <= 0) return;
+    const theme: HealthBarTheme = vitals.barTheme ?? "dynamic";
+    const clean: TokenVitals = {
+      ...vitals,
+      barTheme: theme,
+      hp: Math.max(0, Math.min(vitals.maxHp, Math.round(vitals.hp))),
+      maxHp: Math.max(1, Math.round(vitals.maxHp)),
+      tempHp: Math.max(0, Math.round(vitals.tempHp)),
+      ac: Math.max(0, Math.round(vitals.ac)),
+      updatedAt: Date.now(),
+    };
 
-    const barWidth = Math.max(110, Math.round(bounds.width * 0.96));
-    const barHeight = 22;
-    const barX = bounds.center.x - barWidth / 2;
-    const barY = bounds.max.y + 4;
-    const ratio = Math.max(0, Math.min(1, clean.hp / clean.maxHp));
-    const fillWidth = Math.round(barWidth * ratio);
-    const fillColor =
-      ratio > 0.5 ? "#22C55E" : ratio > 0.25 ? "#E8A838" : "#E0533C";
-    const visibleOnMap = !clean.hiddenFromPlayers;
+    // 1. Update token's own metadata
+    await OBR.scene.items.updateItems([clean.tokenId], (drafts) => {
+      for (const item of drafts) {
+        item.metadata[TOKEN_VITALS_META_KEY] = clean;
+      }
+    });
 
-    const overlayMeta = { [TOKEN_OVERLAY_META_KEY]: { parentId: clean.tokenId } };
-    const newItems: Item[] = [];
+    // 2. Cleanly delete previous overlay attachments before measuring the base token bounds
+    try {
+      const allItems = await OBR.scene.items.getItems();
+      const oldOverlayIds = allItems
+        .filter((it) => {
+          const meta = (it.metadata as Record<string, unknown> | undefined)?.[
+            TOKEN_OVERLAY_META_KEY
+          ] as { parentId?: string } | undefined;
+          return meta?.parentId === clean.tokenId;
+        })
+        .map((it) => it.id);
 
-    // Dark track background
-    newItems.push(
-      buildShape()
-        .shapeType("RECTANGLE")
-        .width(barWidth)
-        .height(barHeight)
-        .position({ x: barX, y: barY })
-        .fillColor("#0F1117")
-        .fillOpacity(0.9)
-        .strokeColor("#283042")
-        .strokeWidth(2)
-        .attachedTo(clean.tokenId)
-        .layer("ATTACHMENT")
-        .locked(true)
-        .disableHit(true)
-        .disableAttachmentBehavior(["ROTATION"])
-        .visible(visibleOnMap)
-        .metadata(overlayMeta)
-        .build()
-    );
+      if (oldOverlayIds.length > 0) {
+        await OBR.scene.items.deleteItems(oldOverlayIds);
+      }
 
-    // HP Fill bar
-    if (fillWidth > 0) {
+      const bounds = await OBR.scene.items.getItemBounds([clean.tokenId]);
+      if (!bounds || bounds.width <= 0) return;
+
+      // Overlay directly on the bottom INSIDE edge of the character icon!
+      const barWidth = Math.max(88, Math.round(bounds.width * 0.9));
+      const barHeight = Math.max(18, Math.min(24, Math.round(bounds.height * 0.17)));
+      const barX = bounds.center.x - barWidth / 2;
+      const barY = bounds.max.y - barHeight - 2;
+
+      const ratio = Math.max(0, Math.min(1, clean.hp / clean.maxHp));
+      const fillWidth = Math.round(barWidth * ratio);
+      const fillColor = resolveBarFillColor(theme, clean.hp, clean.maxHp);
+      const themeSpec = HEALTH_BAR_THEMES[theme] ?? HEALTH_BAR_THEMES.dynamic;
+      const visibleOnMap = !clean.hiddenFromPlayers;
+
+      const overlayMeta = { [TOKEN_OVERLAY_META_KEY]: { parentId: clean.tokenId } };
+      const baseZ = Date.now();
+      const newItems: Item[] = [];
+
+      // 1) Bar Track (lowest zIndex)
       newItems.push(
         buildShape()
           .shapeType("RECTANGLE")
-          .width(fillWidth)
+          .width(barWidth)
           .height(barHeight)
           .position({ x: barX, y: barY })
-          .fillColor(fillColor)
+          .fillColor(themeSpec.track)
           .fillOpacity(0.88)
-          .strokeOpacity(0)
+          .strokeColor(themeSpec.border)
+          .strokeWidth(2)
           .attachedTo(clean.tokenId)
           .layer("ATTACHMENT")
+          .zIndex(baseZ + 1)
+          .disableAutoZIndex(true)
           .locked(true)
           .disableHit(true)
           .disableAttachmentBehavior(["ROTATION"])
@@ -168,25 +198,110 @@ export async function upsertObrTokenVitals(vitals: TokenVitals): Promise<void> {
           .metadata(overlayMeta)
           .build()
       );
-    }
 
-    // Cyan Temp HP top accent bar
-    if (clean.tempHp > 0) {
-      const tempWidth = Math.max(
-        18,
-        Math.min(barWidth, Math.round((clean.tempHp / clean.maxHp) * barWidth))
+      // 2) HP Fill Bar (above track)
+      if (fillWidth > 0) {
+        newItems.push(
+          buildShape()
+            .shapeType("RECTANGLE")
+            .width(fillWidth)
+            .height(barHeight)
+            .position({ x: barX, y: barY })
+            .fillColor(fillColor)
+            .fillOpacity(0.92)
+            .strokeOpacity(0)
+            .attachedTo(clean.tokenId)
+            .layer("ATTACHMENT")
+            .zIndex(baseZ + 2)
+            .disableAutoZIndex(true)
+            .locked(true)
+            .disableHit(true)
+            .disableAttachmentBehavior(["ROTATION"])
+            .visible(visibleOnMap)
+            .metadata(overlayMeta)
+            .build()
+        );
+      }
+
+      // 3) Cyan Temp HP top stripe
+      if (clean.tempHp > 0) {
+        const tempWidth = Math.max(
+          16,
+          Math.min(barWidth, Math.round((clean.tempHp / clean.maxHp) * barWidth))
+        );
+        newItems.push(
+          buildShape()
+            .shapeType("RECTANGLE")
+            .width(tempWidth)
+            .height(4)
+            .position({ x: barX, y: barY })
+            .fillColor("#38BDF8")
+            .fillOpacity(1)
+            .strokeOpacity(0)
+            .attachedTo(clean.tokenId)
+            .layer("ATTACHMENT")
+            .zIndex(baseZ + 3)
+            .disableAutoZIndex(true)
+            .locked(true)
+            .disableHit(true)
+            .disableAttachmentBehavior(["ROTATION"])
+            .visible(visibleOnMap)
+            .metadata(overlayMeta)
+            .build()
+        );
+      }
+
+      // 4) Centered HP (+Temp) text overlaying the bar
+      const hpText = `${clean.hp}/${clean.maxHp}${
+        clean.tempHp > 0 ? ` (+${clean.tempHp})` : ""
+      }`;
+      newItems.push(
+        buildText()
+          .plainText(hpText)
+          .textType("PLAIN")
+          .width(barWidth)
+          .height(barHeight)
+          .position({ x: barX, y: barY - 1 })
+          .fontSize(12)
+          .fontWeight(700)
+          .textAlign("CENTER")
+          .textAlignVertical("MIDDLE")
+          .fillColor("#FFFFFF")
+          .strokeColor("#000000")
+          .strokeWidth(2)
+          .padding(0)
+          .attachedTo(clean.tokenId)
+          .layer("ATTACHMENT")
+          .zIndex(baseZ + 4)
+          .disableAutoZIndex(true)
+          .locked(true)
+          .disableHit(true)
+          .disableAttachmentBehavior(["ROTATION"])
+          .visible(visibleOnMap)
+          .metadata(overlayMeta)
+          .build()
       );
+
+      // 5) Compact AC Shield Badge overlaying top-right corner of the icon!
+      const badgeW = 34;
+      const badgeH = 20;
+      const badgeX = bounds.max.x - badgeW - 2;
+      const badgeY = bounds.min.y + 2;
+
       newItems.push(
         buildShape()
           .shapeType("RECTANGLE")
-          .width(tempWidth)
-          .height(5)
-          .position({ x: barX, y: barY })
-          .fillColor("#38BDF8")
-          .fillOpacity(1)
-          .strokeOpacity(0)
+          .width(badgeW)
+          .height(badgeH)
+          .position({ x: badgeX, y: badgeY })
+          .fillColor("#1C1410")
+          .fillOpacity(0.92)
+          .strokeColor("#D9A441")
+          .strokeWidth(2)
           .attachedTo(clean.tokenId)
           .layer("ATTACHMENT")
+          .zIndex(baseZ + 5)
+          .disableAutoZIndex(true)
           .locked(true)
           .disableHit(true)
           .disableAttachmentBehavior(["ROTATION"])
@@ -194,87 +309,81 @@ export async function upsertObrTokenVitals(vitals: TokenVitals): Promise<void> {
           .metadata(overlayMeta)
           .build()
       );
-    }
 
-    // Crisp centered HP (+Temp) · AC label
-    const labelText = `${clean.hp}/${clean.maxHp}${
-      clean.tempHp > 0 ? ` (+${clean.tempHp})` : ""
-    } · AC ${clean.ac}`;
+      newItems.push(
+        buildText()
+          .plainText(`${clean.ac}`)
+          .textType("PLAIN")
+          .width(badgeW)
+          .height(badgeH)
+          .position({ x: badgeX, y: badgeY - 1 })
+          .fontSize(11)
+          .fontWeight(700)
+          .textAlign("CENTER")
+          .textAlignVertical("MIDDLE")
+          .fillColor("#F5ECD7")
+          .strokeColor("#000000")
+          .strokeWidth(1.5)
+          .padding(0)
+          .attachedTo(clean.tokenId)
+          .layer("ATTACHMENT")
+          .zIndex(baseZ + 6)
+          .disableAutoZIndex(true)
+          .locked(true)
+          .disableHit(true)
+          .disableAttachmentBehavior(["ROTATION"])
+          .visible(visibleOnMap)
+          .metadata(overlayMeta)
+          .build()
+      );
 
-    newItems.push(
-      buildText()
-        .plainText(labelText)
-        .textType("PLAIN")
-        .width(barWidth)
-        .height(barHeight)
-        .position({ x: barX, y: barY - 1 })
-        .fontSize(12)
-        .fontWeight(700)
-        .textAlign("CENTER")
-        .textAlignVertical("MIDDLE")
-        .fillColor("#FFFFFF")
-        .strokeColor("#000000")
-        .strokeWidth(2)
-        .padding(0)
-        .attachedTo(clean.tokenId)
-        .layer("ATTACHMENT")
-        .locked(true)
-        .disableHit(true)
-        .disableAttachmentBehavior(["ROTATION"])
-        .visible(visibleOnMap)
-        .metadata(overlayMeta)
-        .build()
-    );
-
-    await OBR.scene.items.addItems(newItems);
-  } catch {
-    // Non-fatal if scene isn't ready yet
-  }
-}
-
-/**
- * Unlinks a token from Party Vitals and deletes its attached HP/AC map bar.
- */
-export async function unlinkObrTokenVitals(tokenId: string): Promise<void> {
-  const ready = await waitForObrReady(3000);
-  if (!ready) {
-    saveLocalPartyVitals(readLocalPartyVitals().filter((v) => v.tokenId !== tokenId));
-    return;
-  }
-
-  await OBR.scene.items.updateItems([tokenId], (drafts) => {
-    for (const item of drafts) {
-      delete item.metadata[TOKEN_VITALS_META_KEY];
+      await OBR.scene.items.addItems(newItems);
+    } catch {
+      // Non-fatal if scene isn't ready
     }
   });
-
-  try {
-    const allItems = await OBR.scene.items.getItems();
-    const oldIds = allItems
-      .filter((it) => {
-        const meta = (it.metadata as Record<string, unknown> | undefined)?.[
-          TOKEN_OVERLAY_META_KEY
-        ] as { parentId?: string } | undefined;
-        return meta?.parentId === tokenId;
-      })
-      .map((it) => it.id);
-    if (oldIds.length > 0) {
-      await OBR.scene.items.deleteItems(oldIds);
-    }
-  } catch {
-    // ignore
-  }
 }
 
-/**
- * Links the currently selected Owlbear map token with initial vitals.
- */
+export function unlinkObrTokenVitals(tokenId: string): Promise<void> {
+  return enqueueTokenOp(tokenId, async () => {
+    const ready = await waitForObrReady(3000);
+    if (!ready) {
+      saveLocalPartyVitals(readLocalPartyVitals().filter((v) => v.tokenId !== tokenId));
+      return;
+    }
+
+    await OBR.scene.items.updateItems([tokenId], (drafts) => {
+      for (const item of drafts) {
+        delete item.metadata[TOKEN_VITALS_META_KEY];
+      }
+    });
+
+    try {
+      const allItems = await OBR.scene.items.getItems();
+      const oldIds = allItems
+        .filter((it) => {
+          const meta = (it.metadata as Record<string, unknown> | undefined)?.[
+            TOKEN_OVERLAY_META_KEY
+          ] as { parentId?: string } | undefined;
+          return meta?.parentId === tokenId;
+        })
+        .map((it) => it.id);
+      if (oldIds.length > 0) {
+        await OBR.scene.items.deleteItems(oldIds);
+      }
+    } catch {
+      // ignore
+    }
+  });
+}
+
 export async function linkSelectedObrToken(defaults: {
   name?: string;
   hp?: number;
   maxHp?: number;
   tempHp?: number;
   ac?: number;
+  barTheme?: HealthBarTheme;
   isEnemy?: boolean;
   linkedPlayerId?: string;
 }): Promise<TokenVitals | null> {
@@ -305,6 +414,7 @@ export async function linkSelectedObrToken(defaults: {
     maxHp,
     tempHp: defaults.tempHp ?? existing?.tempHp ?? 0,
     ac: defaults.ac ?? existing?.ac ?? 14,
+    barTheme: defaults.barTheme ?? existing?.barTheme ?? "dynamic",
     isEnemy: defaults.isEnemy ?? existing?.isEnemy ?? false,
     hiddenFromPlayers: existing?.hiddenFromPlayers ?? false,
     linkedPlayerId: defaults.linkedPlayerId ?? existing?.linkedPlayerId,
@@ -315,10 +425,6 @@ export async function linkSelectedObrToken(defaults: {
   return vitals;
 }
 
-/**
- * Applies damage cleanly following D&D 5e rules: Temp HP absorbs damage first,
- * remaining damage reduces current HP. Returns remaining damage taken (for Concentration DC!).
- */
 export function applyDamageWithTempHp(
   vitals: TokenVitals,
   damageAmount: number

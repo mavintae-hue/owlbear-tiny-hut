@@ -3,6 +3,7 @@
 import React, { useRef, useState } from "react";
 import {
   AlertTriangle,
+  BookOpen,
   FileUp,
   Heart,
   Minus,
@@ -12,6 +13,7 @@ import {
   Skull,
   Sparkles,
   Sun,
+  Swords,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -21,7 +23,9 @@ import {
   ActionPreset,
   DeathSaves,
   HitMode,
+  ParsedAction,
   ParsedCharacter,
+  ParsedSpell,
   SpellSlotsMap,
 } from "@/lib/types";
 
@@ -41,8 +45,11 @@ interface SheetPanelProps {
   onShortRest: () => void;
   onLongRest: () => void;
   onImportPresets: (presets: ActionPreset[]) => void;
+  onRollPresetDirect: (preset: ActionPreset) => void;
   onRollCheck: (label: string, modifier: number, mode: HitMode, kind: "check" | "save") => void;
 }
+
+type SheetSubTab = "stats" | "actions" | "bonus" | "spells";
 
 const ABILITY_META = [
   { key: "str", label: "STR" },
@@ -52,6 +59,46 @@ const ABILITY_META = [
   { key: "wis", label: "WIS" },
   { key: "cha", label: "CHA" },
 ];
+
+function parsedActionToPreset(a: ParsedAction, idPrefix: string): ActionPreset {
+  const { groups, flatModifier } = parseFormulaToPresetGroups(a.damageDice || "1d6");
+  return {
+    id: `${idPrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: a.name,
+    category: a.category,
+    range: a.range || "5 ft.",
+    hasHit: a.hitBonus !== 0 || a.category === "action",
+    hitBonus: a.hitBonus,
+    groups,
+    flatModifier,
+    notes: a.notes,
+    spellLevel: a.spellLevel,
+    upcastDiceCount: a.spellLevel ? 1 : undefined,
+    upcastDieSides: a.spellLevel ? groups[0]?.sides ?? 6 : undefined,
+  };
+}
+
+function parsedSpellToPreset(s: ParsedSpell, spellAtkBonus?: number): ActionPreset {
+  const { groups, flatModifier } = parseFormulaToPresetGroups(s.damageDice || "1d8");
+  const isAttack = /hit|\+\d+/i.test(s.saveOrAttack);
+  const atkMatch = s.saveOrAttack.match(/([+-]\d+)/);
+  const hitBonus = atkMatch ? parseInt(atkMatch[1], 10) || 0 : spellAtkBonus ?? 0;
+
+  return {
+    id: `pdf-spell-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: s.name,
+    category: /bonus|1\s*ba/i.test(s.castingTime) ? "bonus" : "spell",
+    range: s.range || "—",
+    hasHit: isAttack,
+    hitBonus,
+    groups,
+    flatModifier,
+    notes: [s.castingTime, s.saveOrAttack, s.notes].filter(Boolean).join(" · ").slice(0, 90),
+    spellLevel: s.level > 0 ? s.level : undefined,
+    upcastDiceCount: s.level > 0 ? 1 : undefined,
+    upcastDieSides: s.level > 0 ? groups[0]?.sides ?? 6 : undefined,
+  };
+}
 
 export default function SheetPanel({
   character,
@@ -69,9 +116,11 @@ export default function SheetPanel({
   onShortRest,
   onLongRest,
   onImportPresets,
+  onRollPresetDirect,
   onRollCheck,
 }: SheetPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [subTab, setSubTab] = useState<SheetSubTab>("stats");
   const [hpAmount, setHpAmount] = useState<number>(5);
   const [concentrationDc, setConcentrationDc] = useState<number | null>(null);
   const [isParsing, setIsParsing] = useState(false);
@@ -88,6 +137,12 @@ export default function SheetPanel({
     try {
       const parsed = await parseDnDBeyondPdf(file);
       onCharacterLoaded(parsed);
+      const counts = [
+        `${parsed.actions.length} actions`,
+        `${parsed.bonusActions?.length ?? 0} bonus`,
+        `${parsed.spells?.length ?? 0} spells`,
+      ].join(", ");
+      setImportedMsg(`Loaded ${parsed.name}: ${counts}.`);
     } catch (err) {
       setError(
         err instanceof Error
@@ -100,23 +155,25 @@ export default function SheetPanel({
     }
   };
 
-  const handleImportWeapons = () => {
-    if (!character || character.actions.length === 0) return;
-    const converted: ActionPreset[] = character.actions.map((a, idx) => {
-      const { groups, flatModifier } = parseFormulaToPresetGroups(a.damageDice);
-      return {
-        id: `pdf-${Date.now()}-${idx}`,
-        name: a.name,
-        range: a.range,
-        hasHit: true,
-        hitBonus: a.hitBonus,
-        groups,
-        flatModifier,
-        notes: a.notes,
-      };
-    });
-    onImportPresets(converted);
-    setImportedMsg(`Imported ${converted.length} weapon presets into Presets tab.`);
+  const handleImportAllToPresets = () => {
+    if (!character) return;
+    const actionPresets = character.actions
+      .filter((a) => Boolean(a.damageDice) || a.hitBonus !== 0)
+      .map((a) => parsedActionToPreset(a, "pdf-act"));
+    const bonusPresets = (character.bonusActions ?? [])
+      .filter((a) => Boolean(a.damageDice) || a.hitBonus !== 0)
+      .map((a) => parsedActionToPreset(a, "pdf-ba"));
+    const spellPresets = (character.spells ?? [])
+      .filter((s) => Boolean(s.damageDice) || /hit|\+\d+/i.test(s.saveOrAttack))
+      .map((s) => parsedSpellToPreset(s, character.spellAttackBonus));
+
+    const combined = [...actionPresets, ...bonusPresets, ...spellPresets];
+    if (combined.length === 0) {
+      setImportedMsg("No dice-bearing attacks or spells found to import into Presets.");
+      return;
+    }
+    onImportPresets(combined);
+    setImportedMsg(`Added ${combined.length} Actions, Bonus Actions & Spells into Presets!`);
   };
 
   const handleTakeDamage = () => {
@@ -133,15 +190,19 @@ export default function SheetPanel({
     (lvl) => (spellSlots[lvl]?.max ?? 0) > 0 || editingSlots
   );
 
+  const bonusList = character?.bonusActions ?? [];
+  const reactionList = character?.reactions ?? [];
+  const spellList = character?.spells ?? [];
+
   return (
     <section aria-label="Character Sheet PDF Roller" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 className="font-display text-base font-bold text-[#F2EFE9]">
+          <h2 className="font-display text-base font-bold tracking-wide text-[#F5ECD7]">
             Character Sheet
           </h2>
-          <p className="text-[11px] text-[#939CAE]">
-            HP, Death Saves, Spell Slots, and D&amp;D Beyond PDF checks.
+          <p className="text-[11px] text-[#B5A48B]">
+            HP, Death Saves, Spell Slots &amp; full multi-page D&amp;D Beyond PDF sheet.
           </p>
         </div>
 
@@ -157,9 +218,9 @@ export default function SheetPanel({
             type="button"
             disabled={isParsing}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#E8A838] px-2.5 py-1.5 text-xs font-bold text-[#0F1117] hover:bg-[#F3B94F] disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#D9A441]/60 bg-gradient-to-b from-[#B91C1C] to-[#8C1414] px-2.5 py-1.5 text-xs font-bold text-[#F5ECD7] hover:from-[#C82828] hover:to-[#9E1B1B] disabled:opacity-50"
           >
-            <FileUp className="h-3.5 w-3.5" />
+            <FileUp className="h-3.5 w-3.5 text-[#D9A441]" />
             <span>{isParsing ? "Reading…" : character ? "Replace PDF" : "Import PDF"}</span>
           </button>
           {character && (
@@ -167,31 +228,32 @@ export default function SheetPanel({
               type="button"
               onClick={() => onCharacterLoaded(null)}
               title="Clear imported sheet"
-              className="rounded-lg border border-[#283042] bg-[#171B24] p-1.5 text-[#939CAE] hover:text-[#E0533C]"
+              className="rounded-lg border border-[#3E2F25] bg-[#1C1614] p-1.5 text-[#B5A48B] hover:text-[#C82828]"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
       </div>
+      <div className="dnd-rule" />
 
       {error && (
-        <div className="rounded-lg border border-[#E0533C]/60 bg-[#E0533C]/15 px-3 py-2 text-xs text-[#FCA5A5]">
+        <div className="rounded-lg border border-[#C82828]/60 bg-[#9E1B1B]/20 px-3 py-2 text-xs text-[#FCA5A5]">
           {error}
         </div>
       )}
 
       {importedMsg && (
-        <div className="rounded-lg border border-[#4ADE80]/50 bg-[#4ADE80]/12 px-3 py-2 text-xs text-[#86EFAC]">
+        <div className="rounded-lg border border-[#D9A441]/50 bg-[#D9A441]/14 px-3 py-2 text-xs text-[#F5ECD7]">
           {importedMsg}
         </div>
       )}
 
       {/* Auto Concentration Check Prompt on Damage */}
       {concentrationDc !== null && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E8A838] bg-[#E8A838]/15 px-3 py-2">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#D9A441] bg-[#D9A441]/15 px-3 py-2">
           <div className="flex items-center gap-2 text-xs">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-[#E8A838]" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#D9A441]" />
             <span>
               Concentrating? <strong className="text-[#FACC15]">DC {concentrationDc} CON Save</strong>
             </span>
@@ -208,14 +270,14 @@ export default function SheetPanel({
                 );
                 setConcentrationDc(null);
               }}
-              className="rounded-md bg-[#E8A838] px-2.5 py-1 text-[11px] font-bold text-[#0F1117]"
+              className="rounded-md bg-[#D9A441] px-2.5 py-1 text-[11px] font-bold text-[#120E0D]"
             >
               Roll CON {formatSigned(conSaveMod)}
             </button>
             <button
               type="button"
               onClick={() => setConcentrationDc(null)}
-              className="text-xs text-[#939CAE] hover:text-[#F2EFE9]"
+              className="text-xs text-[#B5A48B] hover:text-[#F5ECD7]"
             >
               Dismiss
             </button>
@@ -223,14 +285,14 @@ export default function SheetPanel({
         </div>
       )}
 
-      {/* Interactive HP, Temp HP & Rest Card (works even before PDF upload or synced with PDF/Token!) */}
-      <div className="flex flex-col gap-2.5 rounded-xl border border-[#283042] bg-[#171B24] p-3">
+      {/* Interactive HP, Temp HP & Rest Card */}
+      <div className="flex flex-col gap-2.5 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h3 className="font-display text-sm font-bold text-[#F2EFE9]">
+            <h3 className="font-display text-sm font-bold text-[#F5ECD7]">
               {character?.name ?? "Vitals & Rest"}
             </h3>
-            <p className="text-[11px] text-[#939CAE]">
+            <p className="text-[11px] text-[#B5A48B]">
               {hasLinkedToken
                 ? "Synced two-way with your Owlbear map token"
                 : character
@@ -244,16 +306,16 @@ export default function SheetPanel({
               type="button"
               onClick={onShortRest}
               title="Short Rest (resets Death Saves)"
-              className="inline-flex items-center gap-1 rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1 text-[10px] font-bold text-[#939CAE] hover:border-[#E8A838] hover:text-[#F2EFE9]"
+              className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[10px] font-bold text-[#B5A48B] hover:border-[#D9A441] hover:text-[#F5ECD7]"
             >
-              <Sun className="h-3 w-3 text-[#E8A838]" />
+              <Sun className="h-3 w-3 text-[#D9A441]" />
               <span>Short</span>
             </button>
             <button
               type="button"
               onClick={onLongRest}
               title="Long Rest (restores Max HP, Spell Slots, Death Saves)"
-              className="inline-flex items-center gap-1 rounded-md border border-[#8B6CE8]/50 bg-[#8B6CE8]/18 px-2 py-1 text-[10px] font-bold text-[#DDD6FE] hover:bg-[#8B6CE8]/30"
+              className="inline-flex items-center gap-1 rounded-md border border-[#7C3AED]/50 bg-[#7C3AED]/20 px-2 py-1 text-[10px] font-bold text-[#DDD6FE] hover:bg-[#7C3AED]/35"
             >
               <Moon className="h-3 w-3" />
               <span>Long Rest</span>
@@ -264,15 +326,15 @@ export default function SheetPanel({
         {character && (
           <>
             <div className="grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
-              <div className="rounded-lg border border-[#283042] bg-[#0F1117] py-1.5">
-                <span className="inline-flex items-center gap-1 text-[10px] text-[#939CAE]">
-                  <Heart className="h-3 w-3 text-[#E0533C]" /> HP
+              <div className="rounded-lg border border-[#3E2F25] bg-[#120E0D] py-1.5">
+                <span className="inline-flex items-center gap-1 text-[10px] text-[#B5A48B]">
+                  <Heart className="h-3 w-3 text-[#C82828]" /> HP
                 </span>
-                <p className="font-black text-[#F2EFE9]">
+                <p className="font-black text-[#F5ECD7]">
                   {character.hpCurrent}/{character.hpMax}
                 </p>
               </div>
-              <div className="rounded-lg border border-[#283042] bg-[#0F1117] py-1.5">
+              <div className="rounded-lg border border-[#3E2F25] bg-[#120E0D] py-1.5">
                 <span className="inline-flex items-center gap-1 text-[10px] text-[#38BDF8]">
                   <Sparkles className="h-3 w-3" /> Temp HP
                 </span>
@@ -287,20 +349,19 @@ export default function SheetPanel({
                   className="w-full bg-transparent text-center font-black text-[#38BDF8] focus:outline-none"
                 />
               </div>
-              <div className="rounded-lg border border-[#283042] bg-[#0F1117] py-1.5">
-                <span className="inline-flex items-center gap-1 text-[10px] text-[#939CAE]">
-                  <Shield className="h-3 w-3 text-[#60A5FA]" /> AC
+              <div className="rounded-lg border border-[#3E2F25] bg-[#120E0D] py-1.5">
+                <span className="inline-flex items-center gap-1 text-[10px] text-[#B5A48B]">
+                  <Shield className="h-3 w-3 text-[#D9A441]" /> AC
                 </span>
-                <p className="font-black text-[#E8A838]">{character.ac}</p>
+                <p className="font-black text-[#D9A441]">{character.ac}</p>
               </div>
             </div>
 
-            {/* Quick -Dmg / Amount / +Heal + Initiative */}
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={handleTakeDamage}
-                className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#E0533C]/50 bg-[#E0533C]/18 py-1.5 text-xs font-bold text-[#FCA5A5] hover:bg-[#E0533C]/30"
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#C82828]/55 bg-[#9E1B1B]/25 py-1.5 text-xs font-bold text-[#FCA5A5] hover:bg-[#9E1B1B]/42"
               >
                 <Minus className="h-3.5 w-3.5" />
                 <span>Damage</span>
@@ -312,13 +373,13 @@ export default function SheetPanel({
                 value={hpAmount}
                 onChange={(e) => setHpAmount(Math.max(1, parseInt(e.target.value, 10) || 1))}
                 aria-label="HP change amount"
-                className="w-14 rounded-lg border border-[#283042] bg-[#0F1117] py-1.5 text-center text-xs font-bold tabular-nums text-[#F2EFE9]"
+                className="w-14 rounded-lg border border-[#3E2F25] bg-[#120E0D] py-1.5 text-center text-xs font-bold tabular-nums text-[#F5ECD7]"
               />
 
               <button
                 type="button"
                 onClick={() => onAdjustMyHp(Math.max(1, hpAmount), false)}
-                className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#4ADE80]/50 bg-[#4ADE80]/15 py-1.5 text-xs font-bold text-[#86EFAC] hover:bg-[#4ADE80]/28"
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#16A34A]/50 bg-[#16A34A]/20 py-1.5 text-xs font-bold text-[#86EFAC] hover:bg-[#16A34A]/32"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Heal</span>
@@ -329,7 +390,7 @@ export default function SheetPanel({
                 onClick={() =>
                   onRollCheck("Initiative", character.initiative, globalHitMode, "check")
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E8A838]/50 bg-[#E8A838]/15 px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#E8A838] hover:bg-[#E8A838]/25"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#D9A441]/50 bg-[#D9A441]/15 px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#D9A441] hover:bg-[#D9A441]/25"
               >
                 <Zap className="h-3.5 w-3.5" />
                 <span>{formatSigned(character.initiative)}</span>
@@ -339,7 +400,7 @@ export default function SheetPanel({
         )}
 
         {/* Death Saves Tracker */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#283042] pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#3E2F25] pt-2">
           <div className="flex items-center gap-3 text-[11px]">
             <div className="flex items-center gap-1">
               <span className="text-[#86EFAC]">Pass</span>
@@ -357,8 +418,8 @@ export default function SheetPanel({
                   className={[
                     "h-3.5 w-3.5 rounded-full border transition-colors",
                     deathSaves.successes >= n
-                      ? "border-[#4ADE80] bg-[#4ADE80]"
-                      : "border-[#283042] bg-[#0F1117]",
+                      ? "border-[#4ADE80] bg-[#16A34A]"
+                      : "border-[#3E2F25] bg-[#120E0D]",
                   ].join(" ")}
                 />
               ))}
@@ -379,8 +440,8 @@ export default function SheetPanel({
                   className={[
                     "h-3.5 w-3.5 rounded-full border transition-colors",
                     deathSaves.failures >= n
-                      ? "border-[#E0533C] bg-[#E0533C]"
-                      : "border-[#283042] bg-[#0F1117]",
+                      ? "border-[#C82828] bg-[#C82828]"
+                      : "border-[#3E2F25] bg-[#120E0D]",
                   ].join(" ")}
                 />
               ))}
@@ -390,7 +451,7 @@ export default function SheetPanel({
           <button
             type="button"
             onClick={onRollDeathSave}
-            className="inline-flex items-center gap-1 rounded-md border border-[#E0533C]/50 bg-[#E0533C]/15 px-2.5 py-1 text-[11px] font-bold text-[#FCA5A5] hover:bg-[#E0533C]/28"
+            className="inline-flex items-center gap-1 rounded-md border border-[#C82828]/55 bg-[#9E1B1B]/25 px-2.5 py-1 text-[11px] font-bold text-[#FCA5A5] hover:bg-[#9E1B1B]/40"
           >
             <Skull className="h-3 w-3" />
             <span>Roll Death Save</span>
@@ -398,14 +459,26 @@ export default function SheetPanel({
         </div>
       </div>
 
-      {/* Spell Slots Tracker (1st–9th level checkboxes) */}
-      <div className="rounded-xl border border-[#283042] bg-[#171B24] p-3">
+      {/* Spell Slots Tracker */}
+      <div className="rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
         <div className="mb-2 flex items-center justify-between">
-          <p className="text-xs font-bold text-[#F2EFE9]">Spell Slots</p>
+          <div className="flex items-center gap-2">
+            <p className="font-display text-xs font-bold text-[#F5ECD7]">Spell Slots</p>
+            {character?.spellSaveDc && (
+              <span className="rounded bg-[#7C3AED]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#DDD6FE]">
+                DC {character.spellSaveDc}
+              </span>
+            )}
+            {character?.spellAttackBonus !== undefined && (
+              <span className="rounded bg-[#D9A441]/18 px-1.5 py-0.5 text-[10px] font-bold text-[#D9A441]">
+                Atk {formatSigned(character.spellAttackBonus)}
+              </span>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setEditingSlots((v) => !v)}
-            className="text-[11px] font-semibold text-[#E8A838] hover:underline"
+            className="text-[11px] font-semibold text-[#D9A441] hover:underline"
           >
             {editingSlots ? "Done" : "Edit max"}
           </button>
@@ -417,26 +490,26 @@ export default function SheetPanel({
             return (
               <div
                 key={lvl}
-                className="flex items-center justify-between gap-2 rounded-md border border-[#283042]/70 bg-[#0F1117] px-2.5 py-1.5"
+                className="flex items-center justify-between gap-2 rounded-md border border-[#3E2F25]/80 bg-[#120E0D] px-2.5 py-1.5"
               >
-                <span className="text-xs font-bold text-[#C4B5FD]">Lv {lvl}</span>
+                <span className="text-xs font-bold text-[#DDD6FE]">Lv {lvl}</span>
 
                 {editingSlots ? (
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => onAdjustSpellSlotMax(lvl, Math.max(0, slot.max - 1))}
-                      className="rounded border border-[#283042] px-1.5 py-0.5 text-xs text-[#939CAE]"
+                      className="rounded border border-[#3E2F25] px-1.5 py-0.5 text-xs text-[#B5A48B]"
                     >
                       -
                     </button>
-                    <span className="w-6 text-center text-xs font-bold tabular-nums text-[#F2EFE9]">
+                    <span className="w-6 text-center text-xs font-bold tabular-nums text-[#F5ECD7]">
                       {slot.max}
                     </span>
                     <button
                       type="button"
                       onClick={() => onAdjustSpellSlotMax(lvl, Math.min(6, slot.max + 1))}
-                      className="rounded border border-[#283042] px-1.5 py-0.5 text-xs text-[#E8A838]"
+                      className="rounded border border-[#3E2F25] px-1.5 py-0.5 text-xs text-[#D9A441]"
                     >
                       +
                     </button>
@@ -454,13 +527,13 @@ export default function SheetPanel({
                           className={[
                             "h-4 w-4 rounded border transition-colors",
                             isUsed
-                              ? "border-[#283042] bg-[#171B24]"
-                              : "border-[#8B6CE8] bg-[#8B6CE8]",
+                              ? "border-[#3E2F25] bg-[#1C1614]"
+                              : "border-[#A78BFA] bg-[#7C3AED]",
                           ].join(" ")}
                         />
                       );
                     })}
-                    <span className="ml-1 text-[10px] tabular-nums text-[#939CAE]">
+                    <span className="ml-1 text-[10px] tabular-nums text-[#B5A48B]">
                       {slot.max - slot.used}/{slot.max}
                     </span>
                   </div>
@@ -471,115 +544,323 @@ export default function SheetPanel({
         </div>
       </div>
 
-      {/* PDF Character Sheet Stats / Saves / Skills */}
+      {/* Uploaded PDF Sheet Content */}
       {!character ? (
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#283042] bg-[#171B24]/60 px-4 py-8 text-center transition-colors hover:border-[#E8A838]/60 hover:bg-[#171B24]"
+          className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#3E2F25] bg-[#1C1614]/70 px-4 py-8 text-center transition-colors hover:border-[#D9A441]/60 hover:bg-[#1C1614]"
         >
-          <FileUp className="h-6 w-6 text-[#E8A838]" />
-          <p className="text-sm font-semibold text-[#F2EFE9]">
+          <FileUp className="h-6 w-6 text-[#D9A441]" />
+          <p className="font-display text-sm font-bold text-[#F5ECD7]">
             Upload D&amp;D Beyond PDF Sheet
           </p>
-          <p className="max-w-xs text-xs text-[#939CAE]">
-            Extracts Ability Scores, Saving Throws, all 18 Skills, AC/HP, and Weapon Presets.
+          <p className="max-w-xs text-xs text-[#B5A48B]">
+            Reads all pages to extract Stats, Saves, 18 Skills, Actions, Bonus Actions, Reactions &amp; Spells.
           </p>
         </button>
       ) : (
         <div className="flex flex-col gap-3">
-          {character.actions.length > 0 && (
-            <button
-              type="button"
-              onClick={handleImportWeapons}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E8A838]/50 bg-[#E8A838]/12 py-1.5 text-xs font-bold text-[#E8A838] hover:bg-[#E8A838]/22"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Import {character.actions.length} PDF weapons into Presets</span>
-            </button>
+          {/* Import All into Presets */}
+          <button
+            type="button"
+            onClick={handleImportAllToPresets}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#D9A441]/55 bg-[#D9A441]/14 py-1.5 text-xs font-bold text-[#F5ECD7] hover:bg-[#D9A441]/25"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#D9A441]" />
+            <span>
+              Sync PDF Actions ({character.actions.length}), Bonus ({bonusList.length}) &amp; Spells (
+              {spellList.length}) to Presets
+            </span>
+          </button>
+
+          {/* D&D Beyond Sheet Sub-tabs */}
+          <div className="grid grid-cols-4 gap-1">
+            {(
+              [
+                ["stats", "Stats"],
+                ["actions", `Actions (${character.actions.length})`],
+                ["bonus", `Bonus (${bonusList.length})`],
+                ["spells", `Spells (${spellList.length})`],
+              ] as [SheetSubTab, string][]
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setSubTab(id)}
+                className={[
+                  "rounded-md border py-1.5 text-[10.5px] font-bold transition-colors",
+                  subTab === id
+                    ? "border-[#D9A441] bg-[#9E1B1B]/45 text-[#F5ECD7]"
+                    : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:text-[#F5ECD7]",
+                ].join(" ")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* SUB-TAB 1: STATS, SAVES & SKILLS */}
+          {subTab === "stats" && (
+            <>
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                {ABILITY_META.map(({ key, label }) => {
+                  const score = character.abilityScores[key] ?? 10;
+                  const mod = Math.floor((score - 10) / 2);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => onRollCheck(`${label} Check`, mod, globalHitMode, "check")}
+                      className="flex flex-col items-center rounded-lg border border-[#3E2F25] bg-[#1C1614] py-2 transition-colors hover:border-[#D9A441]"
+                    >
+                      <span className="text-[10px] font-bold text-[#B5A48B]">{label}</span>
+                      <span className="text-sm font-black tabular-nums text-[#D9A441]">
+                        {formatSigned(mod)}
+                      </span>
+                      <span className="text-[10px] tabular-nums text-[#B5A48B]">{score}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
+                <p className="mb-2 text-xs font-bold text-[#B5A48B]">Saving Throws</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {character.saves.map((save) => (
+                    <button
+                      key={save.name}
+                      type="button"
+                      onClick={() =>
+                        onRollCheck(`${save.name} Save`, save.modifier, globalHitMode, "save")
+                      }
+                      className="flex items-center justify-between rounded-lg border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs transition-colors hover:border-[#D9A441]"
+                    >
+                      <span className="flex items-center gap-1.5 text-[#F5ECD7]">
+                        <span
+                          className={[
+                            "h-2 w-2 rounded-full",
+                            save.isProficient ? "bg-[#D9A441]" : "bg-[#3E2F25]",
+                          ].join(" ")}
+                        />
+                        {save.name}
+                      </span>
+                      <span className="font-bold tabular-nums text-[#D9A441]">
+                        {formatSigned(save.modifier)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {character.skills.length > 0 && (
+                <div className="rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
+                  <p className="mb-2 text-xs font-bold text-[#B5A48B]">Skills</p>
+                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                    {character.skills.map((skill) => (
+                      <button
+                        key={skill.name}
+                        type="button"
+                        onClick={() =>
+                          onRollCheck(skill.name, skill.modifier, globalHitMode, "check")
+                        }
+                        className="flex items-center justify-between rounded-md border border-[#3E2F25]/80 bg-[#120E0D] px-2.5 py-1.5 text-xs transition-colors hover:border-[#D9A441]"
+                      >
+                        <span className="flex items-center gap-1.5 truncate text-[#F5ECD7]">
+                          <span
+                            className={[
+                              "h-2 w-2 shrink-0 rounded-full",
+                              skill.isProficient ? "bg-[#D9A441]" : "bg-[#3E2F25]",
+                            ].join(" ")}
+                          />
+                          <span className="truncate">{skill.name}</span>
+                        </span>
+                        <span className="ml-2 font-bold tabular-nums text-[#D9A441]">
+                          {formatSigned(skill.modifier)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
-          {/* 6 Ability Checks */}
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-            {ABILITY_META.map(({ key, label }) => {
-              const score = character.abilityScores[key] ?? 10;
-              const mod = Math.floor((score - 10) / 2);
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => onRollCheck(`${label} Check`, mod, globalHitMode, "check")}
-                  className="flex flex-col items-center rounded-lg border border-[#283042] bg-[#171B24] py-2 transition-colors hover:border-[#E8A838]"
-                >
-                  <span className="text-[10px] font-bold text-[#939CAE]">{label}</span>
-                  <span className="text-sm font-black tabular-nums text-[#E8A838]">
-                    {formatSigned(mod)}
-                  </span>
-                  <span className="text-[10px] tabular-nums text-[#939CAE]">{score}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Saving Throws */}
-          <div className="rounded-xl border border-[#283042] bg-[#171B24] p-3">
-            <p className="mb-2 text-xs font-bold text-[#939CAE]">Saving Throws</p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {character.saves.map((save) => (
-                <button
-                  key={save.name}
-                  type="button"
-                  onClick={() =>
-                    onRollCheck(`${save.name} Save`, save.modifier, globalHitMode, "save")
-                  }
-                  className="flex items-center justify-between rounded-lg border border-[#283042] bg-[#0F1117] px-2.5 py-1.5 text-xs transition-colors hover:border-[#E8A838]"
-                >
-                  <span className="flex items-center gap-1.5 text-[#F2EFE9]">
-                    <span
-                      className={[
-                        "h-2 w-2 rounded-full",
-                        save.isProficient ? "bg-[#E8A838]" : "bg-[#283042]",
-                      ].join(" ")}
-                    />
-                    {save.name}
-                  </span>
-                  <span className="font-bold tabular-nums text-[#E8A838]">
-                    {formatSigned(save.modifier)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Skills */}
-          {character.skills.length > 0 && (
-            <div className="rounded-xl border border-[#283042] bg-[#171B24] p-3">
-              <p className="mb-2 text-xs font-bold text-[#939CAE]">Skills</p>
-              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-                {character.skills.map((skill) => (
-                  <button
-                    key={skill.name}
-                    type="button"
-                    onClick={() =>
-                      onRollCheck(skill.name, skill.modifier, globalHitMode, "check")
-                    }
-                    className="flex items-center justify-between rounded-md border border-[#283042]/70 bg-[#0F1117] px-2.5 py-1.5 text-xs transition-colors hover:border-[#E8A838]"
+          {/* SUB-TAB 2: UPLOADED ACTIONS (+ REACTIONS) */}
+          {subTab === "actions" && (
+            <div className="flex flex-col gap-2">
+              {character.actions.length === 0 ? (
+                <p className="rounded-xl border border-[#3E2F25] bg-[#1C1614] p-4 text-center text-xs text-[#B5A48B]">
+                  No actions parsed from this PDF.
+                </p>
+              ) : (
+                character.actions.map((a, idx) => (
+                  <div
+                    key={`${a.name}-${idx}`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-2.5"
                   >
-                    <span className="flex items-center gap-1.5 truncate text-[#F2EFE9]">
-                      <span
-                        className={[
-                          "h-2 w-2 shrink-0 rounded-full",
-                          skill.isProficient ? "bg-[#E8A838]" : "bg-[#283042]",
-                        ].join(" ")}
-                      />
-                      <span className="truncate">{skill.name}</span>
-                    </span>
-                    <span className="ml-2 font-bold tabular-nums text-[#E8A838]">
-                      {formatSigned(skill.modifier)}
-                    </span>
-                  </button>
-                ))}
-              </div>
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 truncate text-xs font-bold text-[#F5ECD7]">
+                        <Swords className="h-3.5 w-3.5 shrink-0 text-[#D9A441]" />
+                        <span className="truncate">{a.name}</span>
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-[#B5A48B]">
+                        {[
+                          a.hitBonus ? `Hit ${formatSigned(a.hitBonus)}` : "",
+                          a.damageDice,
+                          a.notes,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || a.range}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {(a.damageDice || a.hitBonus !== 0) && (
+                        <button
+                          type="button"
+                          onClick={() => onRollPresetDirect(parsedActionToPreset(a, "direct"))}
+                          className="rounded-md bg-[#D9A441] px-2 py-1 text-[11px] font-bold text-[#120E0D]"
+                        >
+                          Roll
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onImportPresets([parsedActionToPreset(a, "pdf-act")]);
+                          setImportedMsg(`Added "${a.name}" to Presets.`);
+                        }}
+                        className="rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[10px] font-semibold text-[#F5ECD7] hover:border-[#D9A441]"
+                      >
+                        + Preset
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+
+              {reactionList.length > 0 && (
+                <div className="mt-1 flex flex-col gap-1.5">
+                  <p className="text-[11px] font-bold text-[#7DD3FC]">
+                    Reactions ({reactionList.length})
+                  </p>
+                  {reactionList.map((r, idx) => (
+                    <div
+                      key={`${r.name}-${idx}`}
+                      className="rounded-lg border border-[#3E2F25] bg-[#1C1614] px-2.5 py-2 text-xs"
+                    >
+                      <p className="font-bold text-[#F5ECD7]">{r.name}</p>
+                      {r.notes && <p className="text-[11px] text-[#B5A48B]">{r.notes}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SUB-TAB 3: UPLOADED BONUS ACTIONS */}
+          {subTab === "bonus" && (
+            <div className="flex flex-col gap-2">
+              {bonusList.length === 0 ? (
+                <p className="rounded-xl border border-[#3E2F25] bg-[#1C1614] p-4 text-center text-xs text-[#B5A48B]">
+                  No bonus actions found in the uploaded PDF. You can add custom Bonus Actions in the Presets tab.
+                </p>
+              ) : (
+                bonusList.map((b, idx) => (
+                  <div
+                    key={`${b.name}-${idx}`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-[#FDBA74]">{b.name}</p>
+                      <p className="mt-0.5 truncate text-[11px] text-[#B5A48B]">
+                        {[b.damageDice, b.range, b.notes].filter(Boolean).join(" · ") || "Bonus Action"}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {b.damageDice && (
+                        <button
+                          type="button"
+                          onClick={() => onRollPresetDirect(parsedActionToPreset(b, "direct-ba"))}
+                          className="rounded-md bg-[#D9A441] px-2 py-1 text-[11px] font-bold text-[#120E0D]"
+                        >
+                          Roll
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onImportPresets([parsedActionToPreset(b, "pdf-ba")]);
+                          setImportedMsg(`Added "${b.name}" to Presets.`);
+                        }}
+                        className="rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[10px] font-semibold text-[#F5ECD7] hover:border-[#D9A441]"
+                      >
+                        + Preset
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* SUB-TAB 4: UPLOADED SPELLS */}
+          {subTab === "spells" && (
+            <div className="flex flex-col gap-2">
+              {spellList.length === 0 ? (
+                <p className="rounded-xl border border-[#3E2F25] bg-[#1C1614] p-4 text-center text-xs text-[#B5A48B]">
+                  No spells found on this PDF (ensure you export Spell Sheet pages from D&amp;D Beyond).
+                </p>
+              ) : (
+                spellList.map((sp, idx) => (
+                  <div
+                    key={`${sp.name}-${idx}`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#A78BFA]" />
+                        <p className="truncate text-xs font-bold text-[#F5ECD7]">{sp.name}</p>
+                        <span className="shrink-0 rounded bg-[#7C3AED]/25 px-1.5 py-0.5 text-[9.5px] font-bold text-[#DDD6FE]">
+                          {sp.level === 0 ? "Cantrip" : `Lv ${sp.level}`}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-[#B5A48B]">
+                        {[sp.castingTime, sp.range, sp.saveOrAttack, sp.damageDice]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {(sp.damageDice || /hit|\+\d+/i.test(sp.saveOrAttack)) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onRollPresetDirect(
+                              parsedSpellToPreset(sp, character.spellAttackBonus)
+                            )
+                          }
+                          className="rounded-md bg-[#7C3AED] px-2 py-1 text-[11px] font-bold text-white hover:bg-[#8B5CF6]"
+                        >
+                          Cast
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onImportPresets([
+                            parsedSpellToPreset(sp, character.spellAttackBonus),
+                          ]);
+                          setImportedMsg(`Added spell "${sp.name}" to Presets.`);
+                        }}
+                        className="rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[10px] font-semibold text-[#F5ECD7] hover:border-[#D9A441]"
+                      >
+                        + Preset
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           )}
         </div>

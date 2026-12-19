@@ -3,6 +3,7 @@ import {
   CombatBuffs,
   DamageType,
   DieSides,
+  HealthBarTheme,
   SpellSlotsMap,
   UserSettings,
 } from "./types";
@@ -21,10 +22,56 @@ export const TOKEN_CONTEXT_MENU_ID = `${PLUGIN_ID}/token_vitals_menu`;
 
 export const DIE_SIDES_LIST: DieSides[] = [20, 12, 10, 8, 6, 4, 100];
 
+export const HEALTH_BAR_THEMES: Record<
+  HealthBarTheme,
+  { label: string; swatch: string; track: string; border: string }
+> = {
+  dynamic: {
+    label: "Dynamic",
+    swatch: "linear-gradient(90deg, #16A34A 0%, #D9A441 55%, #DC2626 100%)",
+    track: "#161110",
+    border: "#5A4230",
+  },
+  crimson: {
+    label: "Crimson",
+    swatch: "#C82828",
+    track: "#1A0D0D",
+    border: "#7F1D1D",
+  },
+  emerald: {
+    label: "Emerald",
+    swatch: "#16A34A",
+    track: "#0D1A12",
+    border: "#166534",
+  },
+  gold: {
+    label: "Dragon Gold",
+    swatch: "#D9A441",
+    track: "#1B150B",
+    border: "#854D0E",
+  },
+  arcane: {
+    label: "Arcane",
+    swatch: "#8B5CF6",
+    track: "#151022",
+    border: "#5B21B6",
+  },
+  frost: {
+    label: "Frost",
+    swatch: "#0EA5E9",
+    track: "#0B1620",
+    border: "#075985",
+  },
+};
+
+export const HEALTH_BAR_THEME_LIST = Object.keys(
+  HEALTH_BAR_THEMES
+) as HealthBarTheme[];
+
 export const DICE_COLORS = [
   { name: "Blood Ruby", hex: "#9b111e" },
   { name: "Void Black", hex: "#1a1a1a" },
-  { name: "Molten Amber", hex: "#d4881c" },
+  { name: "Dragon Gold", hex: "#d4881c" },
   { name: "Royal Sapphire", hex: "#0f52ba" },
   { name: "Emerald", hex: "#2f9e60" },
   { name: "Amethyst", hex: "#7e4ec4" },
@@ -55,10 +102,10 @@ export const DAMAGE_TYPE_META: Record<
   DamageType,
   { label: string; color: string; bg: string }
 > = {
-  slashing: { label: "Slashing", color: "#CBD5E1", bg: "rgba(203,213,225,0.14)" },
-  piercing: { label: "Piercing", color: "#94A3B8", bg: "rgba(148,163,184,0.14)" },
-  bludgeoning: { label: "Bludgeoning", color: "#D6C7B2", bg: "rgba(214,199,178,0.14)" },
-  fire: { label: "Fire", color: "#FB923C", bg: "rgba(251,146,60,0.16)" },
+  slashing: { label: "Slashing", color: "#E2DDD3", bg: "rgba(226,221,211,0.14)" },
+  piercing: { label: "Piercing", color: "#C7BFB2", bg: "rgba(199,191,178,0.14)" },
+  bludgeoning: { label: "Bludgeoning", color: "#DEC8A8", bg: "rgba(222,200,168,0.14)" },
+  fire: { label: "Fire", color: "#FB923C", bg: "rgba(251,146,60,0.18)" },
   cold: { label: "Cold", color: "#38BDF8", bg: "rgba(56,189,248,0.16)" },
   lightning: { label: "Lightning", color: "#60A5FA", bg: "rgba(96,165,250,0.16)" },
   thunder: { label: "Thunder", color: "#A78BFA", bg: "rgba(167,139,250,0.16)" },
@@ -69,8 +116,8 @@ export const DAMAGE_TYPE_META: Record<
   psychic: { label: "Psychic", color: "#F472B6", bg: "rgba(244,114,182,0.16)" },
   force: { label: "Force", color: "#E879F9", bg: "rgba(232,121,249,0.16)" },
   healing: { label: "Healing", color: "#34D399", bg: "rgba(52,211,153,0.16)" },
-  sneak: { label: "Sneak", color: "#F87171", bg: "rgba(248,113,113,0.16)" },
-  custom: { label: "Custom", color: "#E8A838", bg: "rgba(232,168,56,0.16)" },
+  sneak: { label: "Sneak", color: "#F87171", bg: "rgba(248,113,113,0.18)" },
+  custom: { label: "Custom", color: "#D9A441", bg: "rgba(217,164,65,0.18)" },
 };
 
 export const DAMAGE_TYPES_LIST = Object.keys(DAMAGE_TYPE_META) as DamageType[];
@@ -117,6 +164,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   critRule: "double",
   secretMode: false,
   globalHitMode: "normal",
+  defaultBarTheme: "dynamic",
   buffs: DEFAULT_BUFFS,
   deathSaves: { successes: 0, failures: 0 },
   spellSlots: DEFAULT_SPELL_SLOTS,
@@ -127,6 +175,7 @@ export const STARTER_PRESETS: ActionPreset[] = [
   {
     id: "starter-smite",
     name: "Divine Smite Longsword",
+    category: "action",
     range: "5 ft.",
     hasHit: true,
     hitBonus: 7,
@@ -139,21 +188,22 @@ export const STARTER_PRESETS: ActionPreset[] = [
   },
   {
     id: "starter-sneak",
-    name: "Sneak Attack Shortbow",
-    range: "80/320 ft.",
+    name: "Off-Hand Dagger + Hex",
+    category: "bonus",
+    range: "5 ft. / 20/60 ft.",
     hasHit: true,
-    hitBonus: 8,
+    hitBonus: 7,
     groups: [
-      { id: "g3", count: 1, sides: 6, damageType: "piercing" },
-      { id: "g4", count: 3, sides: 6, damageType: "sneak" },
-      { id: "g5", count: 1, sides: 4, damageType: "poison" },
+      { id: "g3", count: 1, sides: 4, damageType: "piercing" },
+      { id: "g4", count: 1, sides: 6, damageType: "necrotic" },
     ],
-    flatModifier: 4,
-    notes: "Venom-coated arrow + Sneak Attack",
+    flatModifier: 0,
+    notes: "Two-Weapon Fighting Bonus Action",
   },
   {
     id: "starter-fireball",
     name: "Fireball",
+    category: "spell",
     range: "150 ft. (20 ft. sphere)",
     hasHit: false,
     hitBonus: 0,

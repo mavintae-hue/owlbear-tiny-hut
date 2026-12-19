@@ -18,6 +18,7 @@ import {
 } from "@/lib/constants";
 import { formatSigned, getDamageLabel } from "@/lib/diceEngine";
 import {
+  ActionCategory,
   ActionPreset,
   CombatBuffs,
   CritRule,
@@ -40,7 +41,10 @@ interface PresetsPanelProps {
   onDeletePreset: (id: string) => void;
 }
 
-function createEmptyGroup(sides: DieSides = 8, damageType: DamageType = "slashing"): DamageDiceGroup {
+function createEmptyGroup(
+  sides: DieSides = 8,
+  damageType: DamageType = "slashing"
+): DamageDiceGroup {
   return {
     id: `g-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     count: 1,
@@ -53,6 +57,7 @@ function createBlankPreset(): ActionPreset {
   return {
     id: `preset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     name: "",
+    category: "action",
     range: "5 ft.",
     hasHit: true,
     hitBonus: 5,
@@ -70,6 +75,33 @@ const BUFF_CHIPS: { key: keyof CombatBuffs; label: string; hint: string }[] = [
   { key: "inspiration", label: "Inspiration", hint: "Track Heroic Inspiration" },
 ];
 
+const CATEGORY_TABS: { id: "all" | ActionCategory; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "action", label: "Action" },
+  { id: "bonus", label: "Bonus" },
+  { id: "spell", label: "Spell" },
+  { id: "reaction", label: "Reaction" },
+];
+
+const CATEGORY_BADGE: Record<ActionCategory, { label: string; cls: string }> = {
+  action: {
+    label: "Action",
+    cls: "border-[#D9A441]/40 bg-[#D9A441]/14 text-[#F3CA6B]",
+  },
+  bonus: {
+    label: "Bonus",
+    cls: "border-[#FB923C]/45 bg-[#FB923C]/16 text-[#FDBA74]",
+  },
+  spell: {
+    label: "Spell",
+    cls: "border-[#A78BFA]/45 bg-[#7C3AED]/20 text-[#DDD6FE]",
+  },
+  reaction: {
+    label: "Reaction",
+    cls: "border-[#38BDF8]/45 bg-[#0284C7]/20 text-[#7DD3FC]",
+  },
+};
+
 export default function PresetsPanel({
   presets,
   critRule,
@@ -84,6 +116,7 @@ export default function PresetsPanel({
 }: PresetsPanelProps) {
   const [editing, setEditing] = useState<ActionPreset | null>(null);
   const [isNew, setIsNew] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<"all" | ActionCategory>("all");
   const [castLevels, setCastLevels] = useState<Record<string, number>>({});
 
   const openNew = () => {
@@ -95,6 +128,7 @@ export default function PresetsPanel({
     setIsNew(false);
     setEditing({
       ...preset,
+      category: preset.category ?? (preset.spellLevel ? "spell" : "action"),
       groups: preset.groups.map((g) => ({ ...g })),
     });
   };
@@ -107,6 +141,7 @@ export default function PresetsPanel({
     onSavePreset({
       ...editing,
       name: editing.name.trim(),
+      category: editing.category ?? (editing.spellLevel ? "spell" : "action"),
       range: editing.range.trim() || "5 ft.",
       notes: editing.notes.trim(),
       groups: safeGroups,
@@ -142,16 +177,23 @@ export default function PresetsPanel({
     });
   };
 
+  const filteredPresets =
+    categoryFilter === "all"
+      ? presets
+      : presets.filter(
+          (p) => (p.category ?? (p.spellLevel ? "spell" : "action")) === categoryFilter
+        );
+
   return (
     <section aria-label="Action Presets" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 className="font-display text-base font-bold text-[#F2EFE9]">
-            Action Presets
+          <h2 className="font-display text-base font-bold tracking-wide text-[#F5ECD7]">
+            Combat Actions &amp; Spells
           </h2>
-          <p className="text-[11px] text-[#939CAE]">
-            Mixed-dice attacks &amp; spells · Crit:{" "}
-            <span className="text-[#E8A838]">
+          <p className="text-[11px] text-[#B5A48B]">
+            Mixed-dice presets · Crit:{" "}
+            <span className="font-semibold text-[#D9A441]">
               {critRule === "crunchy" ? "Crunchy (Max+Roll)" : "5e Double Dice"}
             </span>
           </p>
@@ -159,14 +201,42 @@ export default function PresetsPanel({
         <button
           type="button"
           onClick={openNew}
-          className="inline-flex items-center gap-1 rounded-lg bg-[#E8A838] px-2.5 py-1.5 text-xs font-bold text-[#0F1117] transition-colors hover:bg-[#F3B94F]"
+          className="inline-flex items-center gap-1 rounded-lg border border-[#D9A441]/60 bg-gradient-to-b from-[#B91C1C] to-[#8C1414] px-2.5 py-1.5 text-xs font-bold text-[#F5ECD7] shadow-sm transition-colors hover:from-[#C82828] hover:to-[#9E1B1B]"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-3.5 w-3.5 text-[#D9A441]" />
           <span>New preset</span>
         </button>
       </div>
+      <div className="dnd-rule" />
 
-      {/* D&D Beyond-style Combat Buff Toggles */}
+      {/* D&D Beyond-style Category Filter Bar */}
+      <div className="flex flex-wrap items-center gap-1">
+        {CATEGORY_TABS.map((cat) => {
+          const count =
+            cat.id === "all"
+              ? presets.length
+              : presets.filter(
+                  (p) => (p.category ?? (p.spellLevel ? "spell" : "action")) === cat.id
+                ).length;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setCategoryFilter(cat.id)}
+              className={[
+                "rounded-md border px-2 py-1 text-[11px] font-bold transition-colors",
+                categoryFilter === cat.id
+                  ? "border-[#D9A441] bg-[#9E1B1B]/45 text-[#F5ECD7]"
+                  : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#6B523E] hover:text-[#F5ECD7]",
+              ].join(" ")}
+            >
+              {cat.label} ({count})
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Combat Buff Toggles */}
       <div className="flex flex-wrap items-center gap-1.5">
         {BUFF_CHIPS.map((b) => {
           const active = buffs[b.key];
@@ -177,10 +247,10 @@ export default function PresetsPanel({
               title={b.hint}
               onClick={() => onToggleBuff(b.key)}
               className={[
-                "rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition-colors",
+                "rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold transition-colors",
                 active
-                  ? "border-[#E8A838] bg-[#E8A838]/20 text-[#FACC15]"
-                  : "border-[#283042] bg-[#171B24] text-[#939CAE] hover:border-[#3A4660] hover:text-[#F2EFE9]",
+                  ? "border-[#D9A441] bg-[#D9A441]/22 text-[#FACC15]"
+                  : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#6B523E] hover:text-[#F5ECD7]",
               ].join(" ")}
             >
               {b.label}
@@ -193,23 +263,23 @@ export default function PresetsPanel({
       {editing && (
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col gap-3 rounded-xl border border-[#E8A838]/60 bg-[#171B24] p-3.5"
+          className="flex flex-col gap-3 rounded-xl border border-[#D9A441]/60 bg-[#1C1614] p-3.5 shadow-lg"
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold text-[#E8A838]">
-              {isNew ? "Create Multi-Dice Preset" : `Edit "${editing.name}"`}
+            <h3 className="font-display text-xs font-bold tracking-wide text-[#D9A441]">
+              {isNew ? "Forge Multi-Dice Preset" : `Edit "${editing.name}"`}
             </h3>
             <button
               type="button"
               onClick={() => setEditing(null)}
-              className="text-[#939CAE] hover:text-[#F2EFE9]"
+              className="text-[#B5A48B] hover:text-[#F5ECD7]"
               aria-label="Close preset editor"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
             <input
               type="text"
               required
@@ -217,31 +287,44 @@ export default function PresetsPanel({
               placeholder="Action name (e.g. Flame Tongue)"
               value={editing.name}
               onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-              className="rounded-md border border-[#283042] bg-[#0F1117] px-2.5 py-1.5 text-xs text-[#F2EFE9] focus:border-[#E8A838] focus:outline-none sm:col-span-2"
+              className="rounded-md border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none sm:col-span-2"
             />
+            <select
+              value={editing.category ?? "action"}
+              onChange={(e) =>
+                setEditing({ ...editing, category: e.target.value as ActionCategory })
+              }
+              aria-label="Action category"
+              className="rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-xs font-semibold text-[#D9A441]"
+            >
+              <option value="action">Action</option>
+              <option value="bonus">Bonus Action</option>
+              <option value="spell">Spell</option>
+              <option value="reaction">Reaction</option>
+            </select>
             <input
               type="text"
               maxLength={24}
               placeholder="Range (5 ft.)"
               value={editing.range}
               onChange={(e) => setEditing({ ...editing, range: e.target.value })}
-              className="rounded-md border border-[#283042] bg-[#0F1117] px-2.5 py-1.5 text-xs text-[#F2EFE9] focus:border-[#E8A838] focus:outline-none"
+              className="rounded-md border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
             />
           </div>
 
           {/* Attack Roll Toggle + Hit Bonus + Flat Modifier */}
           <div className="grid grid-cols-3 gap-2">
-            <label className="flex items-center gap-1.5 rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1.5 text-[11px] text-[#F2EFE9]">
+            <label className="flex items-center gap-1.5 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-[11px] text-[#F5ECD7]">
               <input
                 type="checkbox"
                 checked={editing.hasHit}
                 onChange={(e) => setEditing({ ...editing, hasHit: e.target.checked })}
-                className="accent-[#E8A838]"
+                className="accent-[#D9A441]"
               />
               <span>Attack Roll</span>
             </label>
 
-            <label className="flex items-center justify-between gap-1 rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1.5 text-[11px] text-[#939CAE]">
+            <label className="flex items-center justify-between gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-[11px] text-[#B5A48B]">
               <span>Hit</span>
               <input
                 type="number"
@@ -250,11 +333,11 @@ export default function PresetsPanel({
                 onChange={(e) =>
                   setEditing({ ...editing, hitBonus: parseInt(e.target.value, 10) || 0 })
                 }
-                className="w-12 bg-transparent text-right font-bold tabular-nums text-[#F2EFE9] focus:outline-none disabled:opacity-40"
+                className="w-12 bg-transparent text-right font-bold tabular-nums text-[#F5ECD7] focus:outline-none disabled:opacity-40"
               />
             </label>
 
-            <label className="flex items-center justify-between gap-1 rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1.5 text-[11px] text-[#939CAE]">
+            <label className="flex items-center justify-between gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-[11px] text-[#B5A48B]">
               <span>Flat Mod</span>
               <input
                 type="number"
@@ -265,14 +348,14 @@ export default function PresetsPanel({
                     flatModifier: parseInt(e.target.value, 10) || 0,
                   })
                 }
-                className="w-12 bg-transparent text-right font-bold tabular-nums text-[#F2EFE9] focus:outline-none"
+                className="w-12 bg-transparent text-right font-bold tabular-nums text-[#F5ECD7] focus:outline-none"
               />
             </label>
           </div>
 
           {/* Optional Spell Upcast config */}
           <div className="grid grid-cols-3 gap-2">
-            <label className="flex items-center justify-between gap-1 rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1 text-[11px] text-[#939CAE]">
+            <label className="flex items-center justify-between gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
               <span>Spell Lv</span>
               <input
                 type="number"
@@ -285,6 +368,7 @@ export default function PresetsPanel({
                   const valid = v >= 1 && v <= 9 ? v : undefined;
                   setEditing({
                     ...editing,
+                    category: valid ? "spell" : editing.category,
                     spellLevel: valid,
                     upcastDiceCount: valid ? (editing.upcastDiceCount ?? 1) : undefined,
                     upcastDieSides: valid
@@ -292,10 +376,10 @@ export default function PresetsPanel({
                       : undefined,
                   });
                 }}
-                className="w-10 bg-transparent text-right font-bold tabular-nums text-[#C4B5FD] focus:outline-none"
+                className="w-10 bg-transparent text-right font-bold tabular-nums text-[#DDD6FE] focus:outline-none"
               />
             </label>
-            <label className="flex items-center justify-between gap-1 rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1 text-[11px] text-[#939CAE]">
+            <label className="flex items-center justify-between gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
               <span>+Dice/Lv</span>
               <input
                 type="number"
@@ -309,7 +393,7 @@ export default function PresetsPanel({
                     upcastDiceCount: Math.max(0, parseInt(e.target.value, 10) || 0),
                   })
                 }
-                className="w-10 bg-transparent text-right font-bold tabular-nums text-[#F2EFE9] focus:outline-none disabled:opacity-40"
+                className="w-10 bg-transparent text-right font-bold tabular-nums text-[#F5ECD7] focus:outline-none disabled:opacity-40"
               />
             </label>
             <select
@@ -322,7 +406,7 @@ export default function PresetsPanel({
                 })
               }
               aria-label="Upcast die size"
-              className="rounded-md border border-[#283042] bg-[#0F1117] px-2 py-1 text-xs font-bold text-[#E8A838] disabled:opacity-40"
+              className="rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-xs font-bold text-[#D9A441] disabled:opacity-40"
             >
               {DIE_SIDES_LIST.map((s) => (
                 <option key={s} value={s}>
@@ -335,7 +419,7 @@ export default function PresetsPanel({
           {/* Multi-Dice Damage Groups */}
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-[#939CAE]">
+              <span className="text-[11px] font-semibold text-[#B5A48B]">
                 Damage dice groups
               </span>
               <div className="flex flex-wrap gap-1">
@@ -344,7 +428,7 @@ export default function PresetsPanel({
                     key={s}
                     type="button"
                     onClick={() => addGroup(s)}
-                    className="rounded border border-[#283042] bg-[#0F1117] px-1.5 py-0.5 text-[10px] font-semibold text-[#E8A838] hover:border-[#E8A838]"
+                    className="rounded border border-[#3E2F25] bg-[#120E0D] px-1.5 py-0.5 text-[10px] font-semibold text-[#D9A441] hover:border-[#D9A441]"
                   >
                     {`+d${s}`}
                   </button>
@@ -355,7 +439,7 @@ export default function PresetsPanel({
             {editing.groups.map((grp) => (
               <div
                 key={grp.id}
-                className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#283042] bg-[#0F1117] p-2"
+                className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#3E2F25] bg-[#120E0D] p-2"
               >
                 <input
                   type="number"
@@ -368,7 +452,7 @@ export default function PresetsPanel({
                     })
                   }
                   aria-label="Dice count"
-                  className="w-11 rounded border border-[#283042] bg-[#171B24] px-1.5 py-1 text-center text-xs font-bold tabular-nums text-[#F2EFE9]"
+                  className="w-11 rounded border border-[#3E2F25] bg-[#1C1614] px-1.5 py-1 text-center text-xs font-bold tabular-nums text-[#F5ECD7]"
                 />
                 <select
                   value={grp.sides}
@@ -376,7 +460,7 @@ export default function PresetsPanel({
                     updateGroup(grp.id, { sides: Number(e.target.value) as DieSides })
                   }
                   aria-label="Die type"
-                  className="rounded border border-[#283042] bg-[#171B24] px-1.5 py-1 text-xs font-bold text-[#E8A838]"
+                  className="rounded border border-[#3E2F25] bg-[#1C1614] px-1.5 py-1 text-xs font-bold text-[#D9A441]"
                 >
                   {DIE_SIDES_LIST.map((s) => (
                     <option key={s} value={s}>
@@ -391,7 +475,7 @@ export default function PresetsPanel({
                     updateGroup(grp.id, { damageType: e.target.value as DamageType })
                   }
                   aria-label="Damage type"
-                  className="min-w-[100px] flex-1 rounded border border-[#283042] bg-[#171B24] px-2 py-1 text-xs text-[#F2EFE9]"
+                  className="min-w-[100px] flex-1 rounded border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-xs text-[#F5ECD7]"
                 >
                   {DAMAGE_TYPES_LIST.map((dt) => (
                     <option key={dt} value={dt}>
@@ -407,7 +491,7 @@ export default function PresetsPanel({
                     placeholder="Tag"
                     value={grp.customLabel ?? ""}
                     onChange={(e) => updateGroup(grp.id, { customLabel: e.target.value })}
-                    className="w-20 rounded border border-[#283042] bg-[#171B24] px-1.5 py-1 text-xs text-[#F2EFE9]"
+                    className="w-20 rounded border border-[#3E2F25] bg-[#1C1614] px-1.5 py-1 text-xs text-[#F5ECD7]"
                   />
                 )}
 
@@ -416,7 +500,7 @@ export default function PresetsPanel({
                     type="button"
                     onClick={() => removeGroup(grp.id)}
                     aria-label="Remove dice group"
-                    className="rounded p-1 text-[#939CAE] hover:text-[#E0533C]"
+                    className="rounded p-1 text-[#B5A48B] hover:text-[#C82828]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -431,20 +515,20 @@ export default function PresetsPanel({
             placeholder="Notes (e.g. DC 15 DEX half, Versatile, Reach)"
             value={editing.notes}
             onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
-            className="rounded-md border border-[#283042] bg-[#0F1117] px-2.5 py-1.5 text-xs text-[#F2EFE9] focus:border-[#E8A838] focus:outline-none"
+            className="rounded-md border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
           />
 
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setEditing(null)}
-              className="rounded-md border border-[#283042] px-3 py-1.5 text-xs text-[#939CAE] hover:text-[#F2EFE9]"
+              className="rounded-md border border-[#3E2F25] px-3 py-1.5 text-xs text-[#B5A48B] hover:text-[#F5ECD7]"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-md bg-[#E8A838] px-3.5 py-1.5 text-xs font-bold text-[#0F1117] hover:bg-[#F3B94F]"
+              className="rounded-md bg-[#D9A441] px-3.5 py-1.5 text-xs font-bold text-[#120E0D] hover:bg-[#E7B657]"
             >
               Save preset
             </button>
@@ -453,13 +537,16 @@ export default function PresetsPanel({
       )}
 
       {/* Preset Cards List */}
-      {presets.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#283042] bg-[#171B24]/60 p-6 text-center text-xs text-[#939CAE]">
-          No presets yet. Create a multi-dice attack or import a D&amp;D Beyond PDF in the Sheet tab.
+      {filteredPresets.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#3E2F25] bg-[#1C1614]/70 p-6 text-center text-xs text-[#B5A48B]">
+          No presets in this category yet. Click &ldquo;New preset&rdquo; or import your D&amp;D Beyond PDF in the Sheet tab.
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
-          {presets.map((preset) => {
+          {filteredPresets.map((preset) => {
+            const cat: ActionCategory =
+              preset.category ?? (preset.spellLevel ? "spell" : "action");
+            const badge = CATEGORY_BADGE[cat];
             const activeCastLevel = preset.spellLevel
               ? castLevels[preset.id] ?? preset.spellLevel
               : undefined;
@@ -471,22 +558,30 @@ export default function PresetsPanel({
             return (
               <article
                 key={preset.id}
-                className="flex flex-col gap-2.5 rounded-xl border border-[#283042] bg-[#171B24] p-3 transition-colors hover:border-[#3A4660]"
+                className="flex flex-col gap-2.5 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3 shadow-sm transition-colors hover:border-[#6B523E]"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <Swords className="h-3.5 w-3.5 shrink-0 text-[#E8A838]" />
-                      <h3 className="truncate text-sm font-bold text-[#F2EFE9]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Swords className="h-3.5 w-3.5 shrink-0 text-[#D9A441]" />
+                      <h3 className="truncate text-sm font-bold text-[#F5ECD7]">
                         {preset.name}
                       </h3>
+                      <span
+                        className={[
+                          "rounded border px-1.5 py-0.5 text-[9.5px] font-bold",
+                          badge.cls,
+                        ].join(" ")}
+                      >
+                        {badge.label}
+                      </span>
                       {preset.spellLevel && (
-                        <span className="rounded bg-[#8B6CE8]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#C4B5FD]">
+                        <span className="rounded bg-[#7C3AED]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#DDD6FE]">
                           Lv {activeCastLevel}
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 text-[11px] text-[#939CAE]">
+                    <p className="mt-0.5 text-[11px] text-[#B5A48B]">
                       {preset.range}
                       {preset.notes ? ` · ${preset.notes}` : ""}
                     </p>
@@ -497,7 +592,7 @@ export default function PresetsPanel({
                       type="button"
                       onClick={() => openEdit(preset)}
                       aria-label={`Edit ${preset.name}`}
-                      className="rounded p-1 text-[#939CAE] hover:bg-[#202634] hover:text-[#F2EFE9]"
+                      className="rounded p-1 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#F5ECD7]"
                     >
                       <Edit2 className="h-3.5 w-3.5" />
                     </button>
@@ -505,17 +600,17 @@ export default function PresetsPanel({
                       type="button"
                       onClick={() => onDeletePreset(preset.id)}
                       aria-label={`Delete ${preset.name}`}
-                      className="rounded p-1 text-[#939CAE] hover:bg-[#202634] hover:text-[#E0533C]"
+                      className="rounded p-1 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#C82828]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
 
-                {/* Upcast level selector pills (for spells) */}
+                {/* Upcast level selector pills */}
                 {preset.spellLevel && (
                   <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-[10px] font-semibold text-[#939CAE]">Cast at:</span>
+                    <span className="text-[10px] font-semibold text-[#B5A48B]">Cast at:</span>
                     {Array.from(
                       { length: Math.min(5, 10 - preset.spellLevel) },
                       (_, idx) => (preset.spellLevel as number) + idx
@@ -529,8 +624,8 @@ export default function PresetsPanel({
                         className={[
                           "rounded px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors",
                           activeCastLevel === lvl
-                            ? "bg-[#8B6CE8] text-white"
-                            : "border border-[#283042] bg-[#0F1117] text-[#939CAE] hover:text-[#F2EFE9]",
+                            ? "bg-[#7C3AED] text-white"
+                            : "border border-[#3E2F25] bg-[#120E0D] text-[#B5A48B] hover:text-[#F5ECD7]",
                         ].join(" ")}
                       >
                         Lv {lvl}
@@ -561,20 +656,20 @@ export default function PresetsPanel({
                     );
                   })}
                   {preset.flatModifier !== 0 && (
-                    <span className="rounded-md bg-white/8 px-2 py-0.5 font-semibold text-[#F2EFE9]">
+                    <span className="rounded-md bg-white/8 px-2 py-0.5 font-semibold text-[#F5ECD7]">
                       {formatSigned(preset.flatModifier)}
                     </span>
                   )}
                 </div>
 
-                {/* Action roll bar: Hit (N / Adv / Dis) | Dmg | Crit | Roll All */}
-                <div className="flex flex-wrap items-center gap-1.5 border-t border-[#283042]/80 pt-2">
+                {/* Action roll bar */}
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-[#3E2F25]/80 pt-2">
                   {preset.hasHit && (
-                    <div className="inline-flex overflow-hidden rounded-lg border border-[#283042] bg-[#0F1117]">
+                    <div className="inline-flex overflow-hidden rounded-lg border border-[#3E2F25] bg-[#120E0D]">
                       <button
                         type="button"
                         onClick={() => onRollHit(preset, globalHitMode)}
-                        className="px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#F2EFE9] transition-colors hover:bg-[#202634] hover:text-[#E8A838]"
+                        className="px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#F5ECD7] transition-colors hover:bg-[#261E1A] hover:text-[#D9A441]"
                       >
                         Hit {formatSigned(preset.hitBonus)}
                       </button>
@@ -582,7 +677,7 @@ export default function PresetsPanel({
                         type="button"
                         onClick={() => onRollHit(preset, "adv")}
                         title="Roll Hit with Advantage"
-                        className="border-l border-[#283042] px-2 py-1.5 text-[11px] font-bold text-[#4ADE80] transition-colors hover:bg-[#4ADE80]/15"
+                        className="border-l border-[#3E2F25] px-2 py-1.5 text-[11px] font-bold text-[#4ADE80] transition-colors hover:bg-[#16A34A]/20"
                       >
                         Adv
                       </button>
@@ -590,7 +685,7 @@ export default function PresetsPanel({
                         type="button"
                         onClick={() => onRollHit(preset, "disadv")}
                         title="Roll Hit with Disadvantage"
-                        className="border-l border-[#283042] px-2 py-1.5 text-[11px] font-bold text-[#F87171] transition-colors hover:bg-[#F87171]/15"
+                        className="border-l border-[#3E2F25] px-2 py-1.5 text-[11px] font-bold text-[#FCA5A5] transition-colors hover:bg-[#C82828]/20"
                       >
                         Dis
                       </button>
@@ -600,7 +695,7 @@ export default function PresetsPanel({
                   <button
                     type="button"
                     onClick={() => onRollDamage(preset, false, activeCastLevel)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#283042] bg-[#0F1117] px-2.5 py-1.5 text-xs font-bold text-[#F2EFE9] transition-colors hover:border-[#E8A838]/70 hover:text-[#E8A838]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs font-bold text-[#F5ECD7] transition-colors hover:border-[#D9A441]/70 hover:text-[#D9A441]"
                   >
                     <Flame className="h-3.5 w-3.5 text-[#FB923C]" />
                     <span>Dmg</span>
@@ -614,7 +709,7 @@ export default function PresetsPanel({
                         ? "Crunchy Crit (Max base + Roll)"
                         : "Critical Hit (Double all dice)"
                     }
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E0533C]/50 bg-[#E0533C]/15 px-2.5 py-1.5 text-xs font-bold text-[#FCA5A5] transition-colors hover:bg-[#E0533C]/30"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#C82828]/60 bg-[#9E1B1B]/28 px-2.5 py-1.5 text-xs font-bold text-[#FCA5A5] transition-colors hover:bg-[#9E1B1B]/45"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     <span>Crit</span>
@@ -625,7 +720,7 @@ export default function PresetsPanel({
                       type="button"
                       onClick={() => onRollCombo(preset, globalHitMode, activeCastLevel)}
                       title="Roll Hit + Damage together (auto-crits on Nat 20)"
-                      className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#E8A838] px-2.5 py-1.5 text-xs font-bold text-[#0F1117] transition-colors hover:bg-[#F3B94F]"
+                      className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D] transition-colors hover:bg-[#E7B657]"
                     >
                       <Zap className="h-3.5 w-3.5" />
                       <span>Roll All</span>
