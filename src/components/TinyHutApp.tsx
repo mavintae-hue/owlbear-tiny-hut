@@ -409,13 +409,15 @@ export default function TinyHutApp() {
     }
   }, [character?.name, partyVitals, settings.linkedTokenId, identity.playerId, identity.transport]);
 
+  const isGm = identity.role === "GM" || identity.transport === "local";
+
   const getRollerIdentity = (): RollerIdentity => ({
     playerId: identity.playerId,
     playerName: character?.name ? character.name : identity.playerName,
     playerColor: identity.playerColor,
     diceColor: settings.diceColor,
     diceTheme: settings.diceTheme,
-    isSecret: settings.secretMode,
+    isSecret: isGm && settings.secretMode,
   });
 
   const executeRoll = async (payload: RollPayload | null) => {
@@ -885,29 +887,31 @@ export default function TinyHutApp() {
               <InspirationIcon active={settings.buffs.inspiration} className="h-5 w-5" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => handleUpdateSettings({ secretMode: !settings.secretMode })}
-              title="Toggle GM Secret Roll (rolls privately on your screen only)"
-              className={[
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors",
-                settings.secretMode
-                  ? "border-[#A78BFA] bg-[#7C3AED]/28 text-[#DDD6FE]"
-                  : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#D9A441]/50 hover:text-[#F5ECD7]",
-              ].join(" ")}
-            >
-              {settings.secretMode ? (
-                <>
-                  <EyeOff className="h-3.5 w-3.5 text-[#DDD6FE]" />
-                  <span>Secret</span>
-                </>
-              ) : (
-                <>
-                  <Eye className="h-3.5 w-3.5 text-[#D9A441]" />
-                  <span>Public</span>
-                </>
-              )}
-            </button>
+            {isGm && (
+              <button
+                type="button"
+                onClick={() => handleUpdateSettings({ secretMode: !settings.secretMode })}
+                title="Toggle GM Secret Roll (rolls privately on your screen only)"
+                className={[
+                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors",
+                  settings.secretMode
+                    ? "border-[#A78BFA] bg-[#7C3AED]/28 text-[#DDD6FE]"
+                    : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#D9A441]/50 hover:text-[#F5ECD7]",
+                ].join(" ")}
+              >
+                {settings.secretMode ? (
+                  <>
+                    <EyeOff className="h-3.5 w-3.5 text-[#DDD6FE]" />
+                    <span>Secret</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="h-3.5 w-3.5 text-[#D9A441]" />
+                    <span>Public</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
 
@@ -1219,7 +1223,8 @@ export default function TinyHutApp() {
 
             <div className="flex flex-col gap-5 lg:col-span-5">
               <div className={activeTab === "party" ? "block" : "hidden lg:block"}>
-                {/* Combat Mode Trigger (BG3 Top Initiative Bar) */}
+                {/* Combat Mode Trigger (BG3 Top Initiative Bar — GM Only) */}
+                {isGm && (
                 <div
                   className={[
                     "mb-3 flex items-center justify-between gap-2 rounded-xl border bg-[#1C1614] px-3 py-2.5",
@@ -1314,11 +1319,12 @@ export default function TinyHutApp() {
                     {combatActive ? "End Combat" : "Start Combat"}
                   </button>
                 </div>
+                )}
 
                 <PartyPanel
                   vitalsList={partyVitals}
                   transport={identity.transport}
-                  isGm={identity.role === "GM" || identity.transport === "local"}
+                  isGm={isGm}
                   myLinkedTokenId={settings.linkedTokenId}
                   onLinkSelectedToken={handleLinkSelectedToken}
                   onAddLocalMember={handleAddLocalMember}
@@ -1329,15 +1335,17 @@ export default function TinyHutApp() {
                   }
                 />
 
-                {/* Phase 3b: AoE Spell Targeting + Save DC Resolution Table */}
-                <div className="mt-3">
-                  <SpellAoEResolver
-                    defaultSaveDc={character?.spellSaveDc ?? 15}
-                    partyVitals={partyVitals}
-                    transport={identity.transport}
-                    onApplyTokenVitals={(nextV) => void handleUpdateTokenVitals(nextV)}
-                  />
-                </div>
+                {/* Phase 3b: AoE Spell Targeting + Save DC Resolution Table (GM Only) */}
+                {isGm && (
+                  <div className="mt-3">
+                    <SpellAoEResolver
+                      defaultSaveDc={character?.spellSaveDc ?? 15}
+                      partyVitals={partyVitals}
+                      transport={identity.transport}
+                      onApplyTokenVitals={(nextV) => void handleUpdateTokenVitals(nextV)}
+                    />
+                  </div>
+                )}
 
                 {/* Phase 3c: Darkest Dungeon Trap Trigger */}
                 {(identity.role === "GM" || identity.transport === "local") && (

@@ -6,6 +6,7 @@ import { Dices, Shield, Skull, Swords, X, Zap } from "lucide-react";
 import { COMBAT_BROADCAST_CHANNEL, COMBAT_STATE_META_KEY } from "@/lib/constants";
 import {
   closeCombatCutInModalInObr,
+  mergeCombatRollUpdate,
   openCombatPopoversInObr,
   publishCombatState,
   readLocalCombatState,
@@ -47,8 +48,10 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   const [isGm, setIsGm] = useState<boolean>(true);
   const [tumblingIds, setTumblingIds] = useState<Record<string, number>>({});
   const [recentInsertedId, setRecentInsertedId] = useState<string | null>(null);
+  const [ownedTokenIds, setOwnedTokenIds] = useState<Set<string>>(() => new Set());
 
   const stateRef = useRef<CombatState>(state);
+  const rollCtaRef = useRef<HTMLButtonElement | null>(null);
   const monsterSequenceStartedRef = useRef<boolean>(false);
   const lockSequenceStartedRef = useRef<boolean>(false);
 
@@ -68,20 +71,28 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       if (ready) {
         setTransport("owlbear");
         try {
-          const [pid, role, meta] = await Promise.all([
+          const [pid, role, meta, sceneItems] = await Promise.all([
             OBR.player.getId(),
             OBR.player.getRole(),
             OBR.room.getMetadata(),
+            OBR.scene.items.getItems().catch(() => []),
           ]);
           if (cancelled) return;
           setMyPlayerId(pid);
           setIsGm(role === "GM");
+          const owned = new Set<string>();
+          for (const item of sceneItems) {
+            if (item.createdUserId === pid) owned.add(item.id);
+          }
+          setOwnedTokenIds(owned);
+
           const remote = (meta as Record<string, unknown>)[
             COMBAT_STATE_META_KEY
           ] as CombatState | undefined;
           if (remote) {
-            setState(remote);
-            saveLocalCombatState(remote);
+            const merged = mergeCombatRollUpdate(stateRef.current, remote);
+            setState(merged);
+            saveLocalCombatState(merged);
           }
         } catch {
           // ignore
@@ -92,16 +103,18 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
             COMBAT_STATE_META_KEY
           ] as CombatState | undefined;
           if (remote) {
-            setState(remote);
-            saveLocalCombatState(remote);
+            const merged = mergeCombatRollUpdate(stateRef.current, remote);
+            setState(merged);
+            saveLocalCombatState(merged);
           }
         });
 
         unsubBc = OBR.broadcast.onMessage(COMBAT_BROADCAST_CHANNEL, (ev) => {
           const remote = ev.data as CombatState | undefined;
           if (remote) {
-            setState(remote);
-            saveLocalCombatState(remote);
+            const merged = mergeCombatRollUpdate(stateRef.current, remote);
+            setState(merged);
+            saveLocalCombatState(merged);
           }
         });
       }
@@ -251,6 +264,27 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     }
   }, [state, stage, isGm, transport, runStaggeredMonsterRolls, triggerLockAndFlyUp, onCompleteLocal]);
 
+  // Escape key closes modal + auto-focus primary Roll CTA when entering interactive stage
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (transport === "owlbear") {
+          void closeCombatCutInModalInObr();
+        } else {
+          onCompleteLocal?.();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [transport, onCompleteLocal]);
+
+  useEffect(() => {
+    if (stage === "rolling") {
+      rollCtaRef.current?.focus();
+    }
+  }, [stage]);
+
   // Identify local player's controlled hero token(s)
   const localSettings = typeof window !== "undefined" ? loadSettings() : null;
   const localChar = typeof window !== "undefined" ? loadCharacter() : null;
@@ -258,6 +292,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   const myUnrolledHeroes = state.combatants.filter((c) => {
     if (c.isEnemy || c.hasRolled) return false;
     if (c.linkedPlayerId && c.linkedPlayerId === myPlayerId) return true;
+    if (c.tokenId && ownedTokenIds.has(c.tokenId)) return true;
     if (localSettings?.linkedTokenId && c.tokenId === localSettings.linkedTokenId) return true;
     if (
       localChar?.name &&
@@ -268,9 +303,8 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     return false;
   });
 
-  // Roll a single hero (with crisp 420ms tumbling animation)
-  const handleRollMyHeroes = () => {
-    const targets = myUnrolledHeroes;
+  // Roll one or more hero combatants (with crisp 420ms tumbling animation)
+  const handleRollHeroes = (targets: Combatant[]) => {
     if (targets.length === 0) return;
 
     playRollSound();
@@ -495,14 +529,17 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Combat Initiative Ceremony"
       className={[
-        "fixed inset-0 z-[70] flex flex-col items-center justify-center p-3 transition-opacity duration-500 select-none",
+        "fixed inset-0 z-[70] flex flex-col items-center justify-center p-2.5 transition-opacity duration-500 select-none",
         stage === "flyup" ? "pointer-events-none opacity-0" : "opacity-100",
       ].join(" ")}
     >
       <div
         className={[
-          "relative flex w-full max-w-4xl flex-col items-center gap-3.5 rounded-2xl border border-[#D9A441]/60 bg-[#120E0D]/92 px-4 py-4 shadow-2xl backdrop-blur-md transition-all duration-500 ease-in-out",
+          "relative flex max-h-full w-full max-w-4xl flex-col items-center gap-3 overflow-hidden rounded-2xl border border-[#D9A441]/60 bg-[#120E0D]/95 px-4 py-4 shadow-2xl backdrop-blur-md transition-all duration-500 ease-in-out",
           stage === "flyup" ? "-translate-y-24 scale-75 opacity-0" : "translate-y-0 scale-100 opacity-100",
         ].join(" ")}
       >
@@ -516,12 +553,12 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
             }
           }}
           aria-label="Close initiative ceremony"
-          className="absolute top-2.5 right-2.5 cursor-pointer rounded-full p-1 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+          className="absolute top-2.5 right-2.5 cursor-pointer rounded-full border border-[#3E2F25] bg-[#1C1614] p-1.5 text-[#F5ECD7] shadow hover:border-[#D9A441] hover:bg-[#261E1A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
         >
           <X className="h-4 w-4" />
         </button>
         {/* Ceremony Phase Header */}
-        <div className="flex flex-col items-center gap-1 text-center">
+        <div className="flex flex-col items-center gap-1.5 text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D9A441]/70 bg-[#120E0D]/95 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#D9A441] shadow-lg">
             <Swords className="h-3.5 w-3.5" />
             {stage === "rolling"
@@ -530,7 +567,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
               ? "Enemies Entering Battle…"
               : "Turn Order Locked!"}
           </span>
-          <p className="text-xs text-[#F5ECD7]/90 drop-shadow">
+          <p className="rounded-full bg-[#1C1614]/90 px-3 py-0.5 text-xs font-medium text-[#F5ECD7]">
             {stage === "rolling"
               ? pendingHeroes.length > 0
                 ? `Waiting on ${pendingHeroes.map((h) => h.name).join(", ")} (${pendingHeroes.length} left)`
@@ -541,8 +578,8 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
           </p>
         </div>
 
-        {/* Center-Screen Sorted Portrait Lineup (High -> Low) */}
-        <div className="flex flex-wrap items-center justify-center gap-2.5 px-2">
+        {/* Center-Screen Sorted Portrait Lineup (High -> Low, scrollable for 8+ combatants) */}
+        <div className="flex max-h-[196px] min-h-0 w-full flex-wrap items-center justify-center gap-2.5 overflow-y-auto px-2 py-1">
           {displayCards.map((c, idx) => {
             const isTumbling = tumblingIds[c.id] !== undefined;
             const isJustInserted = recentInsertedId === c.id;
@@ -622,14 +659,15 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
           })}
         </div>
 
-        {/* Action Bar: Player Roll CTA + GM Force Roll Fallback */}
+        {/* Action Bar: Player Roll CTA + Claim Fallback + GM Force Roll */}
         {stage === "rolling" && (
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
             {myUnrolledHeroes.length > 0 && (
               <button
+                ref={rollCtaRef}
                 type="button"
-                onClick={handleRollMyHeroes}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-[#FEF08A] bg-gradient-to-b from-[#E6C880] to-[#B88E42] px-6 py-2.5 text-sm font-black uppercase tracking-wider text-[#120E0D] shadow-2xl transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
+                onClick={() => handleRollHeroes(myUnrolledHeroes)}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-[#FEF08A] bg-gradient-to-b from-[#E6C880] to-[#B88E42] px-6 py-2 text-sm font-black uppercase tracking-wider text-[#120E0D] shadow-2xl transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
               >
                 <Dices className="h-4 w-4" />
                 <span>
@@ -638,8 +676,26 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
               </button>
             )}
 
+            {myUnrolledHeroes.length === 0 && !isGm && pendingHeroes.length > 0 && (
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                {pendingHeroes.map((hero, hIdx) => (
+                  <button
+                    key={hero.id}
+                    ref={hIdx === 0 ? rollCtaRef : undefined}
+                    type="button"
+                    onClick={() => handleRollHeroes([hero])}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#D9A441] bg-[#261E1A] px-3.5 py-1.5 text-xs font-bold text-[#F5ECD7] shadow hover:bg-[#382C26] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                  >
+                    <Dices className="h-3.5 w-3.5 text-[#D9A441]" />
+                    <span>Roll for {hero.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             {isGm && (
               <button
+                ref={myUnrolledHeroes.length === 0 ? rollCtaRef : undefined}
                 type="button"
                 onClick={() => void handleGmForceRollPlayers()}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#D9A441]/70 bg-[#120E0D]/92 px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#D9A441] shadow-lg hover:bg-[#261E1A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"

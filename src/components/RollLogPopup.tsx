@@ -9,15 +9,24 @@ import {
   ROLL_LOG_POPOVER_ID,
 } from "@/lib/constants";
 import { formatSigned } from "@/lib/diceEngine";
-import { decodePayloadFromUrl, waitForObrReady } from "@/lib/obrSync";
+import {
+  decodePayloadFromUrl,
+  pushPopupRollLogHistory,
+  readPopupRollLogHistory,
+  waitForObrReady,
+} from "@/lib/obrSync";
 import { RollPayload } from "@/lib/types";
 
 export default function RollLogPopup() {
   const [entries, setEntries] = useState<RollPayload[]>(() => {
     if (typeof window === "undefined") return [];
+    const stored = readPopupRollLogHistory();
     const raw = new URLSearchParams(window.location.search).get("p");
     const initial = raw ? decodePayloadFromUrl(raw) : null;
-    return initial ? [initial] : [];
+    if (initial) {
+      return pushPopupRollLogHistory(initial);
+    }
+    return stored;
   });
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -43,9 +52,8 @@ export default function RollLogPopup() {
       unsub = OBR.broadcast.onMessage(ROLL_LOG_BROADCAST_CHANNEL, (ev) => {
         const next = ev.data as RollPayload | undefined;
         if (!next?.id) return;
-        setEntries((prev) =>
-          prev.some((r) => r.id === next.id) ? prev : [next, ...prev].slice(0, 4)
-        );
+        const merged = pushPopupRollLogHistory(next);
+        setEntries(merged);
         scheduleAutoClose();
       });
     };
@@ -79,7 +87,7 @@ export default function RollLogPopup() {
               }
             }}
             aria-label="Close roll log"
-            className="cursor-pointer rounded p-0.5 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#F5ECD7]"
+            className="cursor-pointer rounded p-0.5 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
           >
             <X className="h-3.5 w-3.5" />
           </button>

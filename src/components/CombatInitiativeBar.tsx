@@ -37,12 +37,14 @@ import {
 } from "@/lib/combatSync";
 import { waitForObrReady } from "@/lib/obrSync";
 import { playInitiativeSound, playRollSound } from "@/lib/sfx";
+import { loadSettings } from "@/lib/storage";
 import { extractVitalsFromItems } from "@/lib/tokenSync";
 import { Combatant, CombatState } from "@/lib/types";
 
 export default function CombatInitiativeBar() {
   const [state, setState] = useState<CombatState>(() => readLocalCombatState());
-  const [isGm, setIsGm] = useState(false);
+  const [isGm, setIsGm] = useState(true);
+  const [myPlayerId, setMyPlayerId] = useState<string>("local");
   const [transport, setTransport] = useState<"owlbear" | "local">("local");
   const [collapsed, setCollapsed] = useState(false);
   const [monsterModalOpen, setMonsterModalOpen] = useState(false);
@@ -85,11 +87,21 @@ export default function CombatInitiativeBar() {
       setState((prev) => {
         const ps = extractPrettySordidCombatants(items, prev.combatants);
         if (ps) {
+          // Preserve GM-added custom monsters (no map tokenId) alongside Pretty Sordid tokens
+          const customLocal = prev.combatants.filter((c) => !c.tokenId);
+          const activeId = ps.combatants[ps.turnIndex]?.id;
+          const combined =
+            customLocal.length > 0
+              ? sortCombatants([...ps.combatants, ...customLocal])
+              : ps.combatants;
+          const nextTurnIdx = activeId
+            ? Math.max(0, combined.findIndex((c) => c.id === activeId))
+            : ps.turnIndex;
           const merged: CombatState = {
             ...prev,
             active: true,
-            combatants: ps.combatants,
-            turnIndex: ps.turnIndex,
+            combatants: combined,
+            turnIndex: nextTurnIdx,
             updatedAt: Date.now(),
           };
           saveLocalCombatState(merged);
@@ -134,12 +146,14 @@ export default function CombatInitiativeBar() {
       if (ready) {
         setTransport("owlbear");
         try {
-          const [role, meta, sceneMeta, items] = await Promise.all([
+          const [pid, role, meta, sceneMeta, items] = await Promise.all([
+            OBR.player.getId(),
             OBR.player.getRole(),
             OBR.room.getMetadata(),
             OBR.scene.getMetadata(),
             OBR.scene.items.getItems(),
           ]);
+          setMyPlayerId(pid);
           setIsGm(role === "GM");
           const remote = (meta as Record<string, unknown>)[
             COMBAT_STATE_META_KEY
@@ -347,6 +361,16 @@ export default function CombatInitiativeBar() {
   const activeCenterPx = clampedTurnIdx * (CARD_W + CARD_GAP) + ACTIVE_W / 2;
 
   const enemies = state.combatants.filter((c) => c.isEnemy);
+  const localLinkedTokenId =
+    typeof window !== "undefined" ? loadSettings().linkedTokenId : null;
+  const isOwnedCombatant = (c: Combatant | undefined): boolean => {
+    if (!c || c.isEnemy) return false;
+    if (c.linkedPlayerId && c.linkedPlayerId === myPlayerId) return true;
+    if (localLinkedTokenId && c.tokenId === localLinkedTokenId) return true;
+    return false;
+  };
+  const activeCombatant = state.combatants[clampedTurnIdx];
+  const isMyTurn = isOwnedCombatant(activeCombatant);
 
   return (
     <div className="flex w-full flex-col items-center px-2 pt-1 select-none">
@@ -412,7 +436,7 @@ export default function CombatInitiativeBar() {
         <div
           className={
             useCarousel
-              ? "relative flex-1 overflow-hidden"
+              ? "relative min-w-0 flex-1 overflow-hidden"
               : "relative flex items-center justify-center overflow-visible px-1"
           }
           style={
@@ -646,9 +670,15 @@ export default function CombatInitiativeBar() {
                             onClick={(e) => e.stopPropagation()}
                           >
                             <button
+                              type="button"
+                              disabled={!isGm && !isOwnedCombatant(c)}
                               onClick={() => handleDeathSavePip(c.id, "successes")}
-                              title="Cycle Death Save Successes"
-                              className="flex items-center gap-0.5 cursor-pointer"
+                              title={
+                                isGm || isOwnedCombatant(c)
+                                  ? "Cycle Death Save Successes"
+                                  : "Death Save Successes"
+                              }
+                              className="flex items-center gap-0.5 cursor-pointer disabled:cursor-default"
                             >
                               {[0, 1, 2].map((i) => (
                                 <span
@@ -662,9 +692,15 @@ export default function CombatInitiativeBar() {
                               ))}
                             </button>
                             <button
+                              type="button"
+                              disabled={!isGm && !isOwnedCombatant(c)}
                               onClick={() => handleDeathSavePip(c.id, "failures")}
-                              title="Cycle Death Save Failures"
-                              className="flex items-center gap-0.5 cursor-pointer"
+                              title={
+                                isGm || isOwnedCombatant(c)
+                                  ? "Cycle Death Save Failures"
+                                  : "Death Save Failures"
+                              }
+                              className="flex items-center gap-0.5 cursor-pointer disabled:cursor-default"
                             >
                               {[0, 1, 2].map((i) => (
                                 <span
@@ -720,42 +756,46 @@ export default function CombatInitiativeBar() {
           )}
         </div>
 
-        {/* Right Compact Medallion Cluster: Circular Prev / Next Turn + End Pill */}
-        <div className="flex shrink-0 flex-col items-center gap-1.5">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => void updateState(advanceCombatTurn(state, -1))}
-              title="Previous Turn"
-              aria-label="Previous Turn"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#3E2F25] bg-[#120E0D]/92 text-[#F5ECD7] shadow-lg transition-all hover:scale-105 hover:border-[#D9A441]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => void updateState(advanceCombatTurn(state, 1))}
-              title="Next Turn"
-              aria-label="Next Turn"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 border-[#FEF08A]/70 bg-gradient-to-b from-[#E6C880] to-[#B88E42] text-[#120E0D] shadow-lg transition-all hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
-            >
-              <ChevronRight className="h-5 w-5 stroke-[2.5]" />
-            </button>
+        {/* Right Compact Medallion Cluster: GM sees Prev/Next/End; Player sees Next only on their turn */}
+        {(isGm || isMyTurn) && (
+          <div className="flex shrink-0 flex-col items-center gap-1.5">
+            <div className="flex items-center gap-1">
+              {isGm && (
+                <button
+                  type="button"
+                  onClick={() => void updateState(advanceCombatTurn(state, -1))}
+                  title="Previous Turn"
+                  aria-label="Previous Turn"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#3E2F25] bg-[#120E0D]/92 text-[#F5ECD7] shadow-lg transition-all hover:scale-105 hover:border-[#D9A441]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void updateState(advanceCombatTurn(state, 1))}
+                title={isGm ? "Next Turn" : "End My Turn"}
+                aria-label={isGm ? "Next Turn" : "End My Turn"}
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 border-[#FEF08A]/70 bg-gradient-to-b from-[#E6C880] to-[#B88E42] text-[#120E0D] shadow-lg transition-all hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
+              >
+                <ChevronRight className="h-5 w-5 stroke-[2.5]" />
+              </button>
+            </div>
+            {isGm && (
+              <button
+                type="button"
+                onClick={() => {
+                  void updateState(createEmptyCombatState());
+                  void closeCombatPopoversInObr();
+                }}
+                title="End Combat"
+                className="cursor-pointer rounded-full border border-[#C82828]/80 bg-[#120E0D]/92 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FCA5A5] shadow-lg transition-colors hover:bg-[#9E1B1B]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+              >
+                End
+              </button>
+            )}
           </div>
-          {isGm && (
-            <button
-              type="button"
-              onClick={() => {
-                void updateState(createEmptyCombatState());
-                void closeCombatPopoversInObr();
-              }}
-              title="End Combat"
-              className="cursor-pointer rounded-full border border-[#C82828]/80 bg-[#120E0D]/92 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FCA5A5] shadow-lg transition-colors hover:bg-[#9E1B1B]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
-            >
-              End
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
       {/* GM Monster Initiative Modifier List & Animated Roll Drawer */}

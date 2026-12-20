@@ -36,6 +36,53 @@ export function sortCombatants(list: Combatant[]): Combatant[] {
   });
 }
 
+/**
+ * Concurrency-safe merge for CombatState updates during the interactive initiative ceremony.
+ * Prevents two simultaneous player rolls from clobbering each other's `hasRolled` / `initiative`.
+ */
+export function mergeCombatRollUpdate(
+  base: CombatState,
+  incoming: CombatState
+): CombatState {
+  // If combat turned off or a brand-new ceremony started, adopt incoming wholesale.
+  if (!incoming.active || incoming.rollInitBannerAt !== base.rollInitBannerAt) {
+    return incoming;
+  }
+
+  // Only merge per-combatant rolls while both states are in the same ceremony.
+  if (
+    base.ceremonyPhase === "rolling" &&
+    (incoming.ceremonyPhase === "rolling" || incoming.ceremonyPhase === "monsters")
+  ) {
+    const baseById = new Map(base.combatants.map((c) => [c.id, c]));
+    const mergedList = incoming.combatants.map((inc) => {
+      const prev = baseById.get(inc.id);
+      if (!prev) return inc;
+      // Preserve whichever side has already rolled this combatant
+      if (prev.hasRolled && !inc.hasRolled) {
+        return {
+          ...inc,
+          hasRolled: true,
+          initiative: prev.initiative,
+          initBonus: prev.initBonus,
+        };
+      }
+      return inc;
+    });
+
+    const rolled = sortCombatants(mergedList.filter((c) => c.hasRolled));
+    const unrolled = mergedList.filter((c) => !c.hasRolled);
+
+    return {
+      ...incoming,
+      combatants: [...rolled, ...unrolled],
+      updatedAt: Math.max(base.updatedAt, incoming.updatedAt),
+    };
+  }
+
+  return incoming;
+}
+
 export function combatantFromTokenVitals(
   v: TokenVitals,
   initBonus = 0,
@@ -279,9 +326,14 @@ export async function openCombatCutInModalInObr(payload?: {
   if (!OBR.isAvailable || !OBR.isReady) return;
 
   let vw = 1280;
+  let vh = 720;
   try {
-    const hostW = await OBR.viewport.getWidth();
+    const [hostW, hostH] = await Promise.all([
+      OBR.viewport.getWidth(),
+      OBR.viewport.getHeight(),
+    ]);
     if (hostW > 0) vw = hostW;
+    if (hostH > 0) vh = hostH;
   } catch {
     // fallback
   }
@@ -294,7 +346,7 @@ export async function openCombatCutInModalInObr(payload?: {
       id: COMBAT_CUTIN_MODAL_ID,
       url: `/combat-cutin${query}`,
       width: Math.min(820, Math.max(380, vw - 260)),
-      height: 360,
+      height: Math.min(460, Math.max(340, vh - 140)),
       fullScreen: false,
       hideBackdrop: true,
       hidePaper: true,

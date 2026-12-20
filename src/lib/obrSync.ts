@@ -340,6 +340,7 @@ export async function connectTinyHut(callbacks: {
     identity,
     initialLogs,
     dispatchRoll: async (payload) => {
+      pushPopupRollLogHistory(payload);
       if (!payload.isSecret) {
         const next = [payload, ...readLocalLogs().filter((r) => r.id !== payload.id)].slice(0, 25);
         writeLocalLogs(next);
@@ -430,7 +431,36 @@ export async function closeDownedModalInObr(): Promise<void> {
   }
 }
 
+const POPUP_ROLL_LOG_STORAGE_KEY = "tinyhut_popup_roll_log_v1";
+
+export function readPopupRollLogHistory(): RollPayload[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.sessionStorage.getItem(POPUP_ROLL_LOG_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RollPayload[]).slice(0, 4) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function pushPopupRollLogHistory(payload: RollPayload): RollPayload[] {
+  if (typeof window === "undefined") return [payload];
+  const prev = readPopupRollLogHistory();
+  const next = prev.some((r) => r.id === payload.id)
+    ? prev
+    : [payload, ...prev].slice(0, 4);
+  try {
+    window.sessionStorage.setItem(POPUP_ROLL_LOG_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
 export async function openRollLogPopoverInObr(payload: RollPayload): Promise<void> {
+  pushPopupRollLogHistory(payload);
   if (!OBR.isAvailable || !OBR.isReady) return;
   try {
     await OBR.broadcast.sendMessage(ROLL_LOG_BROADCAST_CHANNEL, payload, {
@@ -453,11 +483,12 @@ export async function openRollLogPopoverInObr(payload: RollPayload): Promise<voi
     // fallback
   }
 
-  const encoded = encodePayloadForUrl(payload);
   try {
+    // Use a constant URL ("/roll-log") so repeated rolls never force OBR to reload the iframe
+    // and wipe the 4-entry rolling stack; fresh opens hydrate from sessionStorage.
     await OBR.popover.open({
       id: ROLL_LOG_POPOVER_ID,
-      url: `/roll-log?p=${encodeURIComponent(encoded)}`,
+      url: "/roll-log",
       width: 340,
       height: 260,
       anchorPosition: { left: Math.max(360, vw - 16), top: Math.max(280, vh - 16) },

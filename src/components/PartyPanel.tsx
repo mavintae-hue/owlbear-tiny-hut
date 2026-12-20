@@ -14,6 +14,7 @@ import {
   Unlink,
   Users,
 } from "lucide-react";
+import { getEnemyHpStatus } from "@/lib/constants";
 import { applyDamageWithTempHp, applyHealing } from "@/lib/tokenSync";
 import { TokenVitals } from "@/lib/types";
 
@@ -74,6 +75,8 @@ export default function PartyPanel({
     const ratio = Math.max(0, Math.min(100, Math.round((v.hp / Math.max(1, v.maxHp)) * 100)));
     const barColor = ratio > 50 ? "#16A34A" : ratio > 25 ? "#D9A441" : "#C82828";
     const isMine = myLinkedTokenId === v.tokenId;
+    const canEdit = isGm || isMine;
+    const hideEnemyDetails = v.isEnemy && !isGm;
 
     return (
       <article
@@ -125,36 +128,54 @@ export default function PartyPanel({
                 )}
               </div>
               <p className="text-[11px] tabular-nums text-[#B5A48B]">
-                HP <strong className="text-[#F5ECD7]">{v.hp}</strong>/{v.maxHp}
-                {v.tempHp > 0 && (
-                  <span className="ml-1.5 font-bold text-[#38BDF8]">+{v.tempHp} Temp</span>
+                {hideEnemyDetails ? (
+                  <strong className="text-[#F5ECD7]">{getEnemyHpStatus(v.hp, v.maxHp)}</strong>
+                ) : (
+                  <>
+                    HP <strong className="text-[#F5ECD7]">{v.hp}</strong>/{v.maxHp}
+                    {v.tempHp > 0 && (
+                      <span className="ml-1.5 font-bold text-[#38BDF8]">+{v.tempHp} Temp</span>
+                    )}
+                  </>
                 )}
               </p>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            {/* Editable AC badge */}
-            <label
-              title="Armor Class (synced with Stat Bubbles)"
-              className="inline-flex items-center gap-1 rounded-lg border border-[#D9A441]/45 bg-[#120E0D] px-2 py-1 text-xs font-bold tabular-nums text-[#D9A441] focus-within:border-[#D9A441] focus-within:ring-1 focus-within:ring-[#D9A441]"
-            >
-              <Shield className="h-3 w-3 text-[#D9A441]" />
-              <input
-                type="number"
-                min={0}
-                max={40}
-                value={v.ac}
-                onChange={(e) =>
-                  onUpdateVitals({
-                    ...v,
-                    ac: Math.max(0, parseInt(e.target.value, 10) || 0),
-                  })
-                }
-                aria-label={`${v.name} AC`}
-                className="w-8 bg-transparent text-center focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-              />
-            </label>
+            {/* AC badge: hidden for enemy if non-GM, editable only for GM or own linked hero */}
+            {!hideEnemyDetails && (
+              canEdit ? (
+                <label
+                  title="Armor Class (synced with Stat Bubbles)"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#D9A441]/45 bg-[#120E0D] px-2 py-1 text-xs font-bold tabular-nums text-[#D9A441] focus-within:border-[#D9A441] focus-within:ring-1 focus-within:ring-[#D9A441]"
+                >
+                  <Shield className="h-3 w-3 text-[#D9A441]" />
+                  <input
+                    type="number"
+                    min={0}
+                    max={40}
+                    value={v.ac}
+                    onChange={(e) =>
+                      onUpdateVitals({
+                        ...v,
+                        ac: Math.max(0, parseInt(e.target.value, 10) || 0),
+                      })
+                    }
+                    aria-label={`${v.name} AC`}
+                    className="w-8 bg-transparent text-center focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  />
+                </label>
+              ) : (
+                <span
+                  title="Armor Class"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-xs font-bold tabular-nums text-[#D9A441]"
+                >
+                  <Shield className="h-3 w-3 text-[#D9A441]" />
+                  <span>{v.ac}</span>
+                </span>
+              )
+            )}
 
             {isGm && (
               <button
@@ -177,14 +198,16 @@ export default function PartyPanel({
               </button>
             )}
 
-            <button
-              type="button"
-              title="Unlink token from Party tracker"
-              onClick={() => onUnlinkToken(v.tokenId)}
-              className="rounded p-1 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#C82828]"
-            >
-              <Unlink className="h-3.5 w-3.5" />
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                title="Unlink token from Party tracker"
+                onClick={() => onUnlinkToken(v.tokenId)}
+                className="rounded p-1 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#C82828]"
+              >
+                <Unlink className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -214,7 +237,8 @@ export default function PartyPanel({
           )}
         </div>
 
-        {/* Quick controls: -Dmg / Amount / +Heal + Temp HP + Max HP */}
+        {/* Quick controls: -Dmg / Amount / +Heal + Temp HP + Max HP (GM or own linked hero only) */}
+        {canEdit && (
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -284,6 +308,7 @@ export default function PartyPanel({
             />
           </label>
         </div>
+        )}
 
         {/* Bind to Sheet (only shown for unlinked hero tokens) */}
         {!isMine && !v.isEnemy && (

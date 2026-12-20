@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import OBR from "@owlbear-rodeo/sdk";
 import {
   COMBAT_BROADCAST_CHANNEL,
+  COMBAT_STATE_META_KEY,
   DOWNED_BROADCAST_CHANNEL,
   PLAYER_LAST_ROLL_META_KEY,
   ROLL_BROADCAST_CHANNEL,
@@ -15,8 +16,10 @@ import {
 import {
   closeCombatCutInModalInObr,
   closeCombatPopoversInObr,
+  mergeCombatRollUpdate,
   openCombatCutInModalInObr,
   openCombatPopoversInObr,
+  readLocalCombatState,
   saveLocalCombatState,
 } from "@/lib/combatSync";
 import { openTrapModalInObr, saveLocalTrap, TrapEvent } from "@/lib/trapSync";
@@ -170,22 +173,31 @@ export default function BackgroundClient() {
 
       // Combat Mode trigger: 4-Beat Anime Cut-In + Interactive Initiative Ceremony -> Compact Top BG3 Bar
       unsubCombat = OBR.broadcast.onMessage(COMBAT_BROADCAST_CHANNEL, (ev) => {
-        const cState = ev.data as CombatState | undefined;
-        if (!cState) return;
-        saveLocalCombatState(cState);
-        if (!cState.active) {
+        const incoming = ev.data as CombatState | undefined;
+        if (!incoming) return;
+        const merged = mergeCombatRollUpdate(readLocalCombatState(), incoming);
+        saveLocalCombatState(merged);
+
+        // GM authoritatively persists merged player ceremony rolls to room metadata
+        if (isGm && merged.active && merged.ceremonyPhase === "rolling") {
+          void OBR.room
+            .setMetadata({ [COMBAT_STATE_META_KEY]: merged })
+            .catch(() => {});
+        }
+
+        if (!merged.active) {
           void closeCombatPopoversInObr();
           void closeCombatCutInModalInObr();
           return;
         }
         if (
-          cState.ceremonyPhase === "rolling" &&
-          cState.rollInitBannerAt &&
-          cState.rollInitBannerAt !== lastCutInAt
+          merged.ceremonyPhase === "rolling" &&
+          merged.rollInitBannerAt &&
+          merged.rollInitBannerAt !== lastCutInAt
         ) {
-          lastCutInAt = cState.rollInitBannerAt;
+          lastCutInAt = merged.rollInitBannerAt;
           void openCombatCutInModalInObr();
-        } else if (!cState.ceremonyPhase || cState.ceremonyPhase === "done") {
+        } else if (!merged.ceremonyPhase || merged.ceremonyPhase === "done") {
           void openCombatPopoversInObr();
         }
       });
