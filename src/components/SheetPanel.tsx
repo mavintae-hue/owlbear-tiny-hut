@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { formatSigned, parseFormulaToPresetGroups } from "@/lib/diceEngine";
 import { parseDnDBeyondPdf } from "@/lib/pdfParser";
+import AssetUploaderCard from "./AssetUploaderCard";
 import {
   ActionPreset,
   DeathSaves,
@@ -289,7 +290,8 @@ export default function SheetPanel({
       )}
 
       {/* Interactive HP, Temp HP & Rest Card */}
-      <div className="flex flex-col gap-2.5 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
+      <AssetUploaderCard />
+      <div className="flex flex-col gap-2.5 rounded-xl border border-[#323A44] bg-[#14181C] p-3">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-sm font-bold text-[#F5ECD7]">

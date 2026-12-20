@@ -29,6 +29,7 @@ import {
   saveLocalCombatState,
 } from "@/lib/combatSync";
 import { waitForObrReady } from "@/lib/obrSync";
+import { playInitiativeSound } from "@/lib/sfx";
 import { CombatState } from "@/lib/types";
 
 export default function CombatInitiativeBar() {
@@ -36,6 +37,12 @@ export default function CombatInitiativeBar() {
   const [isGm, setIsGm] = useState(false);
   const [transport, setTransport] = useState<"owlbear" | "local">("local");
   const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (state.active && state.rollInitBannerAt) {
+      playInitiativeSound();
+    }
+  }, [state.active, state.rollInitBannerAt]);
 
   useEffect(() => {
     let unsubMeta: (() => void) | null = null;

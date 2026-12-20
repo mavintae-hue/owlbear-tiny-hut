@@ -4,6 +4,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { DAMAGE_TYPE_META } from "@/lib/constants";
 import { formatSigned } from "@/lib/diceEngine";
+import { loadSavedBanner, loadSavedPortrait } from "@/lib/imageUtils";
+import {
+  playLandSound,
+  playNat1Sound,
+  playNat20Sound,
+  playRollSound,
+  playSpellSound,
+} from "@/lib/sfx";
 import { RollPayload } from "@/lib/types";
 
 interface DiceArenaViewProps {
@@ -39,8 +47,14 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
       if (cancelled || landed) return;
       landed = true;
       setSettledId(payload.id);
+      if (payload.isNat20) playNat20Sound();
+      else if (payload.isNat1) playNat1Sound();
+      else if (payload.castLevel) playSpellSound();
+      else playLandSound();
       onRollLandedRef.current?.(payload);
     };
+
+    playRollSound();
 
     const safetyTimer = setTimeout(markLanded, 4800);
 
@@ -117,10 +131,58 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
   if (!payload) return null;
 
   const showResult = settledId === payload.id;
+  const cutinBanner = typeof window !== "undefined" ? loadSavedBanner() : null;
+  const cutinPortrait = typeof window !== "undefined" ? loadSavedPortrait() : null;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden bg-transparent">
       <div id="tinyhut-dice-box" ref={containerRef} />
+
+      {showResult && (payload.damageTotal !== undefined || payload.hitResult) && !payload.isNat20 && !payload.isNat1 && (
+        <div
+          key={`cutin-${payload.id}`}
+          className="animate-splash-pop pointer-events-none fixed inset-x-0 top-10 flex justify-center px-4"
+        >
+          <div
+            className="relative flex w-full max-w-md items-center gap-3 overflow-hidden rounded-lg px-4 py-2.5 shadow-2xl"
+            style={{
+              background: cutinBanner
+                ? `linear-gradient(90deg, rgba(20,24,28,0.92) 0%, rgba(20,24,28,0.55) 100%), url(${cutinBanner}) center/cover`
+                : "rgba(20, 24, 28, 0.94)",
+              border: "1px solid #C8A25A",
+            }}
+          >
+            {cutinPortrait && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={cutinPortrait}
+                alt={payload.playerName}
+                className="h-11 w-11 shrink-0 rounded-md object-cover border border-[#E6C880]"
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#E6C880" }}>
+                {payload.playerName}
+              </div>
+              <div className="font-display text-lg font-bold text-[#F0EAE0] truncate">
+                {payload.actionName}
+              </div>
+            </div>
+            <div className="shrink-0 text-right tabular-nums">
+              {payload.hitResult && (
+                <div className="text-xs font-bold" style={{ color: "#E6C880" }}>
+                  HIT {payload.hitResult.total}
+                </div>
+              )}
+              {payload.damageTotal !== undefined && (
+                <div className="text-2xl font-black leading-none text-[#F0EAE0]">
+                  {payload.damageTotal}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {!showResult && (
         <div className="pointer-events-none fixed inset-x-0 bottom-8 flex justify-center px-4">
