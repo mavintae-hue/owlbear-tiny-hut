@@ -3,6 +3,7 @@
 import OBR, { buildShape, buildText, Image, Item } from "@owlbear-rodeo/sdk";
 import {
   HEALTH_BAR_THEMES,
+  STAT_BUBBLES_META_KEY,
   TOKEN_OVERLAY_META_KEY,
   TOKEN_VITALS_META_KEY,
 } from "./constants";
@@ -52,24 +53,66 @@ export function resolveBarFillColor(
 export function extractVitalsFromItems(items: Item[]): TokenVitals[] {
   const list: TokenVitals[] = [];
   for (const item of items) {
-    const raw = (item.metadata as Record<string, unknown> | undefined)?.[
-      TOKEN_VITALS_META_KEY
-    ] as Partial<TokenVitals> | undefined;
-    if (!raw || typeof raw.maxHp !== "number") continue;
+    const metaObj = item.metadata as Record<string, unknown> | undefined;
+    const raw = metaObj?.[TOKEN_VITALS_META_KEY] as Partial<TokenVitals> | undefined;
+    const bubbles = metaObj?.[STAT_BUBBLES_META_KEY] as Record<string, unknown> | undefined;
+
+    const hasBubbles =
+      bubbles !== undefined &&
+      typeof bubbles === "object" &&
+      bubbles !== null &&
+      (typeof bubbles["max health"] === "number" ||
+        typeof bubbles["health"] === "number" ||
+        typeof bubbles["armor class"] === "number");
+
+    if (!raw?.maxHp && !hasBubbles) continue;
+
     const imgUrl = isImageItem(item) ? item.image?.url : undefined;
+    const textLabel =
+      "text" in item &&
+      item.text &&
+      typeof (item.text as { plainText?: string }).plainText === "string" &&
+      (item.text as { plainText: string }).plainText.trim().length > 0
+        ? (item.text as { plainText: string }).plainText.trim()
+        : undefined;
+
+    const bMaxHp =
+      hasBubbles && typeof bubbles["max health"] === "number"
+        ? bubbles["max health"]
+        : undefined;
+    const bHp =
+      hasBubbles && typeof bubbles["health"] === "number"
+        ? bubbles["health"]
+        : undefined;
+    const bTemp =
+      hasBubbles && typeof bubbles["temporary health"] === "number"
+        ? bubbles["temporary health"]
+        : undefined;
+    const bAc =
+      hasBubbles && typeof bubbles["armor class"] === "number"
+        ? bubbles["armor class"]
+        : undefined;
+    const bHide =
+      hasBubbles && typeof bubbles["hide"] === "boolean"
+        ? bubbles["hide"]
+        : undefined;
+
+    const resolvedMaxHp = Math.max(1, Math.round(bMaxHp ?? raw?.maxHp ?? bHp ?? 10));
+    const resolvedHp = Math.max(0, Math.round(bHp ?? raw?.hp ?? resolvedMaxHp));
+
     list.push({
       tokenId: item.id,
-      name: raw.name || item.name || "Character",
-      imageUrl: raw.imageUrl || imgUrl,
-      hp: Math.max(0, Math.round(raw.hp ?? raw.maxHp)),
-      maxHp: Math.max(1, Math.round(raw.maxHp)),
-      tempHp: Math.max(0, Math.round(raw.tempHp ?? 0)),
-      ac: Math.max(0, Math.round(raw.ac ?? 10)),
-      barTheme: raw.barTheme ?? "dynamic",
-      isEnemy: Boolean(raw.isEnemy),
-      hiddenFromPlayers: Boolean(raw.hiddenFromPlayers),
-      linkedPlayerId: raw.linkedPlayerId,
-      updatedAt: raw.updatedAt ?? Date.now(),
+      name: raw?.name || textLabel || item.name || "Character",
+      imageUrl: raw?.imageUrl || imgUrl,
+      hp: resolvedHp,
+      maxHp: resolvedMaxHp,
+      tempHp: Math.max(0, Math.round(bTemp ?? raw?.tempHp ?? 0)),
+      ac: Math.max(0, Math.round(bAc ?? raw?.ac ?? 10)),
+      barTheme: raw?.barTheme ?? "dynamic",
+      isEnemy: Boolean(raw?.isEnemy ?? bHide ?? false),
+      hiddenFromPlayers: Boolean(bHide ?? raw?.hiddenFromPlayers ?? false),
+      linkedPlayerId: raw?.linkedPlayerId,
+      updatedAt: raw?.updatedAt ?? Date.now(),
     });
   }
   return list.sort(
@@ -134,12 +177,30 @@ export function upsertObrTokenVitals(vitals: TokenVitals): Promise<void> {
       updatedAt: Date.now(),
     };
 
-    // 1. Update token's own metadata
+    // 1. Update token's own metadata + mirror two-way to Stat Bubbles for D&D if present
+    let usesStatBubbles = false;
     await OBR.scene.items.updateItems([clean.tokenId], (drafts) => {
       for (const item of drafts) {
         item.metadata[TOKEN_VITALS_META_KEY] = clean;
+        const existingBubbles = item.metadata[STAT_BUBBLES_META_KEY] as
+          | Record<string, unknown>
+          | undefined;
+        if (existingBubbles && typeof existingBubbles === "object") {
+          usesStatBubbles = true;
+          item.metadata[STAT_BUBBLES_META_KEY] = {
+            ...existingBubbles,
+            health: clean.hp,
+            "max health": clean.maxHp,
+            "temporary health": clean.tempHp,
+            "armor class": clean.ac,
+            hide: Boolean(clean.hiddenFromPlayers),
+          };
+        }
       }
     });
+
+    // If Stat Bubbles is already rendering bubbles on this token, skip duplicate Tiny Hut map bar
+    if (usesStatBubbles) return;
 
     // 2. Cleanly delete previous overlay attachments before measuring the base token bounds
     try {

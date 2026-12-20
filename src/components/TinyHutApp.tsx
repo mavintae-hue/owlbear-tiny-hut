@@ -58,6 +58,7 @@ import {
   combatantFromTokenVitals,
   closeCombatPopoversInObr,
   createEmptyCombatState,
+  extractPrettySordidCombatants,
   openCombatPopoversInObr,
   publishCombatState,
   readLocalCombatState,
@@ -1175,28 +1176,52 @@ export default function TinyHutApp() {
                         await publishCombatState(off, identity.transport);
                         await closeCombatPopoversInObr();
                       } else {
-                        const seeded = partyVitals.map((v) =>
-                          combatantFromTokenVitals(
-                            v,
-                            v.tokenId === settings.linkedTokenId && character
-                              ? character.initiative
-                              : 0,
-                            v.tokenId === settings.linkedTokenId && character
-                              ? Math.floor(Math.random() * 20) + 1 + character.initiative
-                              : Math.floor(Math.random() * 20) + 1
-                          )
-                        );
-                        const next = rollEnemyInitiatives({
-                          active: true,
-                          round: 1,
-                          turnIndex: 0,
-                          combatants: sortCombatants(seeded),
-                          reactionPrompt: null,
-                          rollInitBannerAt: Date.now(),
-                          updatedAt: Date.now(),
-                        });
+                        let nextState = null;
+                        if (identity.transport === "owlbear" && OBR.isAvailable && OBR.isReady) {
+                          try {
+                            const items = await OBR.scene.items.getItems();
+                            const ps = extractPrettySordidCombatants(items);
+                            if (ps && ps.combatants.length > 0) {
+                              nextState = {
+                                active: true,
+                                round: 1,
+                                turnIndex: ps.turnIndex,
+                                combatants: ps.combatants,
+                                reactionPrompt: null,
+                                rollInitBannerAt: Date.now(),
+                                updatedAt: Date.now(),
+                              };
+                            }
+                          } catch {
+                            // fall through to partyVitals
+                          }
+                        }
+
+                        if (!nextState) {
+                          const seeded = partyVitals.map((v) =>
+                            combatantFromTokenVitals(
+                              v,
+                              v.tokenId === settings.linkedTokenId && character
+                                ? character.initiative
+                                : 0,
+                              v.tokenId === settings.linkedTokenId && character
+                                ? Math.floor(Math.random() * 20) + 1 + character.initiative
+                                : Math.floor(Math.random() * 20) + 1
+                            )
+                          );
+                          nextState = rollEnemyInitiatives({
+                            active: true,
+                            round: 1,
+                            turnIndex: 0,
+                            combatants: sortCombatants(seeded),
+                            reactionPrompt: null,
+                            rollInitBannerAt: Date.now(),
+                            updatedAt: Date.now(),
+                          });
+                        }
+
                         setCombatActive(true);
-                        await publishCombatState(next, identity.transport);
+                        await publishCombatState(nextState, identity.transport);
                         await openCombatPopoversInObr();
                       }
                     }}

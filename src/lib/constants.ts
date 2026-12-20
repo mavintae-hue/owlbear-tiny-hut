@@ -28,6 +28,11 @@ export const COMBAT_HOTBAR_POPOVER_ID = `${PLUGIN_ID}/combat_hotbar_popover`;
 export const TRAP_BROADCAST_CHANNEL = `${PLUGIN_ID}/trap_event`;
 export const TRAP_MODAL_ID = `${PLUGIN_ID}/trap_modal`;
 
+// Third-party Owlbear Rodeo extension interoperability keys (Seamus Finlayson)
+export const STAT_BUBBLES_META_KEY = "com.owlbear-rodeo-bubbles-extension/metadata";
+export const PRETTY_SORDID_META_KEY = "com.pretty-initiative/metadata";
+export const PRETTY_SORDID_ROUND_KEY = "com.pretty-initiative/roundCount";
+
 export const STANDARD_CONDITIONS: string[] = [
   "Concentrating",
   "Blessed",

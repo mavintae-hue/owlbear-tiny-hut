@@ -1,12 +1,15 @@
 "use client";
 
-import OBR from "@owlbear-rodeo/sdk";
+import OBR, { Image, Item } from "@owlbear-rodeo/sdk";
 import {
   COMBAT_BROADCAST_CHANNEL,
   COMBAT_HOTBAR_POPOVER_ID,
   COMBAT_INIT_POPOVER_ID,
   COMBAT_STATE_META_KEY,
+  PRETTY_SORDID_META_KEY,
+  PRETTY_SORDID_ROUND_KEY,
 } from "./constants";
+import { extractVitalsFromItems } from "./tokenSync";
 import { Combatant, CombatState, TokenVitals } from "./types";
 
 const LOCAL_COMBAT_KEY = "tinyhut_combat_state_v1";
@@ -268,6 +271,125 @@ export async function closeCombatPopoversInObr(): Promise<void> {
   }
   try {
     await OBR.popover.close(COMBAT_HOTBAR_POPOVER_ID);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Extract combatants directly from Pretty Sordid (`com.pretty-initiative/metadata`)
+ * merged live with Stat Bubbles (`com.owlbear-rodeo-bubbles-extension/metadata`) and Tiny Hut vitals.
+ */
+export function extractPrettySordidCombatants(
+  items: Item[],
+  existingCombatants: Combatant[] = []
+): { combatants: Combatant[]; turnIndex: number } | null {
+  const vitalsById = new Map<string, TokenVitals>();
+  for (const v of extractVitalsFromItems(items)) {
+    vitalsById.set(v.tokenId, v);
+  }
+  const existingById = new Map<string, Combatant>();
+  for (const c of existingCombatants) {
+    existingById.set(c.id, c);
+  }
+
+  const rawList: { combatant: Combatant; isActive: boolean }[] = [];
+
+  for (const item of items) {
+    const metaObj = item.metadata as Record<string, unknown> | undefined;
+    const ps = metaObj?.[PRETTY_SORDID_META_KEY] as
+      | { count?: unknown; active?: unknown }
+      | undefined;
+    if (!ps || typeof ps.count !== "string" || typeof ps.active !== "boolean") {
+      continue;
+    }
+
+    const parsedInit = parseFloat(ps.count);
+    const initiative = Number.isFinite(parsedInit) ? parsedInit : 0;
+    const vitals = vitalsById.get(item.id);
+    const prev = existingById.get(item.id);
+    const imgUrl =
+      item.type === "IMAGE" && "image" in item ? (item as Image).image?.url : undefined;
+    const textLabel =
+      "text" in item &&
+      item.text &&
+      typeof (item.text as { plainText?: string }).plainText === "string" &&
+      (item.text as { plainText: string }).plainText.trim().length > 0
+        ? (item.text as { plainText: string }).plainText.trim()
+        : undefined;
+
+    const isEnemy = vitals?.isEnemy ?? prev?.isEnemy ?? false;
+
+    rawList.push({
+      isActive: ps.active,
+      combatant: {
+        id: item.id,
+        tokenId: item.id,
+        name: vitals?.name || textLabel || item.name || "Combatant",
+        imageUrl: vitals?.imageUrl || imgUrl || prev?.imageUrl,
+        initiative,
+        initBonus: prev?.initBonus ?? 0,
+        hp: vitals?.hp ?? prev?.hp ?? 10,
+        maxHp: vitals?.maxHp ?? prev?.maxHp ?? 10,
+        tempHp: vitals?.tempHp ?? prev?.tempHp ?? 0,
+        ac: vitals?.ac ?? prev?.ac ?? 10,
+        isEnemy,
+        hideHpNumbers: vitals?.hiddenFromPlayers ?? isEnemy,
+        deathSaves: prev?.deathSaves ?? { successes: 0, failures: 0 },
+        conditions: prev?.conditions ?? [],
+        concentrationSpell: prev?.concentrationSpell,
+        actionUsed: prev?.actionUsed ?? false,
+        bonusUsed: prev?.bonusUsed ?? false,
+        reactionUsed: prev?.reactionUsed ?? false,
+        linkedPlayerId: vitals?.linkedPlayerId ?? prev?.linkedPlayerId,
+      },
+    });
+  }
+
+  if (rawList.length === 0) return null;
+
+  rawList.sort((a, b) => {
+    if (b.combatant.initiative !== a.combatant.initiative) {
+      return b.combatant.initiative - a.combatant.initiative;
+    }
+    return a.combatant.name.localeCompare(b.combatant.name);
+  });
+
+  const activeIdx = rawList.findIndex((entry) => entry.isActive);
+  return {
+    combatants: rawList.map((entry) => entry.combatant),
+    turnIndex: activeIdx >= 0 ? activeIdx : 0,
+  };
+}
+
+/**
+ * Mirror turn advances & round updates back into Pretty Sordid so both trackers stay in lockstep.
+ */
+export async function syncTurnToPrettySordid(
+  combatants: Combatant[],
+  activeIndex: number,
+  round: number
+): Promise<void> {
+  if (!OBR.isAvailable || !OBR.isReady || combatants.length === 0) return;
+  const ids = combatants.map((c) => c.tokenId).filter((id): id is string => Boolean(id));
+  if (ids.length === 0) return;
+  const activeId = combatants[activeIndex]?.tokenId;
+
+  try {
+    await OBR.scene.items.updateItems(ids, (drafts) => {
+      for (const item of drafts) {
+        const ps = item.metadata[PRETTY_SORDID_META_KEY] as
+          | { count?: string; active?: boolean }
+          | undefined;
+        if (ps && typeof ps.count === "string") {
+          item.metadata[PRETTY_SORDID_META_KEY] = {
+            ...ps,
+            active: item.id === activeId,
+          };
+        }
+      }
+    });
+    await OBR.scene.setMetadata({ [PRETTY_SORDID_ROUND_KEY]: round });
   } catch {
     // ignore
   }

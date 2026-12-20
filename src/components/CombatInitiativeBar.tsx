@@ -17,19 +17,23 @@ import {
   COMBAT_BROADCAST_CHANNEL,
   COMBAT_STATE_META_KEY,
   getEnemyHpStatus,
+  PRETTY_SORDID_ROUND_KEY,
 } from "@/lib/constants";
 import {
   advanceCombatTurn,
   closeCombatPopoversInObr,
   createEmptyCombatState,
+  extractPrettySordidCombatants,
   panCameraToToken,
   publishCombatState,
   readLocalCombatState,
   rollEnemyInitiatives,
   saveLocalCombatState,
+  syncTurnToPrettySordid,
 } from "@/lib/combatSync";
 import { waitForObrReady } from "@/lib/obrSync";
 import { playInitiativeSound } from "@/lib/sfx";
+import { extractVitalsFromItems } from "@/lib/tokenSync";
 import { CombatState } from "@/lib/types";
 
 export default function CombatInitiativeBar() {
@@ -47,7 +51,56 @@ export default function CombatInitiativeBar() {
   useEffect(() => {
     let unsubMeta: (() => void) | null = null;
     let unsubBc: (() => void) | null = null;
+    let unsubItems: (() => void) | null = null;
+    let unsubSceneMeta: (() => void) | null = null;
     let cancelled = false;
+
+    const syncFromSceneItems = (items: Awaited<ReturnType<typeof OBR.scene.items.getItems>>) => {
+      setState((prev) => {
+        const ps = extractPrettySordidCombatants(items, prev.combatants);
+        if (ps) {
+          const merged: CombatState = {
+            ...prev,
+            active: true,
+            combatants: ps.combatants,
+            turnIndex: ps.turnIndex,
+            updatedAt: Date.now(),
+          };
+          saveLocalCombatState(merged);
+          return merged;
+        }
+        const vitals = extractVitalsFromItems(items);
+        if (vitals.length === 0 || prev.combatants.length === 0) return prev;
+        const byId = new Map(vitals.map((v) => [v.tokenId, v]));
+        let changed = false;
+        const updated = prev.combatants.map((c) => {
+          const v = c.tokenId ? byId.get(c.tokenId) : undefined;
+          if (!v) return c;
+          if (
+            v.hp === c.hp &&
+            v.maxHp === c.maxHp &&
+            v.tempHp === c.tempHp &&
+            v.ac === c.ac &&
+            Boolean(v.hiddenFromPlayers) === c.hideHpNumbers
+          ) {
+            return c;
+          }
+          changed = true;
+          return {
+            ...c,
+            hp: v.hp,
+            maxHp: v.maxHp,
+            tempHp: v.tempHp,
+            ac: v.ac,
+            hideHpNumbers: Boolean(v.hiddenFromPlayers),
+          };
+        });
+        if (!changed) return prev;
+        const next = { ...prev, combatants: updated, updatedAt: Date.now() };
+        saveLocalCombatState(next);
+        return next;
+      });
+    };
 
     const init = async () => {
       const ready = await waitForObrReady(3500);
@@ -55,17 +108,48 @@ export default function CombatInitiativeBar() {
       if (ready) {
         setTransport("owlbear");
         try {
-          const role = await OBR.player.getRole();
+          const [role, meta, sceneMeta, items] = await Promise.all([
+            OBR.player.getRole(),
+            OBR.room.getMetadata(),
+            OBR.scene.getMetadata(),
+            OBR.scene.items.getItems(),
+          ]);
           setIsGm(role === "GM");
-          const meta = (await OBR.room.getMetadata()) as Record<string, unknown>;
-          const remote = meta[COMBAT_STATE_META_KEY] as CombatState | undefined;
+          const remote = (meta as Record<string, unknown>)[
+            COMBAT_STATE_META_KEY
+          ] as CombatState | undefined;
+          const psRound = (sceneMeta as Record<string, unknown>)[
+            PRETTY_SORDID_ROUND_KEY
+          ];
           if (remote) {
-            setState(remote);
-            saveLocalCombatState(remote);
+            const withRound =
+              typeof psRound === "number" && psRound > 0
+                ? { ...remote, round: psRound }
+                : remote;
+            setState(withRound);
+            saveLocalCombatState(withRound);
+          } else if (typeof psRound === "number" && psRound > 0) {
+            setState((prev) => ({ ...prev, round: psRound }));
           }
+          syncFromSceneItems(items);
         } catch {
           // ignore
         }
+
+        unsubItems = OBR.scene.items.onChange((items) => {
+          syncFromSceneItems(items);
+        });
+
+        unsubSceneMeta = OBR.scene.onMetadataChange((sceneMeta) => {
+          const psRound = (sceneMeta as Record<string, unknown>)[
+            PRETTY_SORDID_ROUND_KEY
+          ];
+          if (typeof psRound === "number" && psRound > 0) {
+            setState((prev) =>
+              prev.round === psRound ? prev : { ...prev, round: psRound }
+            );
+          }
+        });
 
         unsubMeta = OBR.room.onMetadataChange((meta) => {
           const remote = (meta as Record<string, unknown>)[
@@ -93,12 +177,17 @@ export default function CombatInitiativeBar() {
       cancelled = true;
       unsubMeta?.();
       unsubBc?.();
+      unsubItems?.();
+      unsubSceneMeta?.();
     };
   }, []);
 
   const updateState = async (next: CombatState) => {
     setState(next);
     await publishCombatState(next, transport);
+    if (transport === "owlbear") {
+      void syncTurnToPrettySordid(next.combatants, next.turnIndex, next.round);
+    }
   };
 
   const handleDeathSavePip = (
