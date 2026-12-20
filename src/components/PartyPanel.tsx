@@ -109,17 +109,17 @@ export default function PartyPanel({
               <div className="flex items-center gap-1.5">
                 <h3 className="truncate text-sm font-bold text-[#F5ECD7]">{v.name}</h3>
                 {v.hp <= 0 && (
-                  <span className="animate-pulse rounded bg-[#C82828] px-1.5 py-0.5 text-[9px] font-black tracking-wide text-white">
+                  <span className="animate-pulse motion-reduce:animate-none rounded bg-[#C82828] px-1.5 py-0.5 text-[10px] font-black tracking-wide text-white">
                     DOWNED
                   </span>
                 )}
                 {isMine && (
-                  <span className="rounded bg-[#D9A441]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#D9A441]">
+                  <span className="rounded bg-[#D9A441]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#D9A441]">
                     You
                   </span>
                 )}
                 {v.hiddenFromPlayers && isGm && (
-                  <span className="rounded bg-[#7C3AED]/25 px-1.5 py-0.5 text-[9px] font-bold text-[#DDD6FE]">
+                  <span className="rounded bg-[#7C3AED]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#DDD6FE]">
                     Hidden
                   </span>
                 )}
@@ -136,8 +136,8 @@ export default function PartyPanel({
           <div className="flex shrink-0 items-center gap-1.5">
             {/* Editable AC badge */}
             <label
-              title="Armor Class (overlaid on token top-right)"
-              className="inline-flex items-center gap-1 rounded-lg border border-[#D9A441]/45 bg-[#120E0D] px-2 py-1 text-xs font-bold tabular-nums text-[#D9A441]"
+              title="Armor Class (synced with Stat Bubbles)"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#D9A441]/45 bg-[#120E0D] px-2 py-1 text-xs font-bold tabular-nums text-[#D9A441] focus-within:border-[#D9A441] focus-within:ring-1 focus-within:ring-[#D9A441]"
             >
               <Shield className="h-3 w-3 text-[#D9A441]" />
               <input
@@ -189,7 +189,14 @@ export default function PartyPanel({
         </div>
 
         {/* Visual HP + Temp HP bar */}
-        <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#120E0D] ring-1 ring-[#3E2F25]">
+        <div
+          role="progressbar"
+          aria-label={`${v.name} HP`}
+          aria-valuenow={v.hp}
+          aria-valuemin={0}
+          aria-valuemax={v.maxHp}
+          className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#120E0D] ring-1 ring-[#3E2F25]"
+        >
           <div
             className="h-full transition-all duration-300"
             style={{ width: `${ratio}%`, backgroundColor: barColor }}
@@ -241,7 +248,7 @@ export default function PartyPanel({
             <span>Heal</span>
           </button>
 
-          <label className="ml-auto inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[10px] text-[#38BDF8]">
+          <label className="ml-auto inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#38BDF8] focus-within:border-[#D9A441]">
             <Sparkles className="h-3 w-3" />
             <span>Temp</span>
             <input
@@ -258,7 +265,7 @@ export default function PartyPanel({
             />
           </label>
 
-          <label className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[10px] text-[#B5A48B]">
+          <label className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B] focus-within:border-[#D9A441]">
             <Heart className="h-2.5 w-2.5 text-[#C82828]" />
             <span>Max</span>
             <input
@@ -278,22 +285,18 @@ export default function PartyPanel({
           </label>
         </div>
 
-        {/* Stat Bubbles sync note + Bind to Sheet */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#3E2F25]/70 pt-1.5">
-          <span className="text-[10px] text-[#9CA5B0]">
-            Synced via Stat Bubbles for D&amp;D
-          </span>
-
-          {!isMine && !v.isEnemy && (
+        {/* Bind to Sheet (only shown for unlinked hero tokens) */}
+        {!isMine && !v.isEnemy && (
+          <div className="flex items-center justify-end border-t border-[#3E2F25]/70 pt-1.5">
             <button
               type="button"
               onClick={() => onBindAsMyToken(v.tokenId)}
-              className="rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-0.5 text-[10px] font-semibold text-[#B5A48B] hover:border-[#D9A441] hover:text-[#D9A441]"
+              className="cursor-pointer rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-0.5 text-[11px] font-semibold text-[#B5A48B] hover:border-[#D9A441] hover:text-[#D9A441] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
             >
               Link to my Sheet
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </article>
     );
   };
@@ -306,7 +309,7 @@ export default function PartyPanel({
             Party Vitals
           </h2>
           <p className="text-[11px] text-[#B5A48B]">
-            HP bar &amp; AC badge overlaid right on Owlbear map tokens.
+            Synced two-way with Stat Bubbles for D&amp;D &amp; Pretty Sordid Initiative.
           </p>
         </div>
 

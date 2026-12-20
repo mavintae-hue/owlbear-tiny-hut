@@ -391,7 +391,7 @@ export default function PresetsPanel({
               <span>Attack Roll</span>
             </label>
 
-            <label className="flex items-center justify-between gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-[11px] text-[#B5A48B]">
+            <label className="flex items-center justify-between gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-[11px] text-[#B5A48B] focus-within:border-[#D9A441]">
               <span>Hit</span>
               <input
                 type="number"
@@ -404,7 +404,7 @@ export default function PresetsPanel({
               />
             </label>
 
-            <label className="flex items-center justify-between gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-[11px] text-[#B5A48B]">
+            <label className="flex items-center justify-between gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-[11px] text-[#B5A48B] focus-within:border-[#D9A441]">
               <span>Flat Mod</span>
               <input
                 type="number"
@@ -422,7 +422,7 @@ export default function PresetsPanel({
 
           {/* Optional Spell Upcast config */}
           <div className="grid grid-cols-3 gap-2">
-            <label className="flex items-center justify-between gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
+            <label className="flex items-center justify-between gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B] focus-within:border-[#D9A441]">
               <span>Spell Lv</span>
               <input
                 type="number"
@@ -446,7 +446,7 @@ export default function PresetsPanel({
                 className="w-10 bg-transparent text-right font-bold tabular-nums text-[#DDD6FE] focus:outline-none"
               />
             </label>
-            <label className="flex items-center justify-between gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
+            <label className="flex items-center justify-between gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B] focus-within:border-[#D9A441]">
               <span>+Dice/Lv</span>
               <input
                 type="number"

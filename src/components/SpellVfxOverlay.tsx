@@ -14,9 +14,11 @@ interface SpellVfxOverlayProps {
  * Attribution: JB2A (CC BY-NC-SA 4.0)
  */
 export default function SpellVfxOverlay({ spell, playKey }: SpellVfxOverlayProps) {
-  const [videoFailed, setVideoFailed] = useState(false);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
 
   if (!spell) return null;
+
+  const videoFailed = failedKey === playKey;
 
   return (
     <div
@@ -29,12 +31,12 @@ export default function SpellVfxOverlay({ spell, playKey }: SpellVfxOverlayProps
           autoPlay
           muted
           playsInline
-          onError={() => setVideoFailed(true)}
+          onError={() => setFailedKey(playKey)}
           className="max-h-[72vh] max-w-[72vw] object-contain opacity-95 drop-shadow-2xl"
         />
       ) : (
         <div
-          className="h-72 w-72 rounded-full animate-ping opacity-75"
+          className="h-72 w-72 rounded-full animate-ping motion-reduce:animate-none opacity-75"
           style={{
             background: `radial-gradient(circle, ${spell.accentColor}CC 0%, ${spell.accentColor}44 45%, transparent 72%)`,
           }}

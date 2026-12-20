@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 
 interface InspirationIconProps {
   active: boolean;
@@ -15,6 +15,8 @@ export default function InspirationIcon({
   active,
   className = "h-5 w-5",
 }: InspirationIconProps) {
+  const gradId = useId();
+
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -26,7 +28,7 @@ export default function InspirationIcon({
       {/* 8-point radiant starburst */}
       <path
         d="M32 3L37 19L53 11L45 27L61 32L45 37L53 53L37 45L32 61L27 45L11 53L19 37L3 32L19 27L11 11L27 19L32 3Z"
-        fill={active ? "url(#inspGoldGrad)" : "#261E1A"}
+        fill={active ? `url(#${gradId})` : "#261E1A"}
         stroke={active ? "#FEF08A" : "#7A654F"}
         strokeWidth="2.2"
         strokeLinejoin="round"
@@ -55,7 +57,7 @@ export default function InspirationIcon({
       />
       <defs>
         <linearGradient
-          id="inspGoldGrad"
+          id={gradId}
           x1="8"
           y1="8"
           x2="56"

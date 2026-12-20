@@ -43,7 +43,7 @@ export default function DownedOverlay({ event }: DownedOverlayProps) {
           className={[
             "flex h-14 w-14 items-center justify-center rounded-full border-2 shadow-lg",
             isDowned
-              ? "animate-pulse border-[#FCA5A5] bg-[#9E1B1B]/60 text-[#FCA5A5]"
+              ? "animate-pulse motion-reduce:animate-none border-[#FCA5A5] bg-[#9E1B1B]/60 text-[#FCA5A5]"
               : "border-[#FACC15] bg-[#D9A441]/25 text-[#FACC15]",
           ].join(" ")}
         >
@@ -70,7 +70,7 @@ export default function DownedOverlay({ event }: DownedOverlayProps) {
             isDowned ? "text-[#FCA5A5]" : "text-[#FACC15]",
           ].join(" ")}
         >
-          {isDowned ? "0 HP · Character Downed!" : "Back in the Fight!"}
+          {isDowned ? "0 HP · Downed" : "Revived"}
         </p>
 
         <h2 className="font-display text-2xl font-bold text-[#F5ECD7] sm:text-3xl">
@@ -79,8 +79,8 @@ export default function DownedOverlay({ event }: DownedOverlayProps) {
 
         <p className="text-xs text-[#B5A48B]">
           {isDowned
-            ? "Unconscious — Death Saving Throws begin!"
-            : "Stabilized & returned to consciousness!"}
+            ? "Death Saving Throws begin"
+            : "Back in the fight"}
         </p>
       </div>
     </div>

@@ -112,14 +112,11 @@ export default function SpellAoEResolver({
   };
 
   return (
-    <div
-      className="rounded-lg p-3 space-y-2.5"
-      style={{ background: "#14181C", border: "1px solid #323A44", color: "#F0EAE0" }}
-    >
+    <div className="space-y-2.5 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3 text-[#F5ECD7]">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-bold">
-          <Sparkles className="w-3.5 h-3.5" style={{ color: "#C8A25A" }} />
-          <span>AoE Spell & Save DC Resolver</span>
+          <Sparkles className="h-3.5 w-3.5 text-[#D9A441]" />
+          <span>AoE Spell &amp; Save DC Resolver</span>
         </div>
         {templateId && (
           <button
@@ -128,22 +125,21 @@ export default function SpellAoEResolver({
               void clearLocalAoETemplate(templateId);
               setTemplateId(null);
             }}
-            className="text-[11px] flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer"
-            style={{ color: "#F87171", background: "rgba(201,59,59,0.16)" }}
+            className="flex cursor-pointer items-center gap-1 rounded-md bg-[#9E1B1B]/25 px-2 py-0.5 text-[11px] font-semibold text-[#FCA5A5] hover:bg-[#9E1B1B]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
           >
-            <Trash2 className="w-3 h-3" />
+            <Trash2 className="h-3 w-3" />
             Clear AoE
           </button>
         )}
       </div>
 
-      {/* Spell, DC & Damage Row */}
-      <div className="grid grid-cols-12 gap-1.5 text-xs">
+      {/* Spell selector (full width for 440px popover) + DC & Damage row */}
+      <div className="space-y-1.5 text-xs">
         <select
+          aria-label="Select AoE spell"
           value={selectedId}
           onChange={(e) => setSelectedId(e.target.value)}
-          className="col-span-6 rounded px-2 py-1.5 font-semibold"
-          style={{ background: "#1E242B", border: "1px solid #323A44", color: "#F0EAE0" }}
+          className="w-full rounded-md border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 font-semibold text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
         >
           {AOE_SPELLS.map((s) => (
             <option key={s.id} value={s.id}>
@@ -151,81 +147,85 @@ export default function SpellAoEResolver({
             </option>
           ))}
         </select>
-        <label className="col-span-3 flex items-center gap-1 rounded px-2 py-1" style={{ background: "#1E242B", border: "1px solid #323A44" }}>
-          <span className="text-[10px] font-bold" style={{ color: "#9CA5B0" }}>DC</span>
-          <input
-            type="number"
-            value={saveDc}
-            onChange={(e) => setSaveDc(Number(e.target.value) || 10)}
-            className="w-full bg-transparent text-right font-bold tabular-nums outline-none"
-          />
-        </label>
-        <label className="col-span-3 flex items-center gap-1 rounded px-2 py-1" style={{ background: "#1E242B", border: "1px solid #323A44" }}>
-          <span className="text-[10px] font-bold" style={{ color: "#9CA5B0" }}>DMG</span>
-          <input
-            type="number"
-            value={rawDamage}
-            onChange={(e) => setRawDamage(Math.max(0, Number(e.target.value) || 0))}
-            className="w-full bg-transparent text-right font-bold tabular-nums outline-none"
-          />
-        </label>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <label className="flex items-center justify-between gap-2 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 focus-within:border-[#D9A441]">
+            <span className="text-[11px] font-bold text-[#B5A48B]">Save DC</span>
+            <input
+              type="number"
+              value={saveDc}
+              onChange={(e) => setSaveDc(Number(e.target.value) || 10)}
+              className="w-14 bg-transparent text-right font-bold tabular-nums text-[#F5ECD7] focus:outline-none"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-2 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 focus-within:border-[#D9A441]">
+            <span className="text-[11px] font-bold text-[#B5A48B]">Damage</span>
+            <input
+              type="number"
+              value={rawDamage}
+              onChange={(e) => setRawDamage(Math.max(0, Number(e.target.value) || 0))}
+              className="w-16 bg-transparent text-right font-bold tabular-nums text-[#F5ECD7] focus:outline-none"
+            />
+          </label>
+        </div>
       </div>
 
       <div className="flex items-center justify-between gap-2 text-xs">
-        <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer" style={{ color: "#9CA5B0" }}>
+        <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-[#B5A48B]">
           <input
             type="checkbox"
             checked={halfOnSave}
             onChange={(e) => setHalfOnSave(e.target.checked)}
-            className="accent-[#C8A25A]"
+            className="accent-[#D9A441]"
           />
           Half damage on {spell.saveAbility ?? "DEX"} save
         </label>
         <button
           type="button"
           onClick={() => void handlePlaceTemplate()}
-          className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-bold cursor-pointer"
-          style={{ background: "#1E242B", border: "1px solid #C8A25A", color: "#E6C880" }}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#D9A441] bg-[#261E1A] px-2.5 py-1 text-xs font-bold text-[#D9A441] hover:bg-[#D9A441]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
         >
-          <Crosshair className="w-3.5 h-3.5" />
+          <Crosshair className="h-3.5 w-3.5" />
           Target AoE
         </button>
       </div>
 
       {statusMsg && (
-        <div className="text-[11px]" style={{ color: "#9CA5B0" }}>
-          {statusMsg}
-        </div>
+        <div className="text-[11px] text-[#B5A48B]">{statusMsg}</div>
       )}
 
       {/* Resolution Table */}
       {targets.length > 0 && (
-        <div className="space-y-1.5 pt-1" style={{ borderTop: "1px solid #323A44" }}>
+        <div className="space-y-1.5 border-t border-[#3E2F25] pt-2">
           {targets.map((row, idx) => {
             const finalDmg = computeFinalDamage(rawDamage, row.saved, halfOnSave, row.modifier);
             return (
               <div
                 key={row.vitals.tokenId}
-                className="flex items-center justify-between gap-1.5 rounded px-2 py-1.5 text-xs tabular-nums"
-                style={{ background: "#1E242B", border: "1px solid #323A44" }}
+                className="flex items-center justify-between gap-1.5 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-xs tabular-nums"
               >
-                <span className="font-semibold truncate max-w-[96px]">{row.vitals.name}</span>
+                <span className="min-w-0 flex-1 truncate font-semibold text-[#F5ECD7]">
+                  {row.vitals.name}
+                </span>
                 <button
                   type="button"
+                  aria-pressed={row.saved}
                   onClick={() =>
                     setTargets((prev) =>
                       prev.map((r, i) => (i === idx ? { ...r, saved: !r.saved } : r))
                     )
                   }
-                  className="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer"
-                  style={{
-                    background: row.saved ? "rgba(60,163,112,0.2)" : "rgba(201,59,59,0.2)",
-                    color: row.saved ? "#3CA370" : "#F87171",
-                  }}
+                  className={[
+                    "shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
+                    row.saved
+                      ? "bg-[#16A34A]/20 text-[#86EFAC]"
+                      : "bg-[#9E1B1B]/30 text-[#FCA5A5]",
+                  ].join(" ")}
                 >
                   {row.saved ? `SAVE (${row.saveRoll})` : `FAIL (${row.saveRoll})`}
                 </button>
                 <select
+                  aria-label={`Damage modifier for ${row.vitals.name}`}
                   value={row.modifier}
                   onChange={(e) =>
                     setTargets((prev) =>
@@ -234,15 +234,19 @@ export default function SpellAoEResolver({
                       )
                     )
                   }
-                  className="rounded px-1 py-0.5 text-[10px]"
-                  style={{ background: "#14181C", border: "1px solid #323A44", color: "#F0EAE0" }}
+                  className="shrink-0 rounded border border-[#3E2F25] bg-[#1C1614] px-1.5 py-0.5 text-[11px] text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
                 >
                   <option value="none">Normal</option>
                   <option value="resist">Resist ½</option>
                   <option value="immune">Immune</option>
                   <option value="vulnerable">Vuln ×2</option>
                 </select>
-                <span className="font-bold text-right min-w-[34px]" style={{ color: finalDmg > 0 ? "#F87171" : "#9CA5B0" }}>
+                <span
+                  className={[
+                    "min-w-[34px] shrink-0 text-right font-bold",
+                    finalDmg > 0 ? "text-[#FCA5A5]" : "text-[#B5A48B]",
+                  ].join(" ")}
+                >
                   -{finalDmg}
                 </span>
               </div>
@@ -252,10 +256,9 @@ export default function SpellAoEResolver({
           <button
             type="button"
             onClick={() => void handleApplyAll()}
-            className="w-full flex items-center justify-center gap-1.5 rounded py-2 text-xs font-bold uppercase tracking-wider cursor-pointer"
-            style={{ background: "#C8A25A", color: "#14181C" }}
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md bg-[#D9A441] py-2 text-xs font-bold uppercase tracking-wider text-[#120E0D] hover:bg-[#E7B657] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
           >
-            <Flame className="w-3.5 h-3.5" />
+            <Flame className="h-3.5 w-3.5" />
             Apply Damage + VFX
           </button>
         </div>

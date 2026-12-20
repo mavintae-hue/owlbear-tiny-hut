@@ -290,8 +290,7 @@ export default function SheetPanel({
       )}
 
       {/* Interactive HP, Temp HP & Rest Card */}
-      <AssetUploaderCard />
-      <div className="flex flex-col gap-2.5 rounded-xl border border-[#323A44] bg-[#14181C] p-3">
+      <div className="flex flex-col gap-2.5 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-sm font-bold text-[#F5ECD7]">
@@ -339,7 +338,7 @@ export default function SheetPanel({
                   {character.hpCurrent}/{character.hpMax}
                 </p>
               </div>
-              <div className="rounded-lg border border-[#3E2F25] bg-[#120E0D] py-1.5">
+              <div className="rounded-lg border border-[#3E2F25] bg-[#120E0D] py-1.5 focus-within:border-[#D9A441]">
                 <span className="inline-flex items-center gap-1 text-[10px] text-[#38BDF8]">
                   <Sparkles className="h-3 w-3" /> Temp HP
                 </span>
@@ -409,7 +408,7 @@ export default function SheetPanel({
           <div className="flex flex-col gap-2 rounded-lg border border-[#C82828] bg-[#9E1B1B]/25 p-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-display text-xs font-bold tracking-wide text-[#FCA5A5]">
-                <Skull className="h-3.5 w-3.5 animate-pulse" />
+                <Skull className="h-3.5 w-3.5 animate-pulse motion-reduce:animate-none" />
                 DOWNED (0 HP) — Death Saves
               </span>
               <button
@@ -423,48 +422,58 @@ export default function SheetPanel({
             </div>
 
             <div className="flex items-center gap-4 text-[11px]">
-              <div className="flex items-center gap-1">
-                <span className="text-[#86EFAC]">Pass</span>
+              <div className="flex items-center gap-0.5">
+                <span className="mr-1 text-[#86EFAC]">Pass</span>
                 {[1, 2, 3].map((n) => (
                   <button
                     key={`s-${n}`}
                     type="button"
                     aria-label={`Death save success ${n}`}
+                    aria-pressed={deathSaves.successes >= n}
                     onClick={() =>
                       onUpdateDeathSaves({
                         ...deathSaves,
                         successes: deathSaves.successes === n ? n - 1 : n,
                       })
                     }
-                    className={[
-                      "h-3.5 w-3.5 rounded-full border transition-colors",
-                      deathSaves.successes >= n
-                        ? "border-[#4ADE80] bg-[#16A34A]"
-                        : "border-[#3E2F25] bg-[#120E0D]",
-                    ].join(" ")}
-                  />
+                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                  >
+                    <span
+                      className={[
+                        "h-3.5 w-3.5 rounded-full border transition-colors",
+                        deathSaves.successes >= n
+                          ? "border-[#4ADE80] bg-[#16A34A]"
+                          : "border-[#B5A48B]/50 bg-[#120E0D]",
+                      ].join(" ")}
+                    />
+                  </button>
                 ))}
               </div>
-              <div className="flex items-center gap-1">
-                <span className="text-[#FCA5A5]">Fail</span>
+              <div className="flex items-center gap-0.5">
+                <span className="mr-1 text-[#FCA5A5]">Fail</span>
                 {[1, 2, 3].map((n) => (
                   <button
                     key={`f-${n}`}
                     type="button"
                     aria-label={`Death save failure ${n}`}
+                    aria-pressed={deathSaves.failures >= n}
                     onClick={() =>
                       onUpdateDeathSaves({
                         ...deathSaves,
                         failures: deathSaves.failures === n ? n - 1 : n,
                       })
                     }
-                    className={[
-                      "h-3.5 w-3.5 rounded-full border transition-colors",
-                      deathSaves.failures >= n
-                        ? "border-[#C82828] bg-[#C82828]"
-                        : "border-[#3E2F25] bg-[#120E0D]",
-                    ].join(" ")}
-                  />
+                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                  >
+                    <span
+                      className={[
+                        "h-3.5 w-3.5 rounded-full border transition-colors",
+                        deathSaves.failures >= n
+                          ? "border-[#C82828] bg-[#C82828]"
+                          : "border-[#B5A48B]/50 bg-[#120E0D]",
+                      ].join(" ")}
+                    />
+                  </button>
                 ))}
               </div>
             </div>
@@ -651,11 +660,15 @@ export default function SheetPanel({
                     >
                       <span className="flex items-center gap-1.5 text-[#F5ECD7]">
                         <span
+                          aria-hidden="true"
                           className={[
-                            "h-2 w-2 rounded-full",
-                            save.isProficient ? "bg-[#D9A441]" : "bg-[#3E2F25]",
+                            "h-2.5 w-2.5 rounded-full border",
+                            save.isProficient
+                              ? "border-[#D9A441] bg-[#D9A441]"
+                              : "border-[#B5A48B]/50 bg-transparent",
                           ].join(" ")}
                         />
+                        {save.isProficient && <span className="sr-only">Proficient in </span>}
                         {save.name}
                       </span>
                       <span className="font-bold tabular-nums text-[#D9A441]">
@@ -681,11 +694,15 @@ export default function SheetPanel({
                       >
                         <span className="flex items-center gap-1.5 truncate text-[#F5ECD7]">
                           <span
+                            aria-hidden="true"
                             className={[
-                              "h-2 w-2 shrink-0 rounded-full",
-                              skill.isProficient ? "bg-[#D9A441]" : "bg-[#3E2F25]",
+                              "h-2.5 w-2.5 shrink-0 rounded-full border",
+                              skill.isProficient
+                                ? "border-[#D9A441] bg-[#D9A441]"
+                                : "border-[#B5A48B]/50 bg-transparent",
                             ].join(" ")}
                           />
+                          {skill.isProficient && <span className="sr-only">Proficient in </span>}
                           <span className="truncate">{skill.name}</span>
                         </span>
                         <span className="ml-2 font-bold tabular-nums text-[#D9A441]">
@@ -878,6 +895,9 @@ export default function SheetPanel({
           )}
         </div>
       )}
+
+      {/* Portrait, Cut-In Banner & SFX (placed below active combat sheet) */}
+      <AssetUploaderCard />
     </section>
   );
 }

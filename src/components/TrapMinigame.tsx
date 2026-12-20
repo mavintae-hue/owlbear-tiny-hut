@@ -38,9 +38,18 @@ export default function TrapMinigame() {
   });
 
   const [myPlayerId, setMyPlayerId] = useState<string>("local");
-  const [needle, setNeedle] = useState<number>(12);
   const dirRef = useRef<number>(1);
   const needleRef = useRef<number>(12);
+  const needleElRef = useRef<HTMLDivElement | null>(null);
+  const strikeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const syncNeedleDom = useCallback((pos: number) => {
+    needleRef.current = pos;
+    if (needleElRef.current) {
+      needleElRef.current.style.left = `calc(${pos}% - 3px)`;
+    }
+  }, []);
 
   useEffect(() => {
     let unsub: (() => void) | null = null;
@@ -60,8 +69,7 @@ export default function TrapMinigame() {
         if (!incoming) return;
         setTrap(incoming);
         if (typeof incoming.finalNeedlePos === "number") {
-          setNeedle(incoming.finalNeedlePos);
-          needleRef.current = incoming.finalNeedlePos;
+          syncNeedleDom(incoming.finalNeedlePos);
         }
       });
     };
@@ -71,9 +79,9 @@ export default function TrapMinigame() {
       cancelled = true;
       unsub?.();
     };
-  }, []);
+  }, [syncNeedleDom]);
 
-  // Smooth 60fps needle sweep while trap is active
+  // Smooth 60fps needle sweep via direct DOM mutation (zero React re-renders)
   useEffect(() => {
     if (!trap || trap.phase !== "active") return;
     let raf = 0;
@@ -91,14 +99,13 @@ export default function TrapMinigame() {
         next = 4;
         dirRef.current = 1;
       }
-      needleRef.current = next;
-      setNeedle(next);
+      syncNeedleDom(next);
       raf = requestAnimationFrame(tick);
     };
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [trap]);
+  }, [trap, syncNeedleDom]);
 
   const sweetWidth = trap ? computeSweetSpotWidthPct(trap.dexBonus, trap.dc) : 22;
   const isActor =
@@ -131,10 +138,21 @@ export default function TrapMinigame() {
   }, [isActor, sweetWidth, trap]);
 
   useEffect(() => {
+    if (trap?.phase === "active" && isActor) {
+      strikeBtnRef.current?.focus();
+    } else {
+      closeBtnRef.current?.focus();
+    }
+  }, [trap?.phase, isActor]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === "Space") {
         e.preventDefault();
         void handleStrike();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        void closeTrapModalInObr();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -156,22 +174,27 @@ export default function TrapMinigame() {
       }}
     >
       <div
-        className={`relative w-full max-w-md p-5 select-none ${isFailed ? "animate-bounce" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="trap-modal-title"
+        className="relative w-full max-w-md select-none p-5"
         style={{
           background: "#120E0D",
           border: "3px solid #000000",
           boxShadow: isFailed
             ? "0 0 0 2px #9E1B1B, 10px 10px 0px #000000"
-            : "0 0 0 2px #C8A25A, 10px 10px 0px #000000",
-          color: "#E6DCC8",
+            : "0 0 0 2px #D9A441, 10px 10px 0px #000000",
+          color: "#F5ECD7",
         }}
       >
         <button
+          ref={closeBtnRef}
+          type="button"
           onClick={() => void closeTrapModalInObr()}
-          className="absolute top-3 right-3 p-1 rounded hover:bg-white/10 cursor-pointer"
+          className="absolute top-3 right-3 cursor-pointer rounded p-1 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
           aria-label="Close trap overlay"
         >
-          <X className="w-4 h-4" />
+          <X className="h-4 w-4" />
         </button>
 
         {/* Darkest Dungeon Iron Crown Header */}
@@ -193,7 +216,7 @@ export default function TrapMinigame() {
               ? "TRAP DISARMED"
               : "AMBUSH · TRAP TRIGGERED"}
           </div>
-          <h2 className="font-display text-2xl font-extrabold tracking-wide">
+          <h2 id="trap-modal-title" className="font-display text-2xl font-extrabold tracking-wide">
             {trap.trapName}
           </h2>
           <p className="text-xs tabular-nums" style={{ color: "#B5A48B" }}>
@@ -228,16 +251,17 @@ export default function TrapMinigame() {
 
             {/* Moving Needle */}
             <div
-              className="absolute top-0 bottom-0 w-1.5"
+              ref={needleElRef}
+              className="absolute top-0 bottom-0 w-1.5 will-change-[left]"
               style={{
-                left: `calc(${needle}% - 3px)`,
-                background: isFailed ? "#C93B3B" : "#F5ECD7",
+                left: `calc(${trap.finalNeedlePos ?? 12}% - 3px)`,
+                background: isFailed ? "#C82828" : "#F5ECD7",
                 boxShadow: "0 0 10px rgba(245,236,215,0.9)",
               }}
             />
           </div>
 
-          <div className="flex items-center justify-between text-[11px]" style={{ color: "#9CA5B0" }}>
+          <div className="flex items-center justify-between text-[11px] text-[#B5A48B]">
             <span>{isActor ? "Hit SPACE or click Disarm inside the amber zone" : "Spectating party member…"}</span>
             <span className="tabular-nums">Zone {sweetWidth}%</span>
           </div>
@@ -247,10 +271,11 @@ export default function TrapMinigame() {
         <div className="mt-5">
           {trap.phase === "active" ? (
             <button
+              ref={strikeBtnRef}
               type="button"
               disabled={!isActor}
               onClick={() => void handleStrike()}
-              className="w-full py-2.5 text-sm font-black uppercase tracking-[0.18em] cursor-pointer disabled:opacity-45"
+              className="w-full cursor-pointer py-2.5 text-sm font-black uppercase tracking-[0.18em] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441] disabled:opacity-45"
               style={{
                 background: "#9E1B1B",
                 color: "#F5ECD7",

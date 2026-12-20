@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { DAMAGE_TYPE_META } from "@/lib/constants";
 import { formatSigned } from "@/lib/diceEngine";
+import { readLocalCombatState } from "@/lib/combatSync";
 import { loadSavedBanner, loadSavedPortrait } from "@/lib/imageUtils";
 import { matchSpellVfx } from "@/lib/jb2aIndex";
 import {
@@ -18,6 +19,7 @@ import SpellVfxOverlay from "./SpellVfxOverlay";
 
 interface DiceArenaViewProps {
   payload: RollPayload | null;
+  localPlayerId?: string;
   onRollLanded?: (payload: RollPayload) => void;
 }
 
@@ -27,7 +29,11 @@ interface DiceBoxInstance {
   clearDice?: () => void;
 }
 
-export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewProps) {
+export default function DiceArenaView({
+  payload,
+  localPlayerId,
+  onRollLanded,
+}: DiceArenaViewProps) {
   const boxRef = useRef<DiceBoxInstance | null>(null);
   const currentStyleRef = useRef<string>("");
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -133,65 +139,34 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
   if (!payload) return null;
 
   const showResult = settledId === payload.id;
-  const cutinBanner = typeof window !== "undefined" ? loadSavedBanner() : null;
-  const cutinPortrait = typeof window !== "undefined" ? loadSavedPortrait() : null;
+  const isOwnRoll = !localPlayerId || payload.playerId === localPlayerId;
+  const cutinBanner =
+    isOwnRoll && typeof window !== "undefined" ? loadSavedBanner() : null;
+  const cutinPortrait =
+    isOwnRoll && typeof window !== "undefined" ? loadSavedPortrait() : null;
   const matchedVfx = showResult ? matchSpellVfx(payload.actionName) : null;
+  const combatHudActive =
+    typeof window !== "undefined" && readLocalCombatState().active;
+  const topOffsetClass = combatHudActive ? "top-[168px]" : "top-10";
+  const bottomOffsetClass = combatHudActive ? "bottom-[116px]" : "bottom-8";
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden bg-transparent">
       <div id="tinyhut-dice-box" ref={containerRef} />
-      {matchedVfx && <SpellVfxOverlay spell={matchedVfx} playKey={`vfx-${payload.id}`} />}
-
-      {showResult && (payload.damageTotal !== undefined || payload.hitResult) && !payload.isNat20 && !payload.isNat1 && (
-        <div
-          key={`cutin-${payload.id}`}
-          className="animate-splash-pop pointer-events-none fixed inset-x-0 top-10 flex justify-center px-4"
-        >
-          <div
-            className="relative flex w-full max-w-md items-center gap-3 overflow-hidden rounded-lg px-4 py-2.5 shadow-2xl"
-            style={{
-              background: cutinBanner
-                ? `linear-gradient(90deg, rgba(20,24,28,0.92) 0%, rgba(20,24,28,0.55) 100%), url(${cutinBanner}) center/cover`
-                : "rgba(20, 24, 28, 0.94)",
-              border: "1px solid #C8A25A",
-            }}
-          >
-            {cutinPortrait && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={cutinPortrait}
-                alt={payload.playerName}
-                className="h-11 w-11 shrink-0 rounded-md object-cover border border-[#E6C880]"
-              />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#E6C880" }}>
-                {payload.playerName}
-              </div>
-              <div className="font-display text-lg font-bold text-[#F0EAE0] truncate">
-                {payload.actionName}
-              </div>
-            </div>
-            <div className="shrink-0 text-right tabular-nums">
-              {payload.hitResult && (
-                <div className="text-xs font-bold" style={{ color: "#E6C880" }}>
-                  HIT {payload.hitResult.total}
-                </div>
-              )}
-              {payload.damageTotal !== undefined && (
-                <div className="text-2xl font-black leading-none text-[#F0EAE0]">
-                  {payload.damageTotal}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+      {matchedVfx && (
+        <SpellVfxOverlay
+          key={`vfx-${payload.id}`}
+          spell={matchedVfx}
+          playKey={`vfx-${payload.id}`}
+        />
       )}
 
       {!showResult && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-8 flex justify-center px-4">
+        <div
+          className={`pointer-events-none fixed inset-x-0 ${bottomOffsetClass} flex justify-center px-4`}
+        >
           <div className="inline-flex items-center gap-2.5 rounded-full border border-[#D9A441]/70 bg-[#120E0D]/92 px-4 py-2 shadow-2xl backdrop-blur-md">
-            <Dices className="h-4 w-4 animate-spin text-[#D9A441]" />
+            <Dices className="h-4 w-4 animate-spin motion-reduce:animate-none text-[#D9A441]" />
             <span className="text-xs font-bold text-[#F5ECD7]">
               {payload.playerName}
             </span>
@@ -205,7 +180,7 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
       {showResult && (payload.isNat20 || payload.isNat1) && payload.splashMessage && (
         <div
           key={`splash-${payload.id}`}
-          className="animate-splash-pop pointer-events-none fixed inset-x-0 top-10 flex justify-center px-4"
+          className={`animate-splash-pop pointer-events-none fixed inset-x-0 ${topOffsetClass} flex justify-center px-4`}
         >
           <div
             className={[
@@ -228,11 +203,11 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
       {showResult && (
         <div
           key={`card-${payload.id}`}
-          className="animate-splash-pop pointer-events-none fixed inset-x-0 bottom-8 flex justify-center px-4"
+          className={`animate-splash-pop pointer-events-none fixed inset-x-0 ${bottomOffsetClass} flex justify-center px-4`}
         >
           <div
             className={[
-              "flex max-w-lg flex-col gap-1.5 rounded-2xl border-2 px-5 py-3 shadow-2xl backdrop-blur-md",
+              "flex max-w-lg flex-col gap-1.5 overflow-hidden rounded-2xl border-2 px-5 py-3 shadow-2xl backdrop-blur-md",
               payload.isSecret
                 ? "border-[#7C3AED] bg-[#120E0D]/94"
                 : payload.isNat20
@@ -241,22 +216,44 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
                 ? "border-[#C82828] bg-[#120E0D]/94"
                 : "border-[#5A4230] bg-[#120E0D]/92",
             ].join(" ")}
+            style={
+              cutinBanner
+                ? {
+                    backgroundImage: `linear-gradient(90deg, rgba(18,14,13,0.95) 0%, rgba(18,14,13,0.72) 100%), url(${cutinBanner})`,
+                    backgroundSize: "cover",
+                    backgroundPosition: "center",
+                  }
+                : undefined
+            }
           >
             <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
-                <span
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: payload.playerColor }}
-                />
-                <span className="text-xs font-bold text-[#F5ECD7]">
-                  {payload.playerName}
-                </span>
-                <span className="text-xs text-[#B5A48B]">{payload.actionName}</span>
-                {payload.isSecret && (
-                  <span className="rounded bg-[#7C3AED]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#DDD6FE]">
-                    GM Secret
-                  </span>
+              <div className="flex min-w-0 items-center gap-2.5">
+                {cutinPortrait ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={cutinPortrait}
+                    alt={payload.playerName}
+                    className="h-9 w-9 shrink-0 rounded-md border border-[#D9A441]/70 object-cover"
+                  />
+                ) : (
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: payload.playerColor }}
+                  />
                 )}
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="text-xs font-bold text-[#F5ECD7]">
+                    {payload.playerName}
+                  </span>
+                  <span className="truncate text-xs text-[#B5A48B]">
+                    {payload.actionName}
+                  </span>
+                  {payload.isSecret && (
+                    <span className="rounded bg-[#7C3AED]/25 px-1.5 py-0.5 text-[11px] font-bold text-[#DDD6FE]">
+                      GM Secret
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center gap-3 tabular-nums">

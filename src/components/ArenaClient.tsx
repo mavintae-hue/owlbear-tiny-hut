@@ -13,6 +13,7 @@ export default function ArenaClient() {
     const raw = new URLSearchParams(window.location.search).get("p");
     return raw ? decodePayloadFromUrl(raw) : null;
   });
+  const [localPlayerId, setLocalPlayerId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     let unsub: (() => void) | null = null;
@@ -21,6 +22,13 @@ export default function ArenaClient() {
     const connect = async () => {
       const ready = await waitForObrReady(3000);
       if (!ready || cancelled) return;
+
+      try {
+        const pid = await OBR.player.getId();
+        if (!cancelled) setLocalPlayerId(pid);
+      } catch {
+        // ignore
+      }
 
       unsub = OBR.broadcast.onMessage(ARENA_ROLL_CHANNEL, (ev) => {
         const next = ev.data as RollPayload | undefined;
@@ -46,5 +54,11 @@ export default function ArenaClient() {
       });
   }, []);
 
-  return <DiceArenaView payload={payload} onRollLanded={handleRollLanded} />;
+  return (
+    <DiceArenaView
+      payload={payload}
+      localPlayerId={localPlayerId}
+      onRollLanded={handleRollLanded}
+    />
+  );
 }

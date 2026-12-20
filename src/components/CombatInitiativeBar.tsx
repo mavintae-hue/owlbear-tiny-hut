@@ -207,18 +207,13 @@ export default function CombatInitiativeBar() {
     return (
       <div className="flex justify-center pt-1">
         <button
+          type="button"
           onClick={() => setCollapsed(false)}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold tracking-wide cursor-pointer"
-          style={{
-            background: "rgba(20, 24, 28, 0.94)",
-            border: "1px solid #C8A25A",
-            color: "#F0EAE0",
-            boxShadow: "0 6px 20px rgba(0,0,0,0.45)",
-          }}
+          className="flex cursor-pointer items-center gap-2 rounded-md border border-[#D9A441] bg-[#120E0D]/95 px-3 py-1.5 text-xs font-semibold tracking-wide text-[#F5ECD7] shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
         >
-          <Swords className="w-3.5 h-3.5" style={{ color: "#C8A25A" }} />
+          <Swords className="h-3.5 w-3.5 text-[#D9A441]" />
           <span className="tabular-nums">RND {state.round}</span>
-          <ChevronDown className="w-3.5 h-3.5" />
+          <ChevronDown className="h-3.5 w-3.5" />
         </button>
       </div>
     );
@@ -238,31 +233,22 @@ export default function CombatInitiativeBar() {
   return (
     <div className="w-full flex justify-center px-2 pt-1 select-none">
       <div
-        className="flex items-center gap-2 px-2.5 py-2 rounded-xl w-full max-w-[900px]"
+        className="flex w-full max-w-[900px] items-center gap-2 rounded-xl border border-[#D9A441]/45 px-2.5 py-2 text-[#F5ECD7]"
         style={{
           background:
-            "linear-gradient(180deg, rgba(22, 25, 30, 0.94) 0%, rgba(14, 16, 20, 0.96) 100%)",
+            "linear-gradient(180deg, rgba(28, 22, 20, 0.95) 0%, rgba(18, 14, 13, 0.97) 100%)",
           backdropFilter: "blur(10px)",
-          border: "1px solid rgba(200, 162, 90, 0.42)",
           boxShadow:
-            "0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(230, 200, 128, 0.16)",
-          color: "#F0EAE0",
+            "0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(217, 164, 65, 0.18)",
         }}
       >
         {/* Left Dock: BG3 Round Crest + GM Roll Init */}
-        <div className="shrink-0 flex flex-col items-center gap-1.5 pr-2" style={{ borderRight: "1px solid rgba(200, 162, 90, 0.22)" }}>
-          <div
-            className="flex flex-col items-center justify-center px-2 py-1 rounded-md text-center tabular-nums"
-            style={{
-              background: "linear-gradient(180deg, #242932 0%, #161A20 100%)",
-              border: "1px solid rgba(200, 162, 90, 0.6)",
-              minWidth: 48,
-            }}
-          >
-            <span className="text-[9px] uppercase tracking-widest font-semibold" style={{ color: "#9CA5B0" }}>
+        <div className="flex shrink-0 flex-col items-center gap-1.5 border-r border-[#D9A441]/25 pr-2">
+          <div className="flex min-w-[48px] flex-col items-center justify-center rounded-md border border-[#D9A441]/60 bg-gradient-to-b from-[#261E1A] to-[#120E0D] px-2 py-1 text-center tabular-nums">
+            <span className="text-[10px] font-semibold uppercase tracking-widest text-[#B5A48B]">
               Rnd
             </span>
-            <span className="text-base font-bold leading-none mt-0.5" style={{ color: "#E6C880" }}>
+            <span className="mt-0.5 text-base font-bold leading-none text-[#D9A441]">
               {String(state.round).padStart(2, "0")}
             </span>
           </div>
@@ -270,21 +256,23 @@ export default function CombatInitiativeBar() {
           <div className="flex items-center gap-1">
             {isGm && (
               <button
+                type="button"
                 onClick={() => void updateState(rollEnemyInitiatives(state))}
                 title="Auto-roll monster initiatives"
-                className="p-1 rounded hover:bg-white/10 cursor-pointer"
-                style={{ color: "#E6C880", border: "1px solid rgba(200,162,90,0.28)" }}
+                aria-label="Auto-roll monster initiatives"
+                className="cursor-pointer rounded border border-[#D9A441]/30 p-1.5 text-[#D9A441] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
               >
-                <Dices className="w-3.5 h-3.5" />
+                <Dices className="h-3.5 w-3.5" />
               </button>
             )}
             <button
+              type="button"
               onClick={() => setCollapsed(true)}
               title="Collapse tracker"
-              className="p-1 rounded hover:bg-white/10 cursor-pointer"
-              style={{ color: "#9CA5B0", border: "1px solid rgba(156,165,176,0.22)" }}
+              aria-label="Collapse initiative tracker"
+              className="cursor-pointer rounded border border-[#3E2F25] p-1.5 text-[#B5A48B] hover:bg-white/10 hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
             >
-              <ChevronUp className="w-3.5 h-3.5" />
+              <ChevronUp className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
@@ -341,9 +329,17 @@ export default function CombatInitiativeBar() {
                 return (
                   <div
                     key={c.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => void panCameraToToken(c.tokenId)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        void panCameraToToken(c.tokenId);
+                      }
+                    }}
                     title={`${c.name} — Init ${c.initiative} · AC ${c.ac} (Click to pan camera)`}
-                    className="shrink-0 relative rounded-md overflow-visible cursor-pointer"
+                    className="relative shrink-0 cursor-pointer overflow-visible rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
                     style={{
                       width: isActive ? ACTIVE_W : CARD_W,
                       height: isActive ? ACTIVE_H : CARD_H,
@@ -437,23 +433,18 @@ export default function CombatInitiativeBar() {
                       {/* Concentration Badge */}
                       {c.concentrationSpell && (
                         <span
-                          className="absolute top-6 right-1 px-1 py-0.5 rounded text-[8px] font-bold leading-none flex items-center gap-0.5"
+                          className="absolute top-6 right-1 flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-bold leading-none"
                           style={{ background: "rgba(63, 167, 163, 0.92)", color: "#0B1115" }}
                           title={`Concentrating: ${c.concentrationSpell}`}
                         >
-                          <Sparkles className="w-2 h-2" />C
+                          <Sparkles className="h-2.5 w-2.5" />C
                         </span>
                       )}
 
                       {/* Condition Tag */}
                       {c.conditions.length > 0 && (
                         <span
-                          className="absolute top-6 left-1 px-1 py-0.5 rounded text-[8px] font-bold leading-none"
-                          style={{
-                            background: "rgba(20, 24, 28, 0.9)",
-                            border: "1px solid #D9822B",
-                            color: "#F0EAE0",
-                          }}
+                          className="absolute top-6 left-1 rounded border border-[#D9822B] bg-[#120E0D]/90 px-1 py-0.5 text-[10px] font-bold leading-none text-[#F5ECD7]"
                           title={c.conditions
                             .map((t) => (t.roundsRemaining ? `${t.name} (${t.roundsRemaining}r)` : t.name))
                             .join(", ")}
@@ -531,11 +522,12 @@ export default function CombatInitiativeBar() {
                           </div>
                         ) : (
                           <div
-                            className="relative w-full h-3.5 rounded-sm overflow-hidden"
-                            style={{
-                              background: "rgba(10, 12, 16, 0.88)",
-                              border: "1px solid rgba(255, 255, 255, 0.14)",
-                            }}
+                            role="progressbar"
+                            aria-label={`${c.name} HP`}
+                            aria-valuenow={c.hp}
+                            aria-valuemin={0}
+                            aria-valuemax={c.maxHp}
+                            className="relative h-4 w-full overflow-hidden rounded-sm border border-white/15 bg-[#120E0D]/90"
                           >
                             {/* HP Fill */}
                             <div
@@ -551,7 +543,7 @@ export default function CombatInitiativeBar() {
                             )}
                             {/* Centered HP Value Over Bar */}
                             <span
-                              className="absolute inset-0 flex items-center justify-center text-[9px] font-bold tabular-nums leading-none"
+                              className="absolute inset-0 flex items-center justify-center text-[10px] font-bold tabular-nums leading-none"
                               style={{
                                 color: "#FFFFFF",
                                 textShadow: "0 1px 2px rgba(0,0,0,0.98)",
@@ -571,45 +563,36 @@ export default function CombatInitiativeBar() {
         </div>
 
         {/* Right Dock: Prev / Next Turn + End Combat */}
-        <div
-          className="shrink-0 flex flex-col items-stretch gap-1.5 pl-2"
-          style={{ borderLeft: "1px solid rgba(200, 162, 90, 0.22)" }}
-        >
+        <div className="flex shrink-0 flex-col items-stretch gap-1.5 border-l border-[#D9A441]/25 pl-2">
           <div className="flex items-center gap-1">
             <button
+              type="button"
               onClick={() => void updateState(advanceCombatTurn(state, -1))}
               title="Previous Turn"
-              className="p-1.5 rounded hover:bg-white/10 cursor-pointer"
-              style={{ border: "1px solid rgba(156,165,176,0.28)" }}
+              aria-label="Previous Turn"
+              className="cursor-pointer rounded border border-[#3E2F25] p-1.5 text-[#F5ECD7] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
             >
-              <ChevronLeft className="w-3.5 h-3.5" />
+              <ChevronLeft className="h-3.5 w-3.5" />
             </button>
             <button
+              type="button"
               onClick={() => void updateState(advanceCombatTurn(state, 1))}
               title="Next Turn"
-              className="px-2 py-1.5 rounded cursor-pointer font-bold text-xs flex items-center gap-0.5"
-              style={{
-                background: "linear-gradient(180deg, #E6C880 0%, #B88E42 100%)",
-                color: "#14181C",
-              }}
+              className="flex cursor-pointer items-center gap-0.5 rounded bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D] hover:bg-[#E7B657] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
             >
               Next
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
           {isGm && (
             <button
+              type="button"
               onClick={() => {
                 void updateState(createEmptyCombatState());
                 void closeCombatPopoversInObr();
               }}
               title="End Combat"
-              className="w-full py-1 rounded text-[10px] font-bold uppercase tracking-wider cursor-pointer"
-              style={{
-                background: "rgba(201,59,59,0.22)",
-                color: "#F87171",
-                border: "1px solid rgba(201,59,59,0.7)",
-              }}
+              className="w-full cursor-pointer rounded border border-[#C82828]/70 bg-[#9E1B1B]/25 py-1 text-[11px] font-bold uppercase tracking-wider text-[#FCA5A5] hover:bg-[#9E1B1B]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
             >
               End
             </button>

@@ -235,22 +235,35 @@ export default function LogAndStylePanel({
         <div>
           <span className="mb-1.5 block text-[11px] text-[#B5A48B]">Dice color</span>
           <div className="flex flex-wrap gap-1.5">
-            {DICE_COLORS.map((c) => (
-              <button
-                key={c.hex}
-                type="button"
-                title={c.name}
-                onClick={() => onUpdateSettings({ diceColor: c.hex })}
-                className={[
-                  "h-6 w-6 rounded-full border-2 transition-transform hover:scale-110",
-                  settings.diceColor === c.hex
-                    ? "border-[#D9A441] ring-2 ring-[#D9A441]/40"
-                    : "border-white/20",
-                ].join(" ")}
-                style={{ backgroundColor: c.hex }}
-                aria-label={c.name}
-              />
-            ))}
+            {DICE_COLORS.map((c) => {
+              const selected = settings.diceColor === c.hex;
+              return (
+                <button
+                  key={c.hex}
+                  type="button"
+                  title={c.name}
+                  aria-label={c.name}
+                  aria-pressed={selected}
+                  onClick={() => onUpdateSettings({ diceColor: c.hex })}
+                  className={[
+                    "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 text-xs font-black text-white transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
+                    selected
+                      ? "border-[#D9A441] ring-2 ring-[#D9A441]/40"
+                      : "border-white/20",
+                  ].join(" ")}
+                  style={{ backgroundColor: c.hex }}
+                >
+                  {selected && (
+                    <span
+                      aria-hidden="true"
+                      style={{ textShadow: "0 1px 2px rgba(0,0,0,0.9)" }}
+                    >
+                      ✓
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 

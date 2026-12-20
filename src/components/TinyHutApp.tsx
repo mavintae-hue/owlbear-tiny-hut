@@ -814,6 +814,7 @@ export default function TinyHutApp() {
       {identity.transport === "local" && standaloneOverlay && (
         <DiceArenaView
           payload={standaloneOverlay}
+          localPlayerId={identity.playerId}
           onRollLanded={handleStandaloneLanded}
         />
       )}
@@ -950,7 +951,7 @@ export default function TinyHutApp() {
         <div className="mx-auto mt-2.5 max-w-5xl px-3 sm:px-5">
           <div className="flex items-center justify-between gap-2 rounded-xl border border-[#D9A441]/75 bg-[#9E1B1B]/25 px-3 py-2 text-xs">
             <div className="flex items-center gap-2">
-              <Dices className="h-4 w-4 animate-spin text-[#D9A441]" />
+              <Dices className="h-4 w-4 animate-spin motion-reduce:animate-none text-[#D9A441]" />
               <span className="font-bold text-[#F5ECD7]">
                 {rollingNow.playerName} is rolling {rollingNow.actionName}…
               </span>
@@ -1224,18 +1225,17 @@ export default function TinyHutApp() {
               <div className={activeTab === "party" ? "block" : "hidden lg:block"}>
                 {/* Combat Mode Trigger (BG3 Top Initiative Bar + Bottom Hotbar Dock) */}
                 <div
-                  className="mb-3 flex items-center justify-between gap-2 rounded-lg px-3 py-2"
-                  style={{
-                    background: "#14181C",
-                    border: combatActive ? "1px solid #C8A25A" : "1px solid #323A44",
-                  }}
+                  className={[
+                    "mb-3 flex items-center justify-between gap-2 rounded-xl border bg-[#1C1614] px-3 py-2.5",
+                    combatActive ? "border-[#D9A441]" : "border-[#3E2F25]",
+                  ].join(" ")}
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#F0EAE0] flex items-center gap-1.5">
-                      <Swords className="w-3.5 h-3.5" style={{ color: "#C8A25A" }} />
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#F5ECD7]">
+                      <Swords className="h-3.5 w-3.5 text-[#D9A441]" />
                       <span>Combat Mode</span>
                     </div>
-                    <div className="text-[11px] text-[#9CA5B0] truncate">
+                    <div className="truncate text-[11px] text-[#B5A48B]">
                       {combatActive
                         ? "BG3 Initiative Strip & Hotbar Dock live"
                         : "Launch top turn bar + bottom hotbar"}
@@ -1299,12 +1299,12 @@ export default function TinyHutApp() {
                         await openCombatPopoversInObr();
                       }
                     }}
-                    className="shrink-0 rounded-md px-3 py-1.5 text-xs font-bold cursor-pointer"
-                    style={
+                    className={[
+                      "shrink-0 cursor-pointer rounded-md px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
                       combatActive
-                        ? { background: "rgba(201,59,59,0.22)", color: "#F87171", border: "1px solid #C93B3B" }
-                        : { background: "#C8A25A", color: "#14181C" }
-                    }
+                        ? "border border-[#C82828] bg-[#9E1B1B]/30 text-[#FCA5A5] hover:bg-[#9E1B1B]/45"
+                        : "bg-[#D9A441] text-[#120E0D] hover:bg-[#E7B657]",
+                    ].join(" ")}
                   >
                     {combatActive ? "End Combat" : "Start Combat"}
                   </button>
