@@ -35,7 +35,8 @@ import {
   sortCombatants,
   syncTurnToPrettySordid,
 } from "@/lib/combatSync";
-import { waitForObrReady } from "@/lib/obrSync";
+import { buildBatchInitiativeRoll } from "@/lib/diceEngine";
+import { dispatchExternalRoll, waitForObrReady } from "@/lib/obrSync";
 import { playInitiativeSound, playRollSound } from "@/lib/sfx";
 import { loadSettings } from "@/lib/storage";
 import { extractVitalsFromItems } from "@/lib/tokenSync";
@@ -222,11 +223,16 @@ export default function CombatInitiativeBar() {
     };
   }, []);
 
-  const updateState = async (next: CombatState) => {
+  const updateState = async (next: CombatState, writePrettyCounts = false) => {
     setState(next);
     await publishCombatState(next, transport);
     if (transport === "owlbear") {
-      void syncTurnToPrettySordid(next.combatants, next.turnIndex, next.round);
+      void syncTurnToPrettySordid(
+        next.combatants,
+        next.turnIndex,
+        next.round,
+        writePrettyCounts
+      );
     }
   };
 
@@ -290,12 +296,30 @@ export default function CombatInitiativeBar() {
     setMonsterModalOpen(false);
     playRollSound();
 
-    // Precompute final rolls
+    // Precompute final rolls + dispatch 3D dice & Roll Log entry
     const finalRolls = new Map<string, number>();
+    const monsterRollEntries: { name: string; d20: number; bonus: number; total: number }[] = [];
     for (const e of enemies) {
       const d20 = Math.floor(Math.random() * 20) + 1;
-      finalRolls.set(e.id, d20 + e.initBonus);
+      const total = d20 + e.initBonus;
+      finalRolls.set(e.id, total);
+      monsterRollEntries.push({ name: e.name, d20, bonus: e.initBonus, total });
     }
+
+    const gmSettings = loadSettings();
+    const monsterPayload = buildBatchInitiativeRoll(
+      monsterRollEntries,
+      {
+        playerId: myPlayerId,
+        playerName: "GM · Enemies",
+        playerColor: "#C82828",
+        diceColor: gmSettings.diceColor || "#9b111e",
+        diceTheme: gmSettings.diceTheme || "dragon",
+        isSecret: false,
+      },
+      "Monster Initiatives"
+    );
+    void dispatchExternalRoll(monsterPayload, transport, isGm);
 
     if (rollIntervalRef.current) clearInterval(rollIntervalRef.current);
     let ticks = 0;
@@ -317,14 +341,19 @@ export default function CombatInitiativeBar() {
         setRollingInitMap(null);
         playInitiativeSound();
         const updated = state.combatants.map((c) =>
-          finalRolls.has(c.id) ? { ...c, initiative: finalRolls.get(c.id)! } : c
+          finalRolls.has(c.id)
+            ? { ...c, initiative: finalRolls.get(c.id)!, hasRolled: true }
+            : c
         );
-        void updateState({
-          ...state,
-          combatants: sortCombatants(updated),
-          turnIndex: 0,
-          updatedAt: Date.now(),
-        });
+        void updateState(
+          {
+            ...state,
+            combatants: sortCombatants(updated),
+            turnIndex: 0,
+            updatedAt: Date.now(),
+          },
+          true
+        );
       }
     };
 

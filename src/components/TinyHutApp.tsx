@@ -371,13 +371,45 @@ export default function TinyHutApp() {
   }, [triggerStandaloneOverlay, revealSettledRoll]);
 
   // Zero-click auto-match by character name when a sheet is imported after the scene loads
+  // Auto-match hero token by character name and sync character.initiative -> TokenVitals.initBonus
   useEffect(() => {
-    if (!character?.name || partyVitals.length === 0) return;
-    const currentLinkedExists =
-      Boolean(settings.linkedTokenId) &&
-      partyVitals.some((v) => v.tokenId === settings.linkedTokenId);
-    if (currentLinkedExists) return;
+    if (!character || partyVitals.length === 0) return;
 
+    const existingLinked = settings.linkedTokenId
+      ? partyVitals.find((v) => v.tokenId === settings.linkedTokenId)
+      : undefined;
+
+    if (existingLinked) {
+      const needsSync =
+        existingLinked.initBonus !== character.initiative ||
+        (identity.transport === "owlbear" &&
+          existingLinked.linkedPlayerId !== identity.playerId);
+      if (needsSync) {
+        const synced: TokenVitals = {
+          ...existingLinked,
+          initBonus: character.initiative,
+          linkedPlayerId:
+            identity.transport === "owlbear"
+              ? identity.playerId
+              : existingLinked.linkedPlayerId,
+          updatedAt: Date.now(),
+        };
+        if (identity.transport === "owlbear") {
+          void upsertObrTokenVitals(synced);
+        } else {
+          queueMicrotask(() => {
+            setPartyVitals((prev) => {
+              const next = prev.map((v) => (v.tokenId === synced.tokenId ? synced : v));
+              saveLocalPartyVitals(next);
+              return next;
+            });
+          });
+        }
+      }
+      return;
+    }
+
+    if (!character.name) return;
     const norm = (s: string) => s.trim().toLowerCase();
     const targetName = norm(character.name);
     const targetFirst = targetName.split(/\s+/)[0] ?? "";
@@ -398,16 +430,27 @@ export default function TinyHutApp() {
     setSettings(nextSettings);
     saveSettings(nextSettings);
 
-    if (
-      identity.transport === "owlbear" &&
-      autoMatch.linkedPlayerId !== identity.playerId
-    ) {
-      void upsertObrTokenVitals({
-        ...autoMatch,
-        linkedPlayerId: identity.playerId,
+    const syncedMatch: TokenVitals = {
+      ...autoMatch,
+      initBonus: character.initiative,
+      linkedPlayerId:
+        identity.transport === "owlbear"
+          ? identity.playerId
+          : autoMatch.linkedPlayerId,
+      updatedAt: Date.now(),
+    };
+    if (identity.transport === "owlbear") {
+      void upsertObrTokenVitals(syncedMatch);
+    } else {
+      queueMicrotask(() => {
+        setPartyVitals((prev) => {
+          const next = prev.map((v) => (v.tokenId === syncedMatch.tokenId ? syncedMatch : v));
+          saveLocalPartyVitals(next);
+          return next;
+        });
       });
     }
-  }, [character?.name, partyVitals, settings.linkedTokenId, identity.playerId, identity.transport]);
+  }, [character, partyVitals, settings.linkedTokenId, identity.playerId, identity.transport]);
 
   const isGm = identity.role === "GM" || identity.transport === "local";
 
@@ -1281,7 +1324,9 @@ export default function TinyHutApp() {
                           const seeded = partyVitals.map((v) => ({
                             ...combatantFromTokenVitals(
                               v,
-                              v.tokenId === settings.linkedTokenId && character
+                              typeof v.initBonus === "number"
+                                ? v.initBonus
+                                : v.tokenId === settings.linkedTokenId && character
                                 ? character.initiative
                                 : 0,
                               0

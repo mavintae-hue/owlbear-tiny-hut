@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import OBR from "@owlbear-rodeo/sdk";
-import { Dices, Shield, Skull, Swords, X, Zap } from "lucide-react";
+import { Dices, Plus, Shield, Skull, Swords, Trash2, X, Zap } from "lucide-react";
 import { COMBAT_BROADCAST_CHANNEL, COMBAT_STATE_META_KEY } from "@/lib/constants";
 import {
   closeCombatCutInModalInObr,
@@ -14,8 +14,9 @@ import {
   sortCombatants,
   syncTurnToPrettySordid,
 } from "@/lib/combatSync";
+import { buildBatchInitiativeRoll, formatSigned } from "@/lib/diceEngine";
 import { loadSavedBanner, loadSavedPortrait } from "@/lib/imageUtils";
-import { waitForObrReady } from "@/lib/obrSync";
+import { dispatchExternalRoll, waitForObrReady } from "@/lib/obrSync";
 import { playInitiativeSound, playLandSound, playRollSound } from "@/lib/sfx";
 import { loadCharacter, loadSettings } from "@/lib/storage";
 import { Combatant, CombatState } from "@/lib/types";
@@ -31,27 +32,36 @@ interface CombatCutInOverlayProps {
   onCompleteLocal?: () => void;
 }
 
-type Stage = "cutin" | "rolling" | "monsters" | "locked" | "flyup";
+type Stage = "cutin" | "rolling" | "gm-monsters" | "monsters" | "locked" | "flyup";
 
 /**
- * Full 4-Beat Combat Start Ceremony:
+ * Full 5-Beat Combat Start Ceremony:
  * 1. Persona 5 / Guilty Gear narrow horizontal anime cut-in banner (local player's eyes / GM party lead)
- * 2. Interactive center-screen initiative roll (players roll their controlled tokens, live high->low sort)
- * 3. Staggered monster auto-rolls (~320ms apart), sliding each monster into its sorted slot
- * 4. "TURN ORDER LOCKED" hold (1.2s) -> fly up into the compact transparent top BG3 Initiative Bar
+ * 2. Interactive center-screen player initiative roll (players roll first, live high->low sort)
+ * 3a. GM Monster Setup & Modify gate (select/exclude, edit Init bonus, add/remove monsters before rolling)
+ * 3b. Staggered monster auto-rolls (~320ms apart), sliding each monster into its sorted slot
+ * 4. "ROUND 1 — TURN ORDER LOCKED" hold (1.2s) -> fly up into the compact transparent top BG3 Initiative Bar
  */
 export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverlayProps) {
   const [state, setState] = useState<CombatState>(() => readLocalCombatState());
   const [stage, setStage] = useState<Stage>("cutin");
   const [transport, setTransport] = useState<"owlbear" | "local">("local");
   const [myPlayerId, setMyPlayerId] = useState<string>("local");
+  const [myPlayerColor, setMyPlayerColor] = useState<string>("#D9A441");
   const [isGm, setIsGm] = useState<boolean>(true);
   const [tumblingIds, setTumblingIds] = useState<Record<string, number>>({});
   const [recentInsertedId, setRecentInsertedId] = useState<string | null>(null);
   const [ownedTokenIds, setOwnedTokenIds] = useState<Set<string>>(() => new Set());
+  const [heroInitOverrides, setHeroInitOverrides] = useState<Record<string, number>>({});
+  const [excludedMonsterIds, setExcludedMonsterIds] = useState<Set<string>>(() => new Set());
+  const [newMonName, setNewMonName] = useState("");
+  const [newMonBonus, setNewMonBonus] = useState<number>(2);
+  const [newMonHp, setNewMonHp] = useState<number>(22);
+  const [newMonAc, setNewMonAc] = useState<number>(13);
 
   const stateRef = useRef<CombatState>(state);
   const rollCtaRef = useRef<HTMLButtonElement | null>(null);
+  const gmMonsterPhaseSentRef = useRef<boolean>(false);
   const monsterSequenceStartedRef = useRef<boolean>(false);
   const lockSequenceStartedRef = useRef<boolean>(false);
 
@@ -71,14 +81,16 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       if (ready) {
         setTransport("owlbear");
         try {
-          const [pid, role, meta, sceneItems] = await Promise.all([
+          const [pid, pColor, role, meta, sceneItems] = await Promise.all([
             OBR.player.getId(),
+            OBR.player.getColor().catch(() => "#D9A441"),
             OBR.player.getRole(),
             OBR.room.getMetadata(),
             OBR.scene.items.getItems().catch(() => []),
           ]);
           if (cancelled) return;
           setMyPlayerId(pid);
+          setMyPlayerColor(pColor || "#D9A441");
           setIsGm(role === "GM");
           const owned = new Set<string>();
           for (const item of sceneItems) {
@@ -138,12 +150,17 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   }, []);
 
   const broadcastAndSave = useCallback(
-    async (next: CombatState) => {
+    async (next: CombatState, writePrettyCounts = false) => {
       stateRef.current = next;
       setState(next);
       await publishCombatState(next, transport);
       if (transport === "owlbear") {
-        void syncTurnToPrettySordid(next.combatants, next.turnIndex, next.round);
+        void syncTurnToPrettySordid(
+          next.combatants,
+          next.turnIndex,
+          next.round,
+          writePrettyCounts
+        );
       }
     },
     [transport]
@@ -164,12 +181,13 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       setTimeout(async () => {
         const doneState: CombatState = {
           ...finalState,
+          round: 1,
           turnIndex: 0,
           ceremonyPhase: "done",
           updatedAt: Date.now(),
         };
         if (isGm || transport === "local") {
-          await broadcastAndSave(doneState);
+          await broadcastAndSave(doneState, true);
         }
         if (transport === "owlbear") {
           await openCombatPopoversInObr();
@@ -194,16 +212,53 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       );
 
       if (unrolledMonsters.length === 0) {
-        triggerLockAndFlyUp(baseState);
+        const lockedNoMon: CombatState = {
+          ...baseState,
+          round: 1,
+          turnIndex: 0,
+          ceremonyPhase: "locked",
+          updatedAt: Date.now(),
+        };
+        await broadcastAndSave(lockedNoMon);
+        triggerLockAndFlyUp(lockedNoMon);
         return;
       }
 
-      let working = { ...baseState, ceremonyPhase: "monsters" as const };
-
-      for (const mon of unrolledMonsters) {
-        playRollSound();
+      // Pre-roll all selected monsters so we fire ONE combined 3D multi-d20 dice throw
+      // + Roll Log entry while animating their staggered insertion into the lineup.
+      const preRolled = unrolledMonsters.map((mon) => {
         const d20 = Math.floor(Math.random() * 20) + 1;
-        const total = d20 + mon.initBonus;
+        return { mon, d20, total: d20 + mon.initBonus };
+      });
+
+      const gmSettings = loadSettings();
+      const monsterRollPayload = buildBatchInitiativeRoll(
+        preRolled.map((r) => ({
+          name: r.mon.name,
+          d20: r.d20,
+          bonus: r.mon.initBonus,
+          total: r.total,
+        })),
+        {
+          playerId: myPlayerId,
+          playerName: "GM · Enemies",
+          playerColor: "#C82828",
+          diceColor: gmSettings.diceColor || "#9b111e",
+          diceTheme: gmSettings.diceTheme || "dragon",
+          isSecret: false,
+        },
+        "Monster Initiatives"
+      );
+      void dispatchExternalRoll(monsterRollPayload, transport, isGm);
+
+      let working: CombatState = {
+        ...baseState,
+        round: 1,
+        ceremonyPhase: "monsters",
+      };
+
+      for (const { mon, total } of preRolled) {
+        playRollSound();
 
         const updatedList = working.combatants.map((c) =>
           c.id === mon.id ? { ...c, initiative: total, hasRolled: true } : c
@@ -214,22 +269,32 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
         working = {
           ...working,
           combatants: [...rolled, ...unrolled],
+          round: 1,
           turnIndex: 0,
           updatedAt: Date.now(),
         };
         setRecentInsertedId(mon.id);
-        await broadcastAndSave(working);
+        await broadcastAndSave(working, true);
         await new Promise((res) => setTimeout(res, 320));
       }
 
       setRecentInsertedId(null);
-      triggerLockAndFlyUp({ ...working, ceremonyPhase: "locked" });
+      const lockedFinal: CombatState = {
+        ...working,
+        round: 1,
+        turnIndex: 0,
+        ceremonyPhase: "locked",
+        updatedAt: Date.now(),
+      };
+      await broadcastAndSave(lockedFinal, true);
+      triggerLockAndFlyUp(lockedFinal);
     },
-    [broadcastAndSave, triggerLockAndFlyUp]
+    [broadcastAndSave, triggerLockAndFlyUp, isGm, myPlayerId, transport]
   );
 
-  // Watch CombatState: auto-trigger monster rolls once all players have rolled (GM/local drives),
-  // and sync remote stage transitions for players!
+  // Watch CombatState:
+  // 1) After all heroes roll, pause in "gm-monsters" so GM can select/modify monsters before rolling.
+  // 2) Sync remote stage transitions ("gm-monsters" -> "monsters" -> "locked" -> "done") for players.
   useEffect(() => {
     if (stage === "cutin") return;
     if (state.ceremonyPhase === "done") {
@@ -242,29 +307,47 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       return;
     }
 
-    const heroes = state.combatants.filter((c) => !c.isEnemy);
-    const enemies = state.combatants.filter((c) => c.isEnemy);
-    const allHeroesRolled = heroes.every((h) => h.hasRolled);
-    const allRolled = state.combatants.length > 0 && state.combatants.every((c) => c.hasRolled);
-
-    if (allRolled) {
+    if (state.ceremonyPhase === "locked") {
       const t = setTimeout(() => triggerLockAndFlyUp(state), 0);
       return () => clearTimeout(t);
     }
 
-    if (allHeroesRolled && enemies.some((e) => !e.hasRolled)) {
+    if (state.ceremonyPhase === "monsters") {
+      if (stage !== "monsters" && stage !== "locked" && stage !== "flyup") {
+        const t = setTimeout(() => setStage("monsters"), 0);
+        return () => clearTimeout(t);
+      }
+      return;
+    }
+
+    if (state.ceremonyPhase === "gm-monsters") {
+      if (stage === "rolling") {
+        const t = setTimeout(() => setStage("gm-monsters"), 0);
+        return () => clearTimeout(t);
+      }
+      return;
+    }
+
+    const heroes = state.combatants.filter((c) => !c.isEnemy);
+    const allHeroesRolled = heroes.every((h) => h.hasRolled);
+
+    if (allHeroesRolled && stage === "rolling") {
       const t = setTimeout(() => {
-        if (isGm || transport === "local") {
-          void runStaggeredMonsterRolls(state);
-        } else {
-          setStage("monsters");
+        setStage("gm-monsters");
+        if ((isGm || transport === "local") && !gmMonsterPhaseSentRef.current) {
+          gmMonsterPhaseSentRef.current = true;
+          void broadcastAndSave({
+            ...state,
+            ceremonyPhase: "gm-monsters",
+            updatedAt: Date.now(),
+          });
         }
       }, 0);
       return () => clearTimeout(t);
     }
-  }, [state, stage, isGm, transport, runStaggeredMonsterRolls, triggerLockAndFlyUp, onCompleteLocal]);
+  }, [state, stage, isGm, transport, broadcastAndSave, triggerLockAndFlyUp, onCompleteLocal]);
 
-  // Escape key closes modal + auto-focus primary Roll CTA when entering interactive stage
+  // Escape key closes modal + auto-focus primary CTA when entering interactive stages
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -280,7 +363,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   }, [transport, onCompleteLocal]);
 
   useEffect(() => {
-    if (stage === "rolling") {
+    if (stage === "rolling" || stage === "gm-monsters") {
       rollCtaRef.current?.focus();
     }
   }, [stage]);
@@ -289,8 +372,8 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   const localSettings = typeof window !== "undefined" ? loadSettings() : null;
   const localChar = typeof window !== "undefined" ? loadCharacter() : null;
 
-  const myUnrolledHeroes = state.combatants.filter((c) => {
-    if (c.isEnemy || c.hasRolled) return false;
+  const isLocalPlayersHero = (c: Combatant): boolean => {
+    if (c.isEnemy) return false;
     if (c.linkedPlayerId && c.linkedPlayerId === myPlayerId) return true;
     if (c.tokenId && ownedTokenIds.has(c.tokenId)) return true;
     if (localSettings?.linkedTokenId && c.tokenId === localSettings.linkedTokenId) return true;
@@ -301,7 +384,19 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       return true;
     }
     return false;
-  });
+  };
+
+  const getEffectiveHeroBonus = (c: Combatant, preferLocalSheet = false): number => {
+    if (heroInitOverrides[c.id] !== undefined) return heroInitOverrides[c.id];
+    if (localChar && (preferLocalSheet || isLocalPlayersHero(c))) {
+      return localChar.initiative;
+    }
+    return c.initBonus;
+  };
+
+  const myUnrolledHeroes = state.combatants.filter(
+    (c) => !c.isEnemy && !c.hasRolled && isLocalPlayersHero(c)
+  );
 
   // Roll one or more hero combatants (with crisp 420ms tumbling animation)
   const handleRollHeroes = (targets: Combatant[]) => {
@@ -314,7 +409,8 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       if (ticks < 6) {
         const fake: Record<string, number> = {};
         for (const t of targets) {
-          fake[t.id] = Math.floor(Math.random() * 20) + 1 + t.initBonus;
+          const bonus = getEffectiveHeroBonus(t, !isGm && targets.length === 1);
+          fake[t.id] = Math.floor(Math.random() * 20) + 1 + bonus;
         }
         setTumblingIds(fake);
       } else {
@@ -324,57 +420,173 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
 
         const cur = stateRef.current;
         const targetIds = new Set(targets.map((t) => t.id));
+        const rolledEntries: { name: string; d20: number; bonus: number; total: number }[] = [];
         const updatedList = cur.combatants.map((c) => {
           if (!targetIds.has(c.id)) return c;
-          const bonus =
-            localChar &&
-            (c.tokenId === localSettings?.linkedTokenId ||
-              c.name.trim().toLowerCase() === localChar.name.trim().toLowerCase())
-              ? localChar.initiative
-              : c.initBonus;
+          const bonus = getEffectiveHeroBonus(c, !isGm && targets.length === 1);
           const d20 = Math.floor(Math.random() * 20) + 1;
-          return { ...c, initBonus: bonus, initiative: d20 + bonus, hasRolled: true };
+          const total = d20 + bonus;
+          rolledEntries.push({ name: c.name, d20, bonus, total });
+          return { ...c, initBonus: bonus, initiative: total, hasRolled: true };
         });
+
+        if (rolledEntries.length > 0) {
+          const curSettings = loadSettings();
+          const heroRollPayload = buildBatchInitiativeRoll(
+            rolledEntries,
+            {
+              playerId: myPlayerId,
+              playerName: rolledEntries[0].name,
+              playerColor: myPlayerColor,
+              diceColor: curSettings.diceColor || "#9b111e",
+              diceTheme: curSettings.diceTheme || "dragon",
+              isSecret: false,
+            },
+            "Party Initiatives"
+          );
+          void dispatchExternalRoll(heroRollPayload, transport, isGm);
+        }
 
         const rolled = sortCombatants(updatedList.filter((c) => c.hasRolled));
         const unrolled = updatedList.filter((c) => !c.hasRolled);
         setRecentInsertedId(targets[0]?.id ?? null);
 
-        void broadcastAndSave({
-          ...cur,
-          combatants: [...rolled, ...unrolled],
-          turnIndex: 0,
-          updatedAt: Date.now(),
-        });
+        void broadcastAndSave(
+          {
+            ...cur,
+            combatants: [...rolled, ...unrolled],
+            turnIndex: 0,
+            updatedAt: Date.now(),
+          },
+          true
+        );
       }
     }, 70);
   };
 
-  // GM Force Roll remaining unrolled players (if AFK or unlinked) -> then monsters auto-trigger!
+  // GM Force Roll remaining unrolled players (if AFK or unlinked) -> pauses in GM Monster Setup!
   const handleGmForceRollPlayers = async () => {
     const cur = stateRef.current;
     const unrolledHeroes = cur.combatants.filter((c) => !c.isEnemy && !c.hasRolled);
-    if (unrolledHeroes.length === 0) {
-      void runStaggeredMonsterRolls(cur);
-      return;
+
+    if (unrolledHeroes.length > 0) {
+      playRollSound();
     }
 
-    playRollSound();
+    const forcedEntries: { name: string; d20: number; bonus: number; total: number }[] = [];
     const updatedList = cur.combatants.map((c) => {
       if (c.isEnemy || c.hasRolled) return c;
       const d20 = Math.floor(Math.random() * 20) + 1;
-      return { ...c, initiative: d20 + c.initBonus, hasRolled: true };
+      const total = d20 + c.initBonus;
+      forcedEntries.push({ name: c.name, d20, bonus: c.initBonus, total });
+      return { ...c, initiative: total, hasRolled: true };
     });
+
+    if (forcedEntries.length > 0) {
+      const gmSettings = loadSettings();
+      const forcedPayload = buildBatchInitiativeRoll(
+        forcedEntries,
+        {
+          playerId: myPlayerId,
+          playerName: "GM · Party Init",
+          playerColor: myPlayerColor,
+          diceColor: gmSettings.diceColor || "#9b111e",
+          diceTheme: gmSettings.diceTheme || "dragon",
+          isSecret: false,
+        },
+        "Party Initiatives"
+      );
+      void dispatchExternalRoll(forcedPayload, transport, isGm);
+    }
+
     const rolled = sortCombatants(updatedList.filter((c) => c.hasRolled));
     const unrolled = updatedList.filter((c) => !c.hasRolled);
 
+    gmMonsterPhaseSentRef.current = true;
     const next: CombatState = {
       ...cur,
       combatants: [...rolled, ...unrolled],
+      ceremonyPhase: "gm-monsters",
       turnIndex: 0,
       updatedAt: Date.now(),
     };
-    await broadcastAndSave(next);
+    setStage("gm-monsters");
+    await broadcastAndSave(next, true);
+  };
+
+  // GM Monster Setup handlers (Beat 3a: select/exclude, modify init bonus, add/remove before rolling)
+  const handleToggleMonsterSelect = (monsterId: string) => {
+    setExcludedMonsterIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(monsterId)) next.delete(monsterId);
+      else next.add(monsterId);
+      return next;
+    });
+  };
+
+  const handleUpdateMonsterBonus = (monsterId: string, bonus: number) => {
+    const nextCombatants = stateRef.current.combatants.map((c) =>
+      c.id === monsterId ? { ...c, initBonus: bonus } : c
+    );
+    const next = { ...stateRef.current, combatants: nextCombatants, updatedAt: Date.now() };
+    stateRef.current = next;
+    setState(next);
+    saveLocalCombatState(next);
+  };
+
+  const handleRemoveCeremonyMonster = (monsterId: string) => {
+    const nextCombatants = stateRef.current.combatants.filter((c) => c.id !== monsterId);
+    const next = { ...stateRef.current, combatants: nextCombatants, updatedAt: Date.now() };
+    stateRef.current = next;
+    setState(next);
+    saveLocalCombatState(next);
+  };
+
+  const handleAddCeremonyMonster = () => {
+    const trimmed = newMonName.trim();
+    if (!trimmed) return;
+    const added: Combatant = {
+      id: `mon-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      name: trimmed,
+      initiative: 0,
+      initBonus: newMonBonus,
+      hp: Math.max(1, newMonHp),
+      maxHp: Math.max(1, newMonHp),
+      tempHp: 0,
+      ac: Math.max(1, newMonAc),
+      isEnemy: true,
+      hideHpNumbers: true,
+      hasRolled: false,
+      deathSaves: { successes: 0, failures: 0 },
+      conditions: [],
+      actionUsed: false,
+      bonusUsed: false,
+      reactionUsed: false,
+    };
+    setNewMonName("");
+    const next = {
+      ...stateRef.current,
+      combatants: [...stateRef.current.combatants, added],
+      updatedAt: Date.now(),
+    };
+    stateRef.current = next;
+    setState(next);
+    saveLocalCombatState(next);
+  };
+
+  const handleGmConfirmAndRollMonsters = () => {
+    const cur = stateRef.current;
+    const kept = cur.combatants.filter(
+      (c) => !c.isEnemy || !excludedMonsterIds.has(c.id)
+    );
+    const filteredState: CombatState = {
+      ...cur,
+      combatants: kept,
+      round: 1,
+      turnIndex: 0,
+      updatedAt: Date.now(),
+    };
+    void runStaggeredMonsterRolls(filteredState);
   };
 
   // Resolve local player's eyes/portrait (or party lead for GM) for the Persona 5 / Guilty Gear Cut-In
@@ -521,11 +733,17 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     );
   }
 
-  // BEATS 2, 3, 4: Interactive Center-Screen Initiative Lineup -> Staggered Monsters -> Fly Up to Top Bar
+  // BEATS 2, 3a, 3b, 4: Player Roll -> GM Monster Select & Modify -> Staggered Monsters -> Round 1 Start
   const rolledCards = sortCombatants(state.combatants.filter((c) => c.hasRolled));
   const pendingHeroes = state.combatants.filter((c) => !c.isEnemy && !c.hasRolled);
+  const allEnemies = state.combatants.filter((c) => c.isEnemy);
+  const selectedEnemies = allEnemies.filter((e) => !excludedMonsterIds.has(e.id));
   const pendingEnemies = state.combatants.filter((c) => c.isEnemy && !c.hasRolled);
-  const displayCards: Combatant[] = [...rolledCards, ...pendingHeroes, ...pendingEnemies];
+  // During rolling & gm-monsters, players only see heroes (no monster stat spoilers before GM rolls!)
+  const displayCards: Combatant[] =
+    stage === "rolling" || stage === "gm-monsters"
+      ? [...rolledCards.filter((c) => !c.isEnemy), ...pendingHeroes]
+      : [...rolledCards, ...pendingHeroes, ...pendingEnemies];
 
   return (
     <div
@@ -562,23 +780,199 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D9A441]/70 bg-[#120E0D]/95 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#D9A441] shadow-lg">
             <Swords className="h-3.5 w-3.5" />
             {stage === "rolling"
-              ? "Roll For Initiative"
+              ? "Step 1 · Players Roll Initiative"
+              : stage === "gm-monsters"
+              ? isGm
+                ? "Step 2 · Select & Modify Monsters"
+                : "All Heroes Rolled!"
               : stage === "monsters"
               ? "Enemies Entering Battle…"
-              : "Turn Order Locked!"}
+              : "Round 1 · Turn Order Locked!"}
           </span>
           <p className="rounded-full bg-[#1C1614]/90 px-3 py-0.5 text-xs font-medium text-[#F5ECD7]">
             {stage === "rolling"
               ? pendingHeroes.length > 0
                 ? `Waiting on ${pendingHeroes.map((h) => h.name).join(", ")} (${pendingHeroes.length} left)`
-                : "All heroes rolled — monsters rolling next!"
+                : "All heroes rolled — preparing monsters…"
+              : stage === "gm-monsters"
+              ? isGm
+                ? "Select enemies, tweak Init bonuses, or add monsters — then roll to start Round 1."
+                : "Waiting for GM to ready and roll monsters for Round 1…"
               : stage === "monsters"
               ? "Inserting monsters into initiative order (High → Low)…"
-              : "Moving lineup to top initiative bar…"}
+              : "Starting Round 1 — moving lineup to top initiative bar…"}
           </p>
         </div>
 
-        {/* Center-Screen Sorted Portrait Lineup (High -> Low, scrollable for 8+ combatants) */}
+        {/* GM Monster Select & Modify Panel (Beat 3a, GM Only) */}
+        {stage === "gm-monsters" && isGm ? (
+          <div className="flex w-full max-w-2xl flex-col gap-2.5">
+            {/* Compact Rolled Heroes Summary Strip */}
+            {rolledCards.length > 0 && (
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                {rolledCards.map((h, i) => (
+                  <span
+                    key={h.id}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#D9A441]/45 bg-[#1C1614] px-2.5 py-0.5 text-[11px] font-semibold text-[#F5ECD7] tabular-nums"
+                  >
+                    <span className="font-black text-[#D9A441]">#{i + 1}</span>
+                    <span className="max-w-[96px] truncate">{h.name}</span>
+                    <span className="rounded bg-[#D9A441]/20 px-1 text-[10px] font-black text-[#FACC15]">
+                      {h.initiative}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Scrollable Monster Selection & Modifier List */}
+            <div className="flex max-h-[168px] flex-col gap-1.5 overflow-y-auto rounded-xl border border-[#3E2F25] bg-[#1C1614]/90 p-2">
+              {allEnemies.length === 0 ? (
+                <p className="py-3 text-center text-xs text-[#B5A48B]">
+                  No monsters queued yet — add monsters below or start Round 1 with heroes only.
+                </p>
+              ) : (
+                allEnemies.map((m) => {
+                  const isSelected = !excludedMonsterIds.has(m.id);
+                  return (
+                    <div
+                      key={m.id}
+                      className={[
+                        "flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-opacity",
+                        isSelected
+                          ? "border-[#C82828]/60 bg-[#261616]/90 text-[#F5ECD7]"
+                          : "border-[#3E2F25] bg-[#120E0D]/70 text-[#B5A48B] opacity-55",
+                      ].join(" ")}
+                    >
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => handleToggleMonsterSelect(m.id)}
+                          aria-label={`Include ${m.name}`}
+                          className="h-3.5 w-3.5 accent-[#D9A441]"
+                        />
+                        <Skull className="h-3.5 w-3.5 shrink-0 text-[#C82828]" />
+                        <span className="truncate font-bold">{m.name}</span>
+                        <span className="shrink-0 text-[10px] text-[#B5A48B] tabular-nums">
+                          HP {m.hp}/{m.maxHp} · AC {m.ac}
+                        </span>
+                      </label>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <label className="inline-flex items-center gap-1 rounded border border-[#3E2F25] bg-[#120E0D] px-1.5 py-0.5 text-[11px] text-[#B5A48B]">
+                          <span>Init</span>
+                          <input
+                            type="number"
+                            min={-10}
+                            max={20}
+                            value={m.initBonus}
+                            onChange={(e) =>
+                              handleUpdateMonsterBonus(
+                                m.id,
+                                parseInt(e.target.value, 10) || 0
+                              )
+                            }
+                            aria-label={`${m.name} Initiative Modifier`}
+                            className="w-10 bg-transparent text-center font-bold tabular-nums text-[#FACC15] focus:outline-none"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCeremonyMonster(m.id)}
+                          aria-label={`Remove ${m.name}`}
+                          className="cursor-pointer rounded p-1 text-[#B5A48B] hover:bg-[#3A1A1A] hover:text-[#FCA5A5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Quick-Add Custom Monster Row */}
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#3E2F25] bg-[#1C1614]/85 p-2 text-xs">
+              <input
+                type="text"
+                placeholder="Add monster name…"
+                value={newMonName}
+                onChange={(e) => setNewMonName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddCeremonyMonster();
+                  }
+                }}
+                aria-label="New monster name"
+                className="min-w-[130px] flex-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-xs text-[#F5ECD7] placeholder:text-[#8E7D68] focus:border-[#D9A441] focus:outline-none"
+              />
+              <label className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
+                <span>Init</span>
+                <input
+                  type="number"
+                  min={-10}
+                  max={20}
+                  value={newMonBonus}
+                  onChange={(e) => setNewMonBonus(parseInt(e.target.value, 10) || 0)}
+                  aria-label="New monster initiative modifier"
+                  className="w-9 bg-transparent text-center font-bold tabular-nums text-[#FACC15] focus:outline-none"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
+                <span>HP</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={newMonHp}
+                  onChange={(e) => setNewMonHp(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  aria-label="New monster HP"
+                  className="w-10 bg-transparent text-center font-bold tabular-nums text-[#F5ECD7] focus:outline-none"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
+                <span>AC</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={40}
+                  value={newMonAc}
+                  onChange={(e) => setNewMonAc(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  aria-label="New monster AC"
+                  className="w-8 bg-transparent text-center font-bold tabular-nums text-[#D9A441] focus:outline-none"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={handleAddCeremonyMonster}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#D9A441]/70 bg-[#261E1A] px-2.5 py-1 text-xs font-bold text-[#D9A441] hover:bg-[#382C26] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add</span>
+              </button>
+            </div>
+
+            {/* GM Confirm & Roll Monsters CTA */}
+            <div className="flex shrink-0 items-center justify-center pt-0.5">
+              <button
+                ref={rollCtaRef}
+                type="button"
+                onClick={handleGmConfirmAndRollMonsters}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-[#FEF08A] bg-gradient-to-b from-[#E6C880] to-[#B88E42] px-6 py-2 text-sm font-black uppercase tracking-wider text-[#120E0D] shadow-2xl transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
+              >
+                <Dices className="h-4 w-4" />
+                <span>
+                  {selectedEnemies.length > 0
+                    ? `Roll ${selectedEnemies.length} Monster${selectedEnemies.length === 1 ? "" : "s"} & Start Round 1`
+                    : "Start Round 1 (No Monsters)"}
+                </span>
+              </button>
+            </div>
+          </div>
+        ) : (
+        /* Center-Screen Sorted Portrait Lineup (High -> Low, scrollable for 8+ combatants) */
         <div className="flex max-h-[196px] min-h-0 w-full flex-wrap items-center justify-center gap-2.5 overflow-y-auto px-2 py-1">
           {displayCards.map((c, idx) => {
             const isTumbling = tumblingIds[c.id] !== undefined;
@@ -624,7 +1018,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
                   }}
                 />
 
-                {/* Top-Left: Rolled Initiative Number or Tumbling Roll */}
+                {/* Top-Left: Rolled Initiative Number, Tumbling Roll, or Signed Sheet Modifier */}
                 <span
                   className={[
                     "absolute top-1 left-1 rounded px-1.5 py-0.5 text-xs font-black leading-none tabular-nums",
@@ -634,10 +1028,14 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
                       ? c.isEnemy
                         ? "bg-[#C82828] text-white"
                         : "bg-[#D9A441] text-[#120E0D]"
-                      : "bg-[#120E0D]/85 text-[#B5A48B]",
+                      : "bg-[#120E0D]/85 text-[#FACC15]",
                   ].join(" ")}
                 >
-                  {isTumbling ? tumblingIds[c.id] : rolled ? c.initiative : "…"}
+                  {isTumbling
+                    ? tumblingIds[c.id]
+                    : rolled
+                    ? c.initiative
+                    : formatSigned(getEffectiveHeroBonus(c))}
                 </span>
 
                 {/* Top-Right: Rank # or AC */}
@@ -658,22 +1056,45 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
             );
           })}
         </div>
+        )}
 
-        {/* Action Bar: Player Roll CTA + Claim Fallback + GM Force Roll */}
+        {/* Action Bar: Player Roll CTA + Claim Fallback + GM Force Roll Remaining Players */}
         {stage === "rolling" && (
           <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
             {myUnrolledHeroes.length > 0 && (
-              <button
-                ref={rollCtaRef}
-                type="button"
-                onClick={() => handleRollHeroes(myUnrolledHeroes)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-[#FEF08A] bg-gradient-to-b from-[#E6C880] to-[#B88E42] px-6 py-2 text-sm font-black uppercase tracking-wider text-[#120E0D] shadow-2xl transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
-              >
-                <Dices className="h-4 w-4" />
-                <span>
-                  Roll Initiative ({myUnrolledHeroes.map((h) => h.name).join(", ")})
-                </span>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {myUnrolledHeroes.length === 1 && (
+                  <label className="inline-flex items-center gap-1 rounded-full border border-[#D9A441]/60 bg-[#1C1614] px-3 py-1.5 text-xs font-semibold text-[#B5A48B]">
+                    <span>Init</span>
+                    <input
+                      type="number"
+                      min={-10}
+                      max={20}
+                      value={getEffectiveHeroBonus(myUnrolledHeroes[0])}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10) || 0;
+                        const heroId = myUnrolledHeroes[0].id;
+                        setHeroInitOverrides((prev) => ({ ...prev, [heroId]: val }));
+                      }}
+                      aria-label={`${myUnrolledHeroes[0].name} Initiative Modifier`}
+                      className="w-10 bg-transparent text-center font-black tabular-nums text-[#FACC15] focus:outline-none"
+                    />
+                  </label>
+                )}
+                <button
+                  ref={rollCtaRef}
+                  type="button"
+                  onClick={() => handleRollHeroes(myUnrolledHeroes)}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-[#FEF08A] bg-gradient-to-b from-[#E6C880] to-[#B88E42] px-6 py-2 text-sm font-black uppercase tracking-wider text-[#120E0D] shadow-2xl transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
+                >
+                  <Dices className="h-4 w-4" />
+                  <span>
+                    {myUnrolledHeroes.length === 1
+                      ? `Roll Initiative (${myUnrolledHeroes[0].name} · d20 ${formatSigned(getEffectiveHeroBonus(myUnrolledHeroes[0]))})`
+                      : `Roll Initiative (${myUnrolledHeroes.map((h) => h.name).join(", ")})`}
+                  </span>
+                </button>
+              </div>
             )}
 
             {myUnrolledHeroes.length === 0 && !isGm && pendingHeroes.length > 0 && (
@@ -703,8 +1124,8 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
                 <Zap className="h-3.5 w-3.5" />
                 <span>
                   {pendingHeroes.length > 0
-                    ? "Force Roll Remaining & Monsters"
-                    : "Roll Monsters Now"}
+                    ? "Force Roll Remaining Players"
+                    : "Continue to Monster Setup"}
                 </span>
               </button>
             )}

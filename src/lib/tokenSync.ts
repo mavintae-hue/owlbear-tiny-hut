@@ -107,6 +107,7 @@ export function extractVitalsFromItems(items: Item[]): TokenVitals[] {
       maxHp: resolvedMaxHp,
       tempHp: Math.max(0, Math.round(bTemp ?? raw?.tempHp ?? 0)),
       ac: Math.max(0, Math.round(bAc ?? raw?.ac ?? 10)),
+      initBonus: typeof raw?.initBonus === "number" ? raw.initBonus : undefined,
       barTheme: raw?.barTheme ?? "dynamic",
       isEnemy: Boolean(raw?.isEnemy ?? bHide ?? false),
       hiddenFromPlayers: Boolean(bHide ?? raw?.hiddenFromPlayers ?? false),

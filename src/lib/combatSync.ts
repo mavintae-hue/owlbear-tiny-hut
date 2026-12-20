@@ -52,7 +52,9 @@ export function mergeCombatRollUpdate(
   // Only merge per-combatant rolls while both states are in the same ceremony.
   if (
     base.ceremonyPhase === "rolling" &&
-    (incoming.ceremonyPhase === "rolling" || incoming.ceremonyPhase === "monsters")
+    (incoming.ceremonyPhase === "rolling" ||
+      incoming.ceremonyPhase === "gm-monsters" ||
+      incoming.ceremonyPhase === "monsters")
   ) {
     const baseById = new Map(base.combatants.map((c) => [c.id, c]));
     const mergedList = incoming.combatants.map((inc) => {
@@ -85,17 +87,19 @@ export function mergeCombatRollUpdate(
 
 export function combatantFromTokenVitals(
   v: TokenVitals,
-  initBonus = 0,
+  initBonus?: number,
   initiative = 0
 ): Combatant {
   const isEnemy = Boolean(v.isEnemy);
+  const resolvedInitBonus =
+    typeof initBonus === "number" ? initBonus : v.initBonus ?? 0;
   return {
     id: v.tokenId,
     tokenId: v.tokenId,
     name: v.name,
     imageUrl: v.imageUrl,
     initiative,
-    initBonus,
+    initBonus: resolvedInitBonus,
     hp: v.hp,
     maxHp: v.maxHp,
     tempHp: v.tempHp,
@@ -346,7 +350,7 @@ export async function openCombatCutInModalInObr(payload?: {
       id: COMBAT_CUTIN_MODAL_ID,
       url: `/combat-cutin${query}`,
       width: Math.min(820, Math.max(380, vw - 260)),
-      height: Math.min(460, Math.max(340, vh - 140)),
+      height: Math.min(500, Math.max(360, vh - 120)),
       fullScreen: false,
       hideBackdrop: true,
       hidePaper: true,
@@ -418,7 +422,7 @@ export function extractPrettySordidCombatants(
         name: vitals?.name || textLabel || item.name || "Combatant",
         imageUrl: vitals?.imageUrl || imgUrl || prev?.imageUrl,
         initiative,
-        initBonus: prev?.initBonus ?? 0,
+        initBonus: vitals?.initBonus ?? prev?.initBonus ?? 0,
         hp: vitals?.hp ?? prev?.hp ?? 10,
         maxHp: vitals?.maxHp ?? prev?.maxHp ?? 10,
         tempHp: vitals?.tempHp ?? prev?.tempHp ?? 0,
@@ -453,25 +457,40 @@ export function extractPrettySordidCombatants(
 }
 
 /**
- * Mirror turn advances & round updates back into Pretty Sordid so both trackers stay in lockstep.
+ * Mirror turn advances, round updates, and rolled initiative counts back into Pretty Sordid
+ * (`com.pretty-initiative/metadata`) so both trackers stay in lockstep.
  */
 export async function syncTurnToPrettySordid(
   combatants: Combatant[],
   activeIndex: number,
-  round: number
+  round: number,
+  writeCounts = false
 ): Promise<void> {
   if (!OBR.isAvailable || !OBR.isReady || combatants.length === 0) return;
-  const ids = combatants.map((c) => c.tokenId).filter((id): id is string => Boolean(id));
+  const byTokenId = new Map<string, Combatant>();
+  for (const c of combatants) {
+    if (c.tokenId) byTokenId.set(c.tokenId, c);
+  }
+  const ids = Array.from(byTokenId.keys());
   if (ids.length === 0) return;
   const activeId = combatants[activeIndex]?.tokenId;
 
   try {
     await OBR.scene.items.updateItems(ids, (drafts) => {
       for (const item of drafts) {
+        const c = byTokenId.get(item.id);
+        if (!c) continue;
         const ps = item.metadata[PRETTY_SORDID_META_KEY] as
           | { count?: string; active?: boolean }
           | undefined;
-        if (ps && typeof ps.count === "string") {
+        const shouldWriteCount = writeCounts || Boolean(c.hasRolled);
+        if (shouldWriteCount) {
+          item.metadata[PRETTY_SORDID_META_KEY] = {
+            ...(ps ?? {}),
+            count: String(c.initiative),
+            active: item.id === activeId,
+          };
+        } else if (ps && typeof ps.count === "string") {
           item.metadata[PRETTY_SORDID_META_KEY] = {
             ...ps,
             active: item.id === activeId,

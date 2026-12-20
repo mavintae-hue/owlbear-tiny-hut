@@ -154,6 +154,7 @@ export interface TokenVitals {
   maxHp: number;
   tempHp: number;
   ac: number;
+  initBonus?: number;
   barTheme?: HealthBarTheme;
   isEnemy?: boolean;
   hiddenFromPlayers?: boolean;
@@ -203,7 +204,7 @@ export interface ReactionPrompt {
   timestamp: number;
 }
 
-export type CombatCeremonyPhase = "rolling" | "monsters" | "locked" | "done";
+export type CombatCeremonyPhase = "rolling" | "gm-monsters" | "monsters" | "locked" | "done";
 
 export interface CombatState {
   active: boolean;

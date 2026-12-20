@@ -179,7 +179,11 @@ export default function BackgroundClient() {
         saveLocalCombatState(merged);
 
         // GM authoritatively persists merged player ceremony rolls to room metadata
-        if (isGm && merged.active && merged.ceremonyPhase === "rolling") {
+        if (
+          isGm &&
+          merged.active &&
+          (merged.ceremonyPhase === "rolling" || merged.ceremonyPhase === "gm-monsters")
+        ) {
           void OBR.room
             .setMetadata({ [COMBAT_STATE_META_KEY]: merged })
             .catch(() => {});

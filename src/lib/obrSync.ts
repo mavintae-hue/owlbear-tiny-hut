@@ -512,3 +512,54 @@ export async function closeRollLogPopoverInObr(): Promise<void> {
     // ignore
   }
 }
+
+/**
+ * Dispatch a roll from secondary routes (/combat-cutin, /combat-bar) through the exact same
+ * 3D dice (/arena), Room Roll Log, and D&D Popup Roll Log (/roll-log) pipeline as normal rolls.
+ */
+export async function dispatchExternalRoll(
+  payload: RollPayload,
+  transport: "owlbear" | "local",
+  isGm: boolean
+): Promise<void> {
+  pushPopupRollLogHistory(payload);
+
+  if (transport === "owlbear" && OBR.isAvailable && OBR.isReady) {
+    try {
+      await OBR.broadcast.sendMessage(ROLL_BROADCAST_CHANNEL, payload, {
+        destination: "ALL",
+      });
+    } catch {
+      // ignore
+    }
+    try {
+      await OBR.player.setMetadata({
+        [PLAYER_LAST_ROLL_META_KEY]: payload,
+      });
+    } catch {
+      // ignore
+    }
+    if (isGm && !payload.isSecret) {
+      void persistRollToObrRoomLog(payload);
+    }
+    return;
+  }
+
+  // Standalone browser mode: mirror into local Roll Log + BroadcastChannel
+  if (!payload.isSecret) {
+    const next = [
+      payload,
+      ...readLocalLogs().filter((r) => r.id !== payload.id),
+    ].slice(0, 25);
+    writeLocalLogs(next);
+    if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+      try {
+        const bc = new BroadcastChannel(LOCAL_BC_NAME);
+        bc.postMessage({ type: "roll", payload });
+        bc.close();
+      } catch {
+        // ignore
+      }
+    }
+  }
+}

@@ -552,3 +552,82 @@ export function parseFormulaToPresetGroups(raw: string): {
 
   return { groups, flatModifier };
 }
+
+/**
+ * Build a deterministic RollPayload for 1 or more Initiative rolls so 3D dice (/arena),
+ * Room Roll Log, and the floating D&D Popup Roll Log (/roll-log) display them identically
+ * to normal checks & attacks.
+ */
+export function buildBatchInitiativeRoll(
+  entries: { name: string; d20: number; bonus: number; total: number }[],
+  identity: RollerIdentity,
+  batchTitle = "Monster Initiatives"
+): RollPayload {
+  if (entries.length === 1) {
+    const e = entries[0];
+    const isNat20 = e.d20 === 20;
+    const isNat1 = e.d20 === 1;
+    return {
+      id: makeRollId(),
+      timestamp: Date.now(),
+      playerId: identity.playerId,
+      playerName: e.name || identity.playerName,
+      playerColor: identity.playerColor,
+      actionName: "Initiative",
+      kind: "check",
+      formulaLabel: `1d20 ${formatSigned(e.bonus)}`,
+      forcedNotation: buildForcedNotation([{ count: 1, sides: 20, rolls: [e.d20] }]),
+      hitResult: {
+        chosen: e.d20,
+        rawRolls: [e.d20],
+        modifier: e.bonus,
+        total: e.total,
+        mode: "normal",
+        isNat20,
+        isNat1,
+      },
+      grandTotal: e.total,
+      isNat20,
+      isNat1,
+      splashMessage: isNat20
+        ? pickRandom(CRIT_BANTER)
+        : isNat1
+        ? pickRandom(FAIL_BANTER)
+        : undefined,
+      isSecret: identity.isSecret,
+      diceColor: identity.diceColor,
+      diceTheme: identity.diceTheme,
+    };
+  }
+
+  const d20s = entries.map((e) => e.d20);
+  const highest = Math.max(...entries.map((e) => e.total));
+  const anyNat20 = entries.some((e) => e.d20 === 20);
+  return {
+    id: makeRollId(),
+    timestamp: Date.now(),
+    playerId: identity.playerId,
+    playerName: identity.playerName,
+    playerColor: identity.playerColor,
+    actionName: batchTitle,
+    kind: "quick",
+    formulaLabel: `${d20s.length}d20 Initiative`,
+    forcedNotation: buildForcedNotation([{ count: d20s.length, sides: 20, rolls: d20s }]),
+    damageGroups: entries.map((e) => ({
+      label: `${e.name} (d20 ${e.d20} ${formatSigned(e.bonus)})`,
+      notation: `1d20${formatSigned(e.bonus)}`,
+      count: 1,
+      sides: 20,
+      rolls: [e.d20],
+      crunchyBonus: 0,
+      subtotal: e.total,
+    })),
+    grandTotal: highest,
+    isNat20: anyNat20,
+    isNat1: false,
+    splashMessage: anyNat20 ? pickRandom(CRIT_BANTER) : undefined,
+    isSecret: identity.isSecret,
+    diceColor: identity.diceColor,
+    diceTheme: identity.diceTheme,
+  };
+}
