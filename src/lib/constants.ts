@@ -21,6 +21,36 @@ export const TOKEN_VITALS_META_KEY = `${PLUGIN_ID}/vitals`;
 export const TOKEN_OVERLAY_META_KEY = `${PLUGIN_ID}/vitals_overlay`;
 export const ARENA_MODAL_ID = `${PLUGIN_ID}/arena_modal`;
 export const TOKEN_CONTEXT_MENU_ID = `${PLUGIN_ID}/token_vitals_menu`;
+export const COMBAT_STATE_META_KEY = `${PLUGIN_ID}/combat_state`;
+export const COMBAT_BROADCAST_CHANNEL = `${PLUGIN_ID}/combat_event`;
+export const COMBAT_INIT_POPOVER_ID = `${PLUGIN_ID}/combat_init_popover`;
+export const COMBAT_HOTBAR_POPOVER_ID = `${PLUGIN_ID}/combat_hotbar_popover`;
+
+export const STANDARD_CONDITIONS: string[] = [
+  "Concentrating",
+  "Blessed",
+  "Poisoned",
+  "Stunned",
+  "Prone",
+  "Frightened",
+  "Restrained",
+  "Grappled",
+  "Blinded",
+  "Invisible",
+  "Paralyzed",
+  "Unconscious",
+];
+
+export function getEnemyHpStatus(
+  hp: number,
+  maxHp: number
+): "Healthy" | "Bloodied" | "Critical" | "Downed" {
+  if (hp <= 0) return "Downed";
+  const ratio = maxHp > 0 ? hp / maxHp : 0;
+  if (ratio <= 0.25) return "Critical";
+  if (ratio <= 0.5) return "Bloodied";
+  return "Healthy";
+}
 
 export const DIE_SIDES_LIST: DieSides[] = [20, 12, 10, 8, 6, 4, 100];
 

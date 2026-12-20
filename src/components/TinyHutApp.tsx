@@ -53,6 +53,16 @@ import {
   saveSettings,
 } from "@/lib/storage";
 import {
+  combatantFromTokenVitals,
+  closeCombatPopoversInObr,
+  createEmptyCombatState,
+  openCombatPopoversInObr,
+  publishCombatState,
+  readLocalCombatState,
+  rollEnemyInitiatives,
+  sortCombatants,
+} from "@/lib/combatSync";
+import {
   applyDamageWithTempHp,
   applyHealing,
   extractVitalsFromItems,
@@ -97,6 +107,7 @@ export default function TinyHutApp() {
   const [partyVitals, setPartyVitals] = useState<TokenVitals[]>(() => readLocalPartyVitals());
   const [activeTab, setActiveTab] = useState<TabId>("presets");
   const [quickOpen, setQuickOpen] = useState(false);
+  const [combatActive, setCombatActive] = useState<boolean>(() => readLocalCombatState().active);
 
   const [rollingNow, setRollingNow] = useState<RollPayload | null>(null);
   const [latestRoll, setLatestRoll] = useState<RollPayload | null>(null);
@@ -1134,6 +1145,70 @@ export default function TinyHutApp() {
 
             <div className="flex flex-col gap-5 lg:col-span-5">
               <div className={activeTab === "party" ? "block" : "hidden lg:block"}>
+                {/* Combat Mode Trigger (BG3 Top Initiative Bar + Bottom Hotbar Dock) */}
+                <div
+                  className="mb-3 flex items-center justify-between gap-2 rounded-lg px-3 py-2"
+                  style={{
+                    background: "#14181C",
+                    border: combatActive ? "1px solid #C8A25A" : "1px solid #323A44",
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#F0EAE0] flex items-center gap-1.5">
+                      <Swords className="w-3.5 h-3.5" style={{ color: "#C8A25A" }} />
+                      <span>Combat Mode</span>
+                    </div>
+                    <div className="text-[11px] text-[#9CA5B0] truncate">
+                      {combatActive
+                        ? "BG3 Initiative Strip & Hotbar Dock live"
+                        : "Launch top turn bar + bottom hotbar"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (combatActive) {
+                        const off = createEmptyCombatState();
+                        setCombatActive(false);
+                        await publishCombatState(off, identity.transport);
+                        await closeCombatPopoversInObr();
+                      } else {
+                        const seeded = partyVitals.map((v) =>
+                          combatantFromTokenVitals(
+                            v,
+                            v.tokenId === settings.linkedTokenId && character
+                              ? character.initiative
+                              : 0,
+                            v.tokenId === settings.linkedTokenId && character
+                              ? Math.floor(Math.random() * 20) + 1 + character.initiative
+                              : Math.floor(Math.random() * 20) + 1
+                          )
+                        );
+                        const next = rollEnemyInitiatives({
+                          active: true,
+                          round: 1,
+                          turnIndex: 0,
+                          combatants: sortCombatants(seeded),
+                          reactionPrompt: null,
+                          rollInitBannerAt: Date.now(),
+                          updatedAt: Date.now(),
+                        });
+                        setCombatActive(true);
+                        await publishCombatState(next, identity.transport);
+                        await openCombatPopoversInObr();
+                      }
+                    }}
+                    className="shrink-0 rounded-md px-3 py-1.5 text-xs font-bold cursor-pointer"
+                    style={
+                      combatActive
+                        ? { background: "rgba(201,59,59,0.22)", color: "#F87171", border: "1px solid #C93B3B" }
+                        : { background: "#C8A25A", color: "#14181C" }
+                    }
+                  >
+                    {combatActive ? "End Combat" : "Start Combat"}
+                  </button>
+                </div>
+
                 <PartyPanel
                   vitalsList={partyVitals}
                   transport={identity.transport}

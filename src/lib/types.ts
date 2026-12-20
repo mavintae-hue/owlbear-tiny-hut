@@ -158,6 +158,57 @@ export interface TokenVitals {
   isEnemy?: boolean;
   hiddenFromPlayers?: boolean;
   linkedPlayerId?: string;
+  resistances?: string[];
+  immunities?: string[];
+  vulnerabilities?: string[];
+  updatedAt: number;
+}
+
+export type EnemyHpStatus = "Healthy" | "Bloodied" | "Critical" | "Downed";
+
+export interface ConditionTag {
+  id: string;
+  name: string;
+  roundsRemaining: number | null; // null = indefinite
+}
+
+export interface Combatant {
+  id: string;
+  tokenId?: string;
+  name: string;
+  imageUrl?: string;
+  initiative: number;
+  initBonus: number;
+  hp: number;
+  maxHp: number;
+  tempHp: number;
+  ac: number;
+  isEnemy: boolean;
+  hideHpNumbers: boolean;
+  deathSaves: DeathSaves;
+  conditions: ConditionTag[];
+  concentrationSpell?: string;
+  actionUsed: boolean;
+  bonusUsed: boolean;
+  reactionUsed: boolean;
+  linkedPlayerId?: string;
+}
+
+export interface ReactionPrompt {
+  id: string;
+  targetName: string;
+  triggerText: string;
+  reactions: string[];
+  timestamp: number;
+}
+
+export interface CombatState {
+  active: boolean;
+  round: number;
+  turnIndex: number;
+  combatants: Combatant[];
+  reactionPrompt: ReactionPrompt | null;
+  rollInitBannerAt?: number;
   updatedAt: number;
 }
 
@@ -208,6 +259,9 @@ export interface ParsedCharacter {
   reactions?: ParsedAction[];
   spells?: ParsedSpell[];
   spellSlots?: SpellSlotsMap;
+  resistances?: string[];
+  immunities?: string[];
+  vulnerabilities?: string[];
   senses: {
     passive_perception: number;
     passive_investigation: number;

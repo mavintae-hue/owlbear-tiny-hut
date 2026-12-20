@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import OBR from "@owlbear-rodeo/sdk";
 import {
+  COMBAT_BROADCAST_CHANNEL,
   DOWNED_BROADCAST_CHANNEL,
   PLAYER_LAST_ROLL_META_KEY,
   ROLL_BROADCAST_CHANNEL,
@@ -10,6 +11,11 @@ import {
   SECRET_ROLL_CHANNEL,
   TOKEN_CONTEXT_MENU_ID,
 } from "@/lib/constants";
+import {
+  closeCombatPopoversInObr,
+  openCombatPopoversInObr,
+  saveLocalCombatState,
+} from "@/lib/combatSync";
 import {
   claimRollDisplayLock,
   closeArenaModalInObr,
@@ -21,7 +27,7 @@ import {
   waitForObrReady,
 } from "@/lib/obrSync";
 import { loadSettings } from "@/lib/storage";
-import { DownedEvent, RollPayload } from "@/lib/types";
+import { CombatState, DownedEvent, RollPayload } from "@/lib/types";
 
 /**
  * Persistent Owlbear Rodeo background listener (manifest.json -> background_url).
@@ -35,6 +41,7 @@ export default function BackgroundClient() {
     let unsubParty: (() => void) | null = null;
     let unsubLanded: (() => void) | null = null;
     let unsubDowned: (() => void) | null = null;
+    let unsubCombat: (() => void) | null = null;
     let closeTimer: ReturnType<typeof setTimeout> | null = null;
     let downedCloseTimer: ReturnType<typeof setTimeout> | null = null;
     let fallbackNotifTimer: ReturnType<typeof setTimeout> | null = null;
@@ -186,6 +193,18 @@ export default function BackgroundClient() {
           void closeDownedModalInObr();
         }, 4200);
       });
+
+      // Combat Mode trigger: open/close BG3 Initiative Bar + Bottom Hotbar Dock for everyone
+      unsubCombat = OBR.broadcast.onMessage(COMBAT_BROADCAST_CHANNEL, (ev) => {
+        const cState = ev.data as CombatState | undefined;
+        if (!cState) return;
+        saveLocalCombatState(cState);
+        if (cState.active) {
+          void openCombatPopoversInObr();
+        } else {
+          void closeCombatPopoversInObr();
+        }
+      });
     };
 
     void start();
@@ -200,6 +219,7 @@ export default function BackgroundClient() {
       unsubParty?.();
       unsubLanded?.();
       unsubDowned?.();
+      unsubCombat?.();
     };
   }, []);
 
