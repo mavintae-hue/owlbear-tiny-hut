@@ -204,22 +204,37 @@ export async function panCameraToToken(tokenId?: string): Promise<void> {
 
 export async function openCombatPopoversInObr(): Promise<void> {
   if (!OBR.isAvailable || !OBR.isReady) return;
-  const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
-  const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+
+  // Always read the Owlbear Rodeo HOST viewport size (never window.innerWidth,
+  // which is 440px in the extension popover or 0px in /background!).
+  let vw = 1280;
+  let vh = 720;
+  try {
+    const [hostW, hostH] = await Promise.all([
+      OBR.viewport.getWidth(),
+      OBR.viewport.getHeight(),
+    ]);
+    if (hostW > 0) vw = hostW;
+    if (hostH > 0) vh = hostH;
+  } catch {
+    // fallback to 1280x720
+  }
+
+  const centerX = Math.round(vw / 2);
 
   try {
     await OBR.popover.open({
       id: COMBAT_INIT_POPOVER_ID,
       url: "/combat-bar",
-      width: Math.min(780, Math.max(360, vw - 120)),
+      width: Math.min(820, Math.max(420, vw - 160)),
       height: 118,
-      anchorPosition: { left: Math.round(vw / 2), top: 10 },
+      anchorPosition: { left: centerX, top: 12 },
       anchorOrigin: { horizontal: "CENTER", vertical: "TOP" },
       transformOrigin: { horizontal: "CENTER", vertical: "TOP" },
       anchorReference: "POSITION",
       hidePaper: true,
       disableClickAway: true,
-      marginThreshold: 8,
+      marginThreshold: 0,
     });
   } catch {
     // ignore
@@ -229,15 +244,15 @@ export async function openCombatPopoversInObr(): Promise<void> {
     await OBR.popover.open({
       id: COMBAT_HOTBAR_POPOVER_ID,
       url: "/combat-hotbar",
-      width: Math.min(620, Math.max(360, vw - 80)),
+      width: Math.min(660, Math.max(400, vw - 120)),
       height: 92,
-      anchorPosition: { left: Math.round(vw / 2), top: Math.max(120, vh - 12) },
+      anchorPosition: { left: centerX, top: Math.max(160, vh - 12) },
       anchorOrigin: { horizontal: "CENTER", vertical: "BOTTOM" },
       transformOrigin: { horizontal: "CENTER", vertical: "BOTTOM" },
       anchorReference: "POSITION",
       hidePaper: true,
       disableClickAway: true,
-      marginThreshold: 8,
+      marginThreshold: 0,
     });
   } catch {
     // ignore
