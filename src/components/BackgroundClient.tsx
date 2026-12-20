@@ -181,7 +181,7 @@ export default function BackgroundClient() {
         }, 4200);
       });
 
-      // Combat Mode trigger: open/close BG3 Initiative Bar + Bottom Hotbar Dock for everyone
+      // Combat Mode trigger: open/close BG3 Top Initiative Bar for everyone
       unsubCombat = OBR.broadcast.onMessage(COMBAT_BROADCAST_CHANNEL, (ev) => {
         const cState = ev.data as CombatState | undefined;
         if (!cState) return;

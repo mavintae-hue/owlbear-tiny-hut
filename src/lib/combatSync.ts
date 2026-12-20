@@ -208,19 +208,14 @@ export async function panCameraToToken(tokenId?: string): Promise<void> {
 export async function openCombatPopoversInObr(): Promise<void> {
   if (!OBR.isAvailable || !OBR.isReady) return;
 
-  // Always read the Owlbear Rodeo HOST viewport size (never window.innerWidth,
+  // Always read the Owlbear Rodeo HOST viewport width (never window.innerWidth,
   // which is 440px in the extension popover or 0px in /background!).
   let vw = 1280;
-  let vh = 720;
   try {
-    const [hostW, hostH] = await Promise.all([
-      OBR.viewport.getWidth(),
-      OBR.viewport.getHeight(),
-    ]);
+    const hostW = await OBR.viewport.getWidth();
     if (hostW > 0) vw = hostW;
-    if (hostH > 0) vh = hostH;
   } catch {
-    // fallback to 1280x720
+    // fallback to 1280
   }
 
   const centerX = Math.round(vw / 2);
@@ -243,20 +238,9 @@ export async function openCombatPopoversInObr(): Promise<void> {
     // ignore
   }
 
+  // Ensure any previously opened legacy bottom hotbar is closed
   try {
-    await OBR.popover.open({
-      id: COMBAT_HOTBAR_POPOVER_ID,
-      url: "/combat-hotbar",
-      width: Math.min(660, Math.max(400, vw - 120)),
-      height: 92,
-      anchorPosition: { left: centerX, top: Math.max(160, vh - 12) },
-      anchorOrigin: { horizontal: "CENTER", vertical: "BOTTOM" },
-      transformOrigin: { horizontal: "CENTER", vertical: "BOTTOM" },
-      anchorReference: "POSITION",
-      hidePaper: true,
-      disableClickAway: true,
-      marginThreshold: 0,
-    });
+    await OBR.popover.close(COMBAT_HOTBAR_POPOVER_ID);
   } catch {
     // ignore
   }

@@ -148,7 +148,7 @@ export default function DiceArenaView({
   const combatHudActive =
     typeof window !== "undefined" && readLocalCombatState().active;
   const topOffsetClass = combatHudActive ? "top-[168px]" : "top-10";
-  const bottomOffsetClass = combatHudActive ? "bottom-[116px]" : "bottom-8";
+  const bottomOffsetClass = "bottom-8";
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden bg-transparent">

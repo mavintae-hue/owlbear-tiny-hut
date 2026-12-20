@@ -1223,7 +1223,7 @@ export default function TinyHutApp() {
 
             <div className="flex flex-col gap-5 lg:col-span-5">
               <div className={activeTab === "party" ? "block" : "hidden lg:block"}>
-                {/* Combat Mode Trigger (BG3 Top Initiative Bar + Bottom Hotbar Dock) */}
+                {/* Combat Mode Trigger (BG3 Top Initiative Bar) */}
                 <div
                   className={[
                     "mb-3 flex items-center justify-between gap-2 rounded-xl border bg-[#1C1614] px-3 py-2.5",
@@ -1237,8 +1237,8 @@ export default function TinyHutApp() {
                     </div>
                     <div className="truncate text-[11px] text-[#B5A48B]">
                       {combatActive
-                        ? "BG3 Initiative Strip & Hotbar Dock live"
-                        : "Launch top turn bar + bottom hotbar"}
+                        ? "BG3 Initiative Strip live"
+                        : "Launch top initiative turn bar"}
                     </div>
                   </div>
                   <button
