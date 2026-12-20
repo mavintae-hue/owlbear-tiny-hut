@@ -409,8 +409,8 @@ export default function PartyPanel({
           <p className="font-display text-sm font-bold text-[#F5ECD7]">No linked tokens yet</p>
           <p className="max-w-xs text-xs text-[#B5A48B]">
             {transport === "owlbear"
-              ? 'Select a Character token on the Owlbear map, then click "Link Hero" above or use the token\'s inline "Tiny Hut HP & AC" menu.'
-              : "Add a party member above to preview live HP, Temp HP, AC, and bar themes."}
+              ? "Add HP & AC to any token with Stat Bubbles for D&D — Tiny Hut auto-syncs it and matches your Character Sheet by name."
+              : "Add a party member above to preview live HP, Temp HP, and AC."}
           </p>
         </div>
       ) : (

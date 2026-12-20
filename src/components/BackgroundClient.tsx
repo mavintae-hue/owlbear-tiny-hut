@@ -88,25 +88,9 @@ export default function BackgroundClient() {
         if (existingLast?.id) seenRollIds.add(existingLast.id);
       }
 
-      // Register native inline HP / Temp HP / AC adjuster on Character map tokens
+      // Remove legacy Tiny Hut HP & AC context menu — Stat Bubbles for D&D handles on-map vitals natively
       try {
-        await OBR.contextMenu.create({
-          id: TOKEN_CONTEXT_MENU_ID,
-          icons: [
-            {
-              icon: "/icon.svg",
-              label: "Tiny Hut HP & AC",
-              filter: {
-                every: [{ key: "layer", value: "CHARACTER" }],
-                max: 1,
-              },
-            },
-          ],
-          embed: {
-            url: "/token-vitals",
-            height: 152,
-          },
-        });
+        await OBR.contextMenu.remove(TOKEN_CONTEXT_MENU_ID);
       } catch {
         // ignore
       }

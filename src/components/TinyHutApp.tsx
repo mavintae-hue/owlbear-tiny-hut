@@ -309,6 +309,41 @@ export default function TinyHutApp() {
               setCharacter(updatedChar);
               saveCharacter(updatedChar);
             }
+          } else if (characterRef.current?.name && list.length > 0) {
+            const norm = (s: string) => s.trim().toLowerCase();
+            const targetName = norm(characterRef.current.name);
+            const targetFirst = targetName.split(/\s+/)[0] ?? "";
+            const heroes = list.filter((v) => !v.isEnemy);
+            const exact = heroes.find((v) => norm(v.name) === targetName);
+            const firstMatches =
+              !exact && targetFirst.length >= 2
+                ? heroes.filter((v) => (norm(v.name).split(/\s+/)[0] ?? "") === targetFirst)
+                : [];
+            const autoMatch = exact ?? (firstMatches.length === 1 ? firstMatches[0] : undefined);
+            if (autoMatch) {
+              const nextSettings = {
+                ...settingsRef.current,
+                linkedTokenId: autoMatch.tokenId,
+              };
+              settingsRef.current = nextSettings;
+              setSettings(nextSettings);
+              saveSettings(nextSettings);
+              const updatedChar: ParsedCharacter = {
+                ...characterRef.current,
+                hpCurrent: autoMatch.hp,
+                hpMax: autoMatch.maxHp,
+                tempHp: autoMatch.tempHp,
+                ac: autoMatch.ac,
+              };
+              setCharacter(updatedChar);
+              saveCharacter(updatedChar);
+              if (autoMatch.linkedPlayerId !== conn.identity.playerId) {
+                void upsertObrTokenVitals({
+                  ...autoMatch,
+                  linkedPlayerId: conn.identity.playerId,
+                });
+              }
+            }
           }
         };
 
@@ -338,6 +373,45 @@ export default function TinyHutApp() {
       connRef.current = null;
     };
   }, [triggerStandaloneOverlay, revealSettledRoll]);
+
+  // Zero-click auto-match by character name when a sheet is imported after the scene loads
+  useEffect(() => {
+    if (!character?.name || partyVitals.length === 0) return;
+    const currentLinkedExists =
+      Boolean(settings.linkedTokenId) &&
+      partyVitals.some((v) => v.tokenId === settings.linkedTokenId);
+    if (currentLinkedExists) return;
+
+    const norm = (s: string) => s.trim().toLowerCase();
+    const targetName = norm(character.name);
+    const targetFirst = targetName.split(/\s+/)[0] ?? "";
+    const heroes = partyVitals.filter((v) => !v.isEnemy);
+    const exact = heroes.find((v) => norm(v.name) === targetName);
+    const firstMatches =
+      !exact && targetFirst.length >= 2
+        ? heroes.filter((v) => (norm(v.name).split(/\s+/)[0] ?? "") === targetFirst)
+        : [];
+    const autoMatch = exact ?? (firstMatches.length === 1 ? firstMatches[0] : undefined);
+    if (!autoMatch) return;
+
+    const nextSettings = {
+      ...settingsRef.current,
+      linkedTokenId: autoMatch.tokenId,
+    };
+    settingsRef.current = nextSettings;
+    setSettings(nextSettings);
+    saveSettings(nextSettings);
+
+    if (
+      identity.transport === "owlbear" &&
+      autoMatch.linkedPlayerId !== identity.playerId
+    ) {
+      void upsertObrTokenVitals({
+        ...autoMatch,
+        linkedPlayerId: identity.playerId,
+      });
+    }
+  }, [character?.name, partyVitals, settings.linkedTokenId, identity.playerId, identity.transport]);
 
   const getRollerIdentity = (): RollerIdentity => ({
     playerId: identity.playerId,
