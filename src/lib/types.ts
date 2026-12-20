@@ -74,7 +74,17 @@ export interface CombatBuffs {
   guidance: boolean;
   huntersMark: boolean;
   rage: boolean;
+  rageBonus: 1 | 2 | 3 | 4;
   inspiration: boolean;
+}
+
+export interface DownedEvent {
+  id: string;
+  characterName: string;
+  imageUrl?: string;
+  status: "downed" | "revived";
+  actorName: string;
+  timestamp: number;
 }
 
 export interface DeathSaves {
@@ -197,6 +207,7 @@ export interface ParsedCharacter {
   bonusActions?: ParsedAction[];
   reactions?: ParsedAction[];
   spells?: ParsedSpell[];
+  spellSlots?: SpellSlotsMap;
   senses: {
     passive_perception: number;
     passive_investigation: number;

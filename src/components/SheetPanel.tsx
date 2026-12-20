@@ -137,12 +137,15 @@ export default function SheetPanel({
     try {
       const parsed = await parseDnDBeyondPdf(file);
       onCharacterLoaded(parsed);
+      const slotSummary = parsed.spellSlots
+        ? " · Spell Slots auto-synced!"
+        : "";
       const counts = [
         `${parsed.actions.length} actions`,
         `${parsed.bonusActions?.length ?? 0} bonus`,
         `${parsed.spells?.length ?? 0} spells`,
       ].join(", ");
-      setImportedMsg(`Loaded ${parsed.name}: ${counts}.`);
+      setImportedMsg(`Loaded ${parsed.name}: ${counts}${slotSummary}`);
     } catch (err) {
       setError(
         err instanceof Error
@@ -399,64 +402,72 @@ export default function SheetPanel({
           </>
         )}
 
-        {/* Death Saves Tracker */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#3E2F25] pt-2">
-          <div className="flex items-center gap-3 text-[11px]">
-            <div className="flex items-center gap-1">
-              <span className="text-[#86EFAC]">Pass</span>
-              {[1, 2, 3].map((n) => (
-                <button
-                  key={`s-${n}`}
-                  type="button"
-                  aria-label={`Death save success ${n}`}
-                  onClick={() =>
-                    onUpdateDeathSaves({
-                      ...deathSaves,
-                      successes: deathSaves.successes === n ? n - 1 : n,
-                    })
-                  }
-                  className={[
-                    "h-3.5 w-3.5 rounded-full border transition-colors",
-                    deathSaves.successes >= n
-                      ? "border-[#4ADE80] bg-[#16A34A]"
-                      : "border-[#3E2F25] bg-[#120E0D]",
-                  ].join(" ")}
-                />
-              ))}
+        {/* Death Saves Tracker — ONLY visible when at 0 HP! */}
+        {character && character.hpCurrent <= 0 && (
+          <div className="flex flex-col gap-2 rounded-lg border border-[#C82828] bg-[#9E1B1B]/25 p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-display text-xs font-bold tracking-wide text-[#FCA5A5]">
+                <Skull className="h-3.5 w-3.5 animate-pulse" />
+                DOWNED (0 HP) — Death Saves
+              </span>
+              <button
+                type="button"
+                onClick={onRollDeathSave}
+                className="inline-flex items-center gap-1 rounded-md bg-[#C82828] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#DC2626]"
+              >
+                <Skull className="h-3 w-3" />
+                <span>Roll Death Save</span>
+              </button>
             </div>
-            <div className="flex items-center gap-1">
-              <span className="text-[#FCA5A5]">Fail</span>
-              {[1, 2, 3].map((n) => (
-                <button
-                  key={`f-${n}`}
-                  type="button"
-                  aria-label={`Death save failure ${n}`}
-                  onClick={() =>
-                    onUpdateDeathSaves({
-                      ...deathSaves,
-                      failures: deathSaves.failures === n ? n - 1 : n,
-                    })
-                  }
-                  className={[
-                    "h-3.5 w-3.5 rounded-full border transition-colors",
-                    deathSaves.failures >= n
-                      ? "border-[#C82828] bg-[#C82828]"
-                      : "border-[#3E2F25] bg-[#120E0D]",
-                  ].join(" ")}
-                />
-              ))}
+
+            <div className="flex items-center gap-4 text-[11px]">
+              <div className="flex items-center gap-1">
+                <span className="text-[#86EFAC]">Pass</span>
+                {[1, 2, 3].map((n) => (
+                  <button
+                    key={`s-${n}`}
+                    type="button"
+                    aria-label={`Death save success ${n}`}
+                    onClick={() =>
+                      onUpdateDeathSaves({
+                        ...deathSaves,
+                        successes: deathSaves.successes === n ? n - 1 : n,
+                      })
+                    }
+                    className={[
+                      "h-3.5 w-3.5 rounded-full border transition-colors",
+                      deathSaves.successes >= n
+                        ? "border-[#4ADE80] bg-[#16A34A]"
+                        : "border-[#3E2F25] bg-[#120E0D]",
+                    ].join(" ")}
+                  />
+                ))}
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="text-[#FCA5A5]">Fail</span>
+                {[1, 2, 3].map((n) => (
+                  <button
+                    key={`f-${n}`}
+                    type="button"
+                    aria-label={`Death save failure ${n}`}
+                    onClick={() =>
+                      onUpdateDeathSaves({
+                        ...deathSaves,
+                        failures: deathSaves.failures === n ? n - 1 : n,
+                      })
+                    }
+                    className={[
+                      "h-3.5 w-3.5 rounded-full border transition-colors",
+                      deathSaves.failures >= n
+                        ? "border-[#C82828] bg-[#C82828]"
+                        : "border-[#3E2F25] bg-[#120E0D]",
+                    ].join(" ")}
+                  />
+                ))}
+              </div>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onRollDeathSave}
-            className="inline-flex items-center gap-1 rounded-md border border-[#C82828]/55 bg-[#9E1B1B]/25 px-2.5 py-1 text-[11px] font-bold text-[#FCA5A5] hover:bg-[#9E1B1B]/40"
-          >
-            <Skull className="h-3 w-3" />
-            <span>Roll Death Save</span>
-          </button>
-        </div>
+        )}
       </div>
 
       {/* Spell Slots Tracker */}

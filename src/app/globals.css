@@ -92,8 +92,73 @@ body {
   animation: splashPop 4.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes downedVignette {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.72;
+  }
+  70% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes downedBanner {
+  0% {
+    opacity: 0;
+    transform: scale(0.86) translateY(16px);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1.03) translateY(0);
+  }
+  26% {
+    transform: scale(1) translateY(0);
+  }
+  84% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96) translateY(-10px);
+  }
+}
+
+@keyframes inspirationGlow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 4px rgba(250, 204, 21, 0.55));
+  }
+  50% {
+    filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.95));
+  }
+}
+
+.animate-downed-vignette {
+  animation: downedVignette 4.1s ease-in-out forwards;
+}
+
+.animate-downed-banner {
+  animation: downedBanner 4.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-inspiration-glow {
+  animation: inspirationGlow 2.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-splash-pop {
+  .animate-splash-pop,
+  .animate-downed-vignette,
+  .animate-downed-banner,
+  .animate-inspiration-glow {
     animation: none;
   }
 }

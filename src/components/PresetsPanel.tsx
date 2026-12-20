@@ -11,6 +11,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import InspirationIcon from "./InspirationIcon";
 import {
   DAMAGE_TYPE_META,
   DAMAGE_TYPES_LIST,
@@ -33,7 +34,8 @@ interface PresetsPanelProps {
   critRule: CritRule;
   globalHitMode: HitMode;
   buffs: CombatBuffs;
-  onToggleBuff: (key: keyof CombatBuffs) => void;
+  onToggleBuff: (key: "bless" | "guidance" | "huntersMark" | "rage" | "inspiration") => void;
+  onSetRageBonus: (bonus: 1 | 2 | 3 | 4) => void;
   onRollHit: (preset: ActionPreset, mode: HitMode) => void;
   onRollDamage: (preset: ActionPreset, isCrit: boolean, castLevel?: number) => void;
   onRollCombo: (preset: ActionPreset, mode: HitMode, castLevel?: number) => void;
@@ -67,12 +69,14 @@ function createBlankPreset(): ActionPreset {
   };
 }
 
-const BUFF_CHIPS: { key: keyof CombatBuffs; label: string; hint: string }[] = [
+const SIMPLE_BUFF_CHIPS: {
+  key: "bless" | "guidance" | "huntersMark";
+  label: string;
+  hint: string;
+}[] = [
   { key: "bless", label: "Bless +1d4", hint: "Adds +1d4 to Hit & Saving Throws" },
   { key: "guidance", label: "Guidance +1d4", hint: "Adds +1d4 to Ability & Skill Checks" },
   { key: "huntersMark", label: "Mark/Hex +1d6", hint: "Adds +1d6 damage to weapon attacks" },
-  { key: "rage", label: "Rage +2", hint: "Adds +2 flat damage to weapon attacks" },
-  { key: "inspiration", label: "Inspiration", hint: "Track Heroic Inspiration" },
 ];
 
 const CATEGORY_TABS: { id: "all" | ActionCategory; label: string }[] = [
@@ -108,6 +112,7 @@ export default function PresetsPanel({
   globalHitMode,
   buffs,
   onToggleBuff,
+  onSetRageBonus,
   onRollHit,
   onRollDamage,
   onRollCombo,
@@ -236,9 +241,9 @@ export default function PresetsPanel({
         })}
       </div>
 
-      {/* Combat Buff Toggles */}
+      {/* Combat Buff Toggles + Rage (+1/+2/+3/+4) + Ornate Heroic Inspiration */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {BUFF_CHIPS.map((b) => {
+        {SIMPLE_BUFF_CHIPS.map((b) => {
           const active = buffs[b.key];
           return (
             <button
@@ -257,6 +262,71 @@ export default function PresetsPanel({
             </button>
           );
         })}
+
+        {/* Rage Toggle + Selectable +1 / +2 / +3 / +4 Bonus */}
+        <div
+          className={[
+            "inline-flex items-center overflow-hidden rounded-full border transition-colors",
+            buffs.rage
+              ? "border-[#C82828] bg-[#9E1B1B]/35"
+              : "border-[#3E2F25] bg-[#1C1614]",
+          ].join(" ")}
+        >
+          <button
+            type="button"
+            title="Toggle Barbarian Rage damage bonus"
+            onClick={() => onToggleBuff("rage")}
+            className={[
+              "px-2.5 py-0.5 text-[10.5px] font-bold",
+              buffs.rage ? "text-[#FCA5A5]" : "text-[#B5A48B] hover:text-[#F5ECD7]",
+            ].join(" ")}
+          >
+            {`Rage +${buffs.rageBonus}`}
+          </button>
+          <div className="flex items-center border-l border-[#3E2F25]/80">
+            {([1, 2, 3, 4] as const).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                aria-label={`Set Rage bonus to +${lvl}`}
+                onClick={() => {
+                  onSetRageBonus(lvl);
+                  if (!buffs.rage) onToggleBuff("rage");
+                }}
+                className={[
+                  "px-1.5 py-0.5 text-[10px] font-black tabular-nums transition-colors",
+                  buffs.rageBonus === lvl && buffs.rage
+                    ? "bg-[#C82828] text-white"
+                    : buffs.rageBonus === lvl
+                    ? "text-[#D9A441]"
+                    : "text-[#B5A48B] hover:text-[#F5ECD7]",
+                ].join(" ")}
+              >
+                {`+${lvl}`}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Ornate Heroic Inspiration Emblem */}
+        <button
+          type="button"
+          title={
+            buffs.inspiration
+              ? "Heroic Inspiration Active (click to spend)"
+              : "Grant Heroic Inspiration"
+          }
+          onClick={() => onToggleBuff("inspiration")}
+          className={[
+            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold transition-all",
+            buffs.inspiration
+              ? "border-[#FACC15] bg-gradient-to-r from-[#D9A441]/30 to-[#9E1B1B]/25 text-[#FEF08A] shadow-sm"
+              : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#D9A441]/60 hover:text-[#F5ECD7]",
+          ].join(" ")}
+        >
+          <InspirationIcon active={buffs.inspiration} className="h-4 w-4" />
+          <span>Inspiration</span>
+        </button>
       </div>
 
       {/* Inline Editor Drawer */}

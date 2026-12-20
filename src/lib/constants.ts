@@ -13,6 +13,8 @@ export const ROLL_BROADCAST_CHANNEL = `${PLUGIN_ID}/roll`;
 export const SECRET_ROLL_CHANNEL = `${PLUGIN_ID}/secret_roll`;
 export const ARENA_ROLL_CHANNEL = `${PLUGIN_ID}/arena_live`;
 export const ROLL_LANDED_CHANNEL = `${PLUGIN_ID}/roll_landed`;
+export const DOWNED_BROADCAST_CHANNEL = `${PLUGIN_ID}/downed_event`;
+export const DOWNED_MODAL_ID = `${PLUGIN_ID}/downed_modal`;
 export const ROOM_LOG_META_KEY = `${PLUGIN_ID}/roll_log`;
 export const PLAYER_LAST_ROLL_META_KEY = `${PLUGIN_ID}/last_roll`;
 export const TOKEN_VITALS_META_KEY = `${PLUGIN_ID}/vitals`;
@@ -142,6 +144,7 @@ export const DEFAULT_BUFFS: CombatBuffs = {
   guidance: false,
   huntersMark: false,
   rage: false,
+  rageBonus: 2,
   inspiration: false,
 };
 

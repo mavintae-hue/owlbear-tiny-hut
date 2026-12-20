@@ -251,10 +251,13 @@ export function upsertObrTokenVitals(vitals: TokenVitals): Promise<void> {
         );
       }
 
-      // 4) Centered HP (+Temp) text overlaying the bar
-      const hpText = `${clean.hp}/${clean.maxHp}${
-        clean.tempHp > 0 ? ` (+${clean.tempHp})` : ""
-      }`;
+      // 4) Centered HP (+Temp) text overlaying the bar (shows DOWNED when 0 HP!)
+      const hpText =
+        clean.hp <= 0
+          ? "DOWNED · 0 HP"
+          : `${clean.hp}/${clean.maxHp}${
+              clean.tempHp > 0 ? ` (+${clean.tempHp})` : ""
+            }`;
       newItems.push(
         buildText()
           .plainText(hpText)

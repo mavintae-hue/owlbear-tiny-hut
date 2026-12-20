@@ -8,7 +8,7 @@ import {
   HEALTH_BAR_THEMES,
   TOKEN_VITALS_META_KEY,
 } from "@/lib/constants";
-import { waitForObrReady } from "@/lib/obrSync";
+import { broadcastDownedEvent, waitForObrReady } from "@/lib/obrSync";
 import {
   applyDamageWithTempHp,
   applyHealing,
@@ -103,8 +103,30 @@ export default function TokenVitalsEmbed() {
   };
 
   const commit = async (next: TokenVitals) => {
+    const prevHp = vitals?.hp ?? next.hp;
     setVitals(next);
     await upsertObrTokenVitals(next);
+
+    // Trigger room-wide DOWNED / REVIVED animation if crossing 0 HP on the map token!
+    if (prevHp > 0 && next.hp === 0) {
+      void broadcastDownedEvent({
+        id: `down-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        characterName: next.name,
+        imageUrl: next.imageUrl,
+        status: "downed",
+        actorName: next.name,
+        timestamp: Date.now(),
+      });
+    } else if (prevHp === 0 && next.hp > 0) {
+      void broadcastDownedEvent({
+        id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        characterName: next.name,
+        imageUrl: next.imageUrl,
+        status: "revived",
+        actorName: next.name,
+        timestamp: Date.now(),
+      });
+    }
   };
 
   if (loading) {

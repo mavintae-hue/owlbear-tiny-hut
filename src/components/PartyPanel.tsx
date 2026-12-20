@@ -114,6 +114,11 @@ export default function PartyPanel({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h3 className="truncate text-sm font-bold text-[#F5ECD7]">{v.name}</h3>
+                {v.hp <= 0 && (
+                  <span className="animate-pulse rounded bg-[#C82828] px-1.5 py-0.5 text-[9px] font-black tracking-wide text-white">
+                    DOWNED
+                  </span>
+                )}
                 {isMine && (
                   <span className="rounded bg-[#D9A441]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#D9A441]">
                     You

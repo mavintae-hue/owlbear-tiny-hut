@@ -4,13 +4,15 @@ import OBR from "@owlbear-rodeo/sdk";
 import {
   ARENA_MODAL_ID,
   ARENA_ROLL_CHANNEL,
+  DOWNED_BROADCAST_CHANNEL,
+  DOWNED_MODAL_ID,
   PLAYER_LAST_ROLL_META_KEY,
   ROLL_BROADCAST_CHANNEL,
   ROLL_LANDED_CHANNEL,
   ROOM_LOG_META_KEY,
   SECRET_ROLL_CHANNEL,
 } from "./constants";
-import { RollPayload } from "./types";
+import { DownedEvent, RollPayload } from "./types";
 
 export interface ObrIdentity {
   transport: "owlbear" | "local";
@@ -66,7 +68,7 @@ export async function waitForObrReady(timeoutMs = 4000): Promise<boolean> {
   ]);
 }
 
-export function encodePayloadForUrl(payload: RollPayload): string {
+export function encodeJsonForUrl<T>(payload: T): string {
   const json = JSON.stringify(payload);
   const bytes = new TextEncoder().encode(json);
   let bin = "";
@@ -76,7 +78,7 @@ export function encodePayloadForUrl(payload: RollPayload): string {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-export function decodePayloadFromUrl(encoded: string): RollPayload | null {
+export function decodeJsonFromUrl<T>(encoded: string): T | null {
   try {
     const padded = encoded.replace(/-/g, "+").replace(/_/g, "/");
     const bin = atob(padded);
@@ -85,10 +87,18 @@ export function decodePayloadFromUrl(encoded: string): RollPayload | null {
       bytes[i] = bin.charCodeAt(i);
     }
     const json = new TextDecoder().decode(bytes);
-    return JSON.parse(json) as RollPayload;
+    return JSON.parse(json) as T;
   } catch {
     return null;
   }
+}
+
+export function encodePayloadForUrl(payload: RollPayload): string {
+  return encodeJsonForUrl(payload);
+}
+
+export function decodePayloadFromUrl(encoded: string): RollPayload | null {
+  return decodeJsonFromUrl<RollPayload>(encoded);
 }
 
 export function formatNotificationText(p: RollPayload): string {
@@ -370,6 +380,49 @@ export async function openArenaModalInObr(payload: RollPayload): Promise<void> {
 export async function closeArenaModalInObr(): Promise<void> {
   try {
     await OBR.modal.close(ARENA_MODAL_ID);
+  } catch {
+    // ignore
+  }
+}
+
+export async function broadcastDownedEvent(event: DownedEvent): Promise<void> {
+  const ready = await waitForObrReady(2000);
+  if (ready) {
+    try {
+      await OBR.broadcast.sendMessage(DOWNED_BROADCAST_CHANNEL, event, {
+        destination: "ALL",
+      });
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+    try {
+      const bc = new BroadcastChannel(LOCAL_BC_NAME);
+      bc.postMessage({ type: "downed", event });
+      bc.close();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function openDownedModalInObr(event: DownedEvent): Promise<void> {
+  const encoded = encodeJsonForUrl(event);
+  await OBR.modal.open({
+    id: DOWNED_MODAL_ID,
+    url: `/downed?d=${encodeURIComponent(encoded)}`,
+    fullScreen: true,
+    hideBackdrop: true,
+    hidePaper: true,
+    disablePointerEvents: true,
+  });
+}
+
+export async function closeDownedModalInObr(): Promise<void> {
+  try {
+    await OBR.modal.close(DOWNED_MODAL_ID);
   } catch {
     // ignore
   }

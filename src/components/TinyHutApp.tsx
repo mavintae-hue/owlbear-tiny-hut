@@ -14,8 +14,11 @@ import {
   Sparkles,
   Swords,
   Users,
+  X,
 } from "lucide-react";
 import DiceArenaView from "./DiceArenaView";
+import DownedOverlay from "./DownedOverlay";
+import InspirationIcon from "./InspirationIcon";
 import LogAndStylePanel from "./LogAndStylePanel";
 import PartyPanel from "./PartyPanel";
 import PresetsPanel from "./PresetsPanel";
@@ -33,6 +36,7 @@ import {
   RollerIdentity,
 } from "@/lib/diceEngine";
 import {
+  broadcastDownedEvent,
   claimRollDisplayLock,
   connectTinyHut,
   ObrIdentity,
@@ -60,9 +64,9 @@ import {
 } from "@/lib/tokenSync";
 import {
   ActionPreset,
-  CombatBuffs,
   DeathSaves,
   DieSides,
+  DownedEvent,
   ExportBundle,
   HitMode,
   ParsedCharacter,
@@ -71,7 +75,7 @@ import {
   UserSettings,
 } from "@/lib/types";
 
-type TabId = "presets" | "quick" | "sheet" | "party" | "log";
+type TabId = "presets" | "sheet" | "party" | "log";
 
 export default function TinyHutApp() {
   const [isReady, setIsReady] = useState(false);
@@ -92,13 +96,16 @@ export default function TinyHutApp() {
   const [secretLogs, setSecretLogs] = useState<RollPayload[]>([]);
   const [partyVitals, setPartyVitals] = useState<TokenVitals[]>(() => readLocalPartyVitals());
   const [activeTab, setActiveTab] = useState<TabId>("presets");
+  const [quickOpen, setQuickOpen] = useState(false);
 
   const [rollingNow, setRollingNow] = useState<RollPayload | null>(null);
   const [latestRoll, setLatestRoll] = useState<RollPayload | null>(null);
   const [standaloneOverlay, setStandaloneOverlay] = useState<RollPayload | null>(null);
+  const [standaloneDowned, setStandaloneDowned] = useState<DownedEvent | null>(null);
 
   const connRef = useRef<TinyHutConnection | null>(null);
   const overlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const downedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fallbackRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsRef = useRef<UserSettings>(settings);
   const characterRef = useRef<ParsedCharacter | null>(character);
@@ -111,43 +118,92 @@ export default function TinyHutApp() {
     characterRef.current = character;
   }, [character]);
 
-  const revealSettledRoll = useCallback((payload: RollPayload) => {
-    if (fallbackRevealTimerRef.current) {
-      clearTimeout(fallbackRevealTimerRef.current);
-      fallbackRevealTimerRef.current = null;
-    }
-    setRollingNow((cur) => (cur?.id === payload.id ? null : cur));
-    setLatestRoll(payload);
-
-    if (payload.isSecret) {
-      setSecretLogs((prev) =>
-        prev.some((r) => r.id === payload.id) ? prev : [payload, ...prev].slice(0, 15)
-      );
-    } else {
-      setPublicLogs((prev) =>
-        prev.some((r) => r.id === payload.id) ? prev : [payload, ...prev].slice(0, 25)
-      );
-    }
-
-    if (payload.kind === "death_save" && payload.deathSaveOutcome) {
-      setSettings((prev) => {
-        const ds = { ...prev.deathSaves };
-        if (payload.deathSaveOutcome === "revive") {
-          ds.successes = 0;
-          ds.failures = 0;
-        } else if (payload.deathSaveOutcome === "success") {
-          ds.successes = Math.min(3, ds.successes + 1);
-        } else if (payload.deathSaveOutcome === "fail") {
-          ds.failures = Math.min(3, ds.failures + 1);
-        } else if (payload.deathSaveOutcome === "crit_fail") {
-          ds.failures = Math.min(3, ds.failures + 2);
+  const emitDownedTransition = useCallback(
+    (name: string, prevHp: number, nextHp: number, imageUrl?: string) => {
+      if (prevHp > 0 && nextHp === 0) {
+        const evt: DownedEvent = {
+          id: `down-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          characterName: name,
+          imageUrl,
+          status: "downed",
+          actorName: name,
+          timestamp: Date.now(),
+        };
+        void broadcastDownedEvent(evt);
+        if (connRef.current?.identity.transport !== "owlbear") {
+          setStandaloneDowned(evt);
+          if (downedTimerRef.current) clearTimeout(downedTimerRef.current);
+          downedTimerRef.current = setTimeout(() => setStandaloneDowned(null), 4200);
         }
-        const next = { ...prev, deathSaves: ds };
-        saveSettings(next);
-        return next;
-      });
-    }
-  }, []);
+      } else if (prevHp === 0 && nextHp > 0) {
+        const evt: DownedEvent = {
+          id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          characterName: name,
+          imageUrl,
+          status: "revived",
+          actorName: name,
+          timestamp: Date.now(),
+        };
+        void broadcastDownedEvent(evt);
+        if (connRef.current?.identity.transport !== "owlbear") {
+          setStandaloneDowned(evt);
+          if (downedTimerRef.current) clearTimeout(downedTimerRef.current);
+          downedTimerRef.current = setTimeout(() => setStandaloneDowned(null), 4200);
+        }
+      }
+    },
+    []
+  );
+
+  const revealSettledRoll = useCallback(
+    (payload: RollPayload) => {
+      if (fallbackRevealTimerRef.current) {
+        clearTimeout(fallbackRevealTimerRef.current);
+        fallbackRevealTimerRef.current = null;
+      }
+      setRollingNow((cur) => (cur?.id === payload.id ? null : cur));
+      setLatestRoll(payload);
+
+      if (payload.isSecret) {
+        setSecretLogs((prev) =>
+          prev.some((r) => r.id === payload.id) ? prev : [payload, ...prev].slice(0, 15)
+        );
+      } else {
+        setPublicLogs((prev) =>
+          prev.some((r) => r.id === payload.id) ? prev : [payload, ...prev].slice(0, 25)
+        );
+      }
+
+      if (payload.kind === "death_save" && payload.deathSaveOutcome) {
+        setSettings((prev) => {
+          const ds = { ...prev.deathSaves };
+          if (payload.deathSaveOutcome === "revive") {
+            ds.successes = 0;
+            ds.failures = 0;
+          } else if (payload.deathSaveOutcome === "success") {
+            ds.successes = Math.min(3, ds.successes + 1);
+          } else if (payload.deathSaveOutcome === "fail") {
+            ds.failures = Math.min(3, ds.failures + 1);
+          } else if (payload.deathSaveOutcome === "crit_fail") {
+            ds.failures = Math.min(3, ds.failures + 2);
+          }
+          const next = { ...prev, deathSaves: ds };
+          saveSettings(next);
+          return next;
+        });
+
+        // Nat 20 Death Save -> Regain 1 HP and broadcast Revived celebration!
+        if (payload.deathSaveOutcome === "revive" && characterRef.current) {
+          const prevHp = characterRef.current.hpCurrent;
+          const revivedChar = { ...characterRef.current, hpCurrent: 1 };
+          setCharacter(revivedChar);
+          saveCharacter(revivedChar);
+          emitDownedTransition(revivedChar.name, prevHp, 1);
+        }
+      }
+    },
+    [emitDownedTransition]
+  );
 
   const triggerStandaloneOverlay = useCallback(
     (payload: RollPayload) => {
@@ -261,6 +317,7 @@ export default function TinyHutApp() {
     return () => {
       cancelled = true;
       if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
+      if (downedTimerRef.current) clearTimeout(downedTimerRef.current);
       if (fallbackRevealTimerRef.current) clearTimeout(fallbackRevealTimerRef.current);
       unsubSceneItems?.();
       connRef.current?.destroy();
@@ -400,11 +457,6 @@ export default function TinyHutApp() {
     });
   };
 
-  const handleCharacterLoaded = (next: ParsedCharacter | null) => {
-    setCharacter(next);
-    saveCharacter(next);
-  };
-
   const handleUpdateSettings = (patch: Partial<UserSettings>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
@@ -413,9 +465,26 @@ export default function TinyHutApp() {
     });
   };
 
-  const handleToggleBuff = (key: keyof CombatBuffs) => {
+  const handleCharacterLoaded = (next: ParsedCharacter | null) => {
+    setCharacter(next);
+    saveCharacter(next);
+    // Auto-adjust Spell Slots from uploaded PDF sheet!
+    if (next?.spellSlots) {
+      handleUpdateSettings({ spellSlots: next.spellSlots });
+    }
+  };
+
+  const handleToggleBuff = (
+    key: "bless" | "guidance" | "huntersMark" | "rage" | "inspiration"
+  ) => {
     handleUpdateSettings({
       buffs: { ...settings.buffs, [key]: !settings.buffs[key] },
+    });
+  };
+
+  const handleSetRageBonus = (bonus: 1 | 2 | 3 | 4) => {
+    handleUpdateSettings({
+      buffs: { ...settings.buffs, rageBonus: bonus },
     });
   };
 
@@ -436,6 +505,7 @@ export default function TinyHutApp() {
 
   const handleAdjustMyHp = (amount: number, isDamage: boolean) => {
     if (!character) return;
+    const prevHp = character.hpCurrent;
     const pseudo: TokenVitals = {
       tokenId: settings.linkedTokenId ?? "self",
       name: character.name,
@@ -457,6 +527,11 @@ export default function TinyHutApp() {
     setCharacter(nextChar);
     saveCharacter(nextChar);
     pushMyVitalsToLinkedToken(nextChar);
+
+    if (prevHp === 0 && nextChar.hpCurrent > 0) {
+      handleUpdateSettings({ deathSaves: { successes: 0, failures: 0 } });
+    }
+    emitDownedTransition(nextChar.name, prevHp, nextChar.hpCurrent);
   };
 
   const handleSetMyTempHp = (tempHp: number) => {
@@ -502,6 +577,7 @@ export default function TinyHutApp() {
       spellSlots: resetSlots,
     });
     if (character) {
+      const prevHp = character.hpCurrent;
       const healed: ParsedCharacter = {
         ...character,
         hpCurrent: character.hpMax,
@@ -510,6 +586,7 @@ export default function TinyHutApp() {
       setCharacter(healed);
       saveCharacter(healed);
       pushMyVitalsToLinkedToken(healed);
+      emitDownedTransition(healed.name, prevHp, healed.hpCurrent);
     }
   };
 
@@ -556,8 +633,12 @@ export default function TinyHutApp() {
   };
 
   const handleUpdateTokenVitals = (next: TokenVitals) => {
-    setPartyVitals((prev) => prev.map((v) => (v.tokenId === next.tokenId ? next : v)));
+    const prev = partyVitals.find((v) => v.tokenId === next.tokenId);
+    const prevHp = prev?.hp ?? next.hp;
+
+    setPartyVitals((list) => list.map((v) => (v.tokenId === next.tokenId ? next : v)));
     void upsertObrTokenVitals(next);
+
     if (next.tokenId === settings.linkedTokenId && character) {
       const synced: ParsedCharacter = {
         ...character,
@@ -569,6 +650,9 @@ export default function TinyHutApp() {
       setCharacter(synced);
       saveCharacter(synced);
     }
+
+    // Broadcast dramatic room-wide DOWNED / REVIVED animation whenever any character hits 0 HP!
+    emitDownedTransition(next.name, prevHp, next.hp, next.imageUrl);
   };
 
   const handleUnlinkToken = (tokenId: string) => {
@@ -624,7 +708,13 @@ export default function TinyHutApp() {
       latestRoll.kind === "hit_adv" ||
       latestRoll.kind === "hit_disadv");
 
-  const activeBuffCount = Object.values(settings.buffs).filter(Boolean).length;
+  const activeBuffCount = [
+    settings.buffs.bless,
+    settings.buffs.guidance,
+    settings.buffs.huntersMark,
+    settings.buffs.rage,
+    settings.buffs.inspiration,
+  ].filter(Boolean).length;
 
   return (
     <div className="dnd-shell-bg min-h-screen pb-16 text-[#F5ECD7]">
@@ -633,6 +723,10 @@ export default function TinyHutApp() {
           payload={standaloneOverlay}
           onRollLanded={handleStandaloneLanded}
         />
+      )}
+
+      {identity.transport === "local" && standaloneDowned && (
+        <DownedOverlay event={standaloneDowned} />
       )}
 
       {/* Sticky D&D Crimson-Gold Grimoire Header */}
@@ -680,40 +774,61 @@ export default function TinyHutApp() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleUpdateSettings({ secretMode: !settings.secretMode })}
-            title="Toggle GM Secret Roll (rolls privately on your screen only)"
-            className={[
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors",
-              settings.secretMode
-                ? "border-[#A78BFA] bg-[#7C3AED]/28 text-[#DDD6FE]"
-                : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#D9A441]/50 hover:text-[#F5ECD7]",
-            ].join(" ")}
-          >
-            {settings.secretMode ? (
-              <>
-                <EyeOff className="h-3.5 w-3.5 text-[#DDD6FE]" />
-                <span>Secret Roll</span>
-              </>
-            ) : (
-              <>
-                <Eye className="h-3.5 w-3.5 text-[#D9A441]" />
-                <span>Public</span>
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-1.5">
+            {/* Ornate Heroic Inspiration Emblem Button in Header */}
+            <button
+              type="button"
+              onClick={() => handleToggleBuff("inspiration")}
+              aria-label="Toggle Heroic Inspiration"
+              title={
+                settings.buffs.inspiration
+                  ? "Heroic Inspiration Active (click to spend)"
+                  : "Grant Heroic Inspiration"
+              }
+              className={[
+                "inline-flex items-center justify-center rounded-full border p-1 transition-all",
+                settings.buffs.inspiration
+                  ? "border-[#FACC15] bg-[#D9A441]/25 shadow-sm"
+                  : "border-[#3E2F25] bg-[#1C1614] hover:border-[#D9A441]/60",
+              ].join(" ")}
+            >
+              <InspirationIcon active={settings.buffs.inspiration} className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleUpdateSettings({ secretMode: !settings.secretMode })}
+              title="Toggle GM Secret Roll (rolls privately on your screen only)"
+              className={[
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors",
+                settings.secretMode
+                  ? "border-[#A78BFA] bg-[#7C3AED]/28 text-[#DDD6FE]"
+                  : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#D9A441]/50 hover:text-[#F5ECD7]",
+              ].join(" ")}
+            >
+              {settings.secretMode ? (
+                <>
+                  <EyeOff className="h-3.5 w-3.5 text-[#DDD6FE]" />
+                  <span>Secret</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3.5 w-3.5 text-[#D9A441]" />
+                  <span>Public</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
-        {/* 5-Tab Bar */}
+        {/* Clean 4-Tab Bar (Quick Roll is now a sleek floating icon!) */}
         <nav
           aria-label="Sections"
-          className="mx-auto grid max-w-5xl grid-cols-5 border-t border-[#3E2F25] lg:hidden"
+          className="mx-auto grid max-w-5xl grid-cols-4 border-t border-[#3E2F25] lg:hidden"
         >
           {(
             [
               ["presets", "Actions", Swords],
-              ["quick", "Quick", Dices],
               ["sheet", "Sheet", FileText],
               ["party", "Party", Users],
               ["log", "Log", ScrollText],
@@ -724,7 +839,7 @@ export default function TinyHutApp() {
               type="button"
               onClick={() => setActiveTab(id)}
               className={[
-                "flex items-center justify-center gap-1 py-2 text-[11px] font-bold transition-colors",
+                "flex items-center justify-center gap-1.5 py-2 text-[11px] font-bold transition-colors",
                 activeTab === id
                   ? "border-b-2 border-[#D9A441] bg-[#9E1B1B]/20 text-[#F5ECD7]"
                   : "text-[#B5A48B] hover:text-[#F5ECD7]",
@@ -915,6 +1030,7 @@ export default function TinyHutApp() {
                   globalHitMode={settings.globalHitMode}
                   buffs={settings.buffs}
                   onToggleBuff={handleToggleBuff}
+                  onSetRageBonus={handleSetRageBonus}
                   onRollHit={(preset, mode) =>
                     void executeRoll(
                       buildHitRoll(preset, mode, getRollerIdentity(), settings.buffs)
@@ -946,24 +1062,6 @@ export default function TinyHutApp() {
                   }
                   onSavePreset={handleSavePreset}
                   onDeletePreset={handleDeletePreset}
-                />
-              </div>
-
-              <div className={activeTab === "quick" ? "block" : "hidden lg:block"}>
-                <QuickRollerPanel
-                  onRollQuick={(
-                    counts: Partial<Record<DieSides, number>>,
-                    mod: number,
-                    mode: HitMode
-                  ) =>
-                    void executeRoll(
-                      buildQuickPoolRoll(counts, mod, mode, getRollerIdentity())
-                    )
-                  }
-                  onSavePoolAsPreset={(preset) => {
-                    handleSavePreset(preset);
-                    setActiveTab("presets");
-                  }}
                 />
               </div>
 
@@ -1063,7 +1161,36 @@ export default function TinyHutApp() {
         )}
       </main>
 
-      {/* Sticky Bottom Roll Mode Bar */}
+      {/* Compact Floating Quick Roll Popover Drawer */}
+      {quickOpen && (
+        <div className="fixed inset-x-3 bottom-14 z-30 mx-auto max-w-md rounded-2xl border-2 border-[#D9A441]/70 bg-[#120E0D]/98 p-3.5 shadow-2xl backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => setQuickOpen(false)}
+            aria-label="Close Quick Roll"
+            className="absolute right-3 top-3 rounded-md p-1 text-[#B5A48B] hover:bg-[#1C1614] hover:text-[#F5ECD7]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+          <QuickRollerPanel
+            onRollQuick={(
+              counts: Partial<Record<DieSides, number>>,
+              mod: number,
+              mode: HitMode
+            ) => {
+              void executeRoll(buildQuickPoolRoll(counts, mod, mode, getRollerIdentity()));
+              setQuickOpen(false);
+            }}
+            onSavePoolAsPreset={(preset) => {
+              handleSavePreset(preset);
+              setQuickOpen(false);
+              setActiveTab("presets");
+            }}
+          />
+        </div>
+      )}
+
+      {/* Sticky Bottom Roll Mode Bar + Compact Quick Roll Icon */}
       <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-[#3E2F25] bg-[#120E0D]/95 px-3 py-2 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2">
           <div className="grid flex-1 grid-cols-3 gap-1 sm:max-w-xs">
@@ -1100,9 +1227,22 @@ export default function TinyHutApp() {
                 {activeBuffCount} buff{activeBuffCount > 1 ? "s" : ""}
               </span>
             )}
-            <span className="hidden sm:inline">
-              {settings.enable3D ? "3D Dice ON" : "Instant Mode"}
-            </span>
+
+            {/* Compact Floating Quick Roll Icon Trigger */}
+            <button
+              type="button"
+              onClick={() => setQuickOpen((v) => !v)}
+              aria-label="Open Quick Roll dice pool"
+              title="Quick Mixed Dice Roll"
+              className={[
+                "inline-flex h-8 w-8 items-center justify-center rounded-full border shadow-md transition-all",
+                quickOpen
+                  ? "border-[#FACC15] bg-[#D9A441] text-[#120E0D]"
+                  : "border-[#D9A441]/70 bg-gradient-to-b from-[#B91C1C] to-[#8C1414] text-[#F5ECD7] hover:scale-105",
+              ].join(" ")}
+            >
+              <Dices className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </footer>

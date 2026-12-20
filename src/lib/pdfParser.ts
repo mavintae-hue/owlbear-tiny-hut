@@ -6,6 +6,7 @@ import {
   ParsedAction,
   ParsedCharacter,
   ParsedSpell,
+  SpellSlotsMap,
 } from "./types";
 
 if (typeof window !== "undefined") {
@@ -370,6 +371,86 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
         notes: "",
       });
     }
+  }
+
+  // --- Extract Spell Slots (1st–9th level) across ALL pages ---
+  const parsedSlots: SpellSlotsMap = {
+    1: { max: 0, used: 0 },
+    2: { max: 0, used: 0 },
+    3: { max: 0, used: 0 },
+    4: { max: 0, used: 0 },
+    5: { max: 0, used: 0 },
+    6: { max: 0, used: 0 },
+    7: { max: 0, used: 0 },
+    8: { max: 0, used: 0 },
+    9: { max: 0, used: 0 },
+  };
+  let foundAnySlots = false;
+
+  // Pattern A: D&D Beyond PDF fields `spellSlotHeader1`..`spellSlotHeader9` (e.g. "4 Slots OOOO")
+  // or classic 5e fillable PDF fields `SlotsTotal 19` (Lv 1) .. `SlotsTotal 27` (Lv 9)
+  for (let lvl = 1; lvl <= 9; lvl++) {
+    const rawHeader =
+      spellMap.get(`spellSlotHeader${lvl}`) ||
+      spellMap.get(`spellSlotHeader ${lvl}`) ||
+      spellMap.get(`spellSlots${lvl}`) ||
+      spellMap.get(`SlotsTotal ${18 + lvl}`) ||
+      spellMap.get(`SlotsTotal${18 + lvl}`) ||
+      "";
+    if (rawHeader) {
+      const slotNumMatch = rawHeader.match(/(\d+)\s*slot/i) || rawHeader.match(/^(\d+)$/);
+      const circleCount = (rawHeader.match(/[O○●☐]/g) || []).length;
+      const maxSlots = slotNumMatch
+        ? parseInt(slotNumMatch[1], 10)
+        : circleCount > 0
+        ? circleCount
+        : 0;
+      if (maxSlots > 0 && maxSlots <= 9) {
+        parsedSlots[lvl] = { max: maxSlots, used: 0 };
+        foundAnySlots = true;
+      }
+    }
+  }
+
+  // Pattern B: D&D Beyond spellHeader0..N pairs containing "1st Level ... 4 Slots"
+  if (!foundAnySlots) {
+    for (const [key, val] of spellMap.entries()) {
+      if (!/^spell(?:Header|SlotHeader)\d+$/i.test(key)) continue;
+      const lvlM = val.match(/([1-9])(?:st|nd|rd|th)?\s*level/i);
+      const slotM = val.match(/(\d+)\s*slot/i);
+      if (lvlM && slotM) {
+        const lvl = parseInt(lvlM[1], 10);
+        const max = Math.min(9, parseInt(slotM[1], 10));
+        if (lvl >= 1 && lvl <= 9 && max > 0) {
+          parsedSlots[lvl] = { max, used: 0 };
+          foundAnySlots = true;
+        }
+      }
+    }
+  }
+
+  // Pattern C: Page text fallback ("1ST LEVEL ... 4 Slots" / "LEVEL 2 ... 3 Slots")
+  if (!foundAnySlots) {
+    const joinedText = allPagesText.join(" ");
+    for (let lvl = 1; lvl <= 9; lvl++) {
+      const ord = lvl === 1 ? "1st" : lvl === 2 ? "2nd" : lvl === 3 ? "3rd" : `${lvl}th`;
+      const rx = new RegExp(
+        `(?:${ord}\\s+level|level\\s+${lvl})[^\\n]{0,40}?(\\d+)\\s+slots?`,
+        "i"
+      );
+      const m = joinedText.match(rx);
+      if (m) {
+        const max = Math.min(9, parseInt(m[1], 10));
+        if (max > 0) {
+          parsedSlots[lvl] = { max, used: 0 };
+          foundAnySlots = true;
+        }
+      }
+    }
+  }
+
+  if (foundAnySlots) {
+    result.spellSlots = parsedSlots;
   }
 
   // --- Skills ---

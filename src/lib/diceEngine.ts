@@ -167,8 +167,9 @@ function rollDamageInternal(
 
   let flatMod = preset.flatModifier;
   if (buffs.rage && preset.hasHit) {
-    flatMod += 2;
-    buffLabels.push("Rage +2");
+    const rb = buffs.rageBonus ?? 2;
+    flatMod += rb;
+    buffLabels.push(`Rage +${rb}`);
   }
 
   const breakdowns: RollGroupBreakdown[] = [];

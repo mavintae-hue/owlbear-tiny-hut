@@ -84,7 +84,13 @@ export function loadSettings(): UserSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
-      buffs: { ...DEFAULT_BUFFS, ...(parsed.buffs ?? {}) },
+      buffs: {
+        ...DEFAULT_BUFFS,
+        ...(parsed.buffs ?? {}),
+        rageBonus: ([1, 2, 3, 4].includes(Number(parsed.buffs?.rageBonus))
+          ? Number(parsed.buffs?.rageBonus)
+          : 2) as 1 | 2 | 3 | 4,
+      },
       deathSaves: {
         successes: parsed.deathSaves?.successes ?? 0,
         failures: parsed.deathSaves?.failures ?? 0,

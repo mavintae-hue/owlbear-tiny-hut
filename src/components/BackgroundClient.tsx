@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import OBR from "@owlbear-rodeo/sdk";
 import {
+  DOWNED_BROADCAST_CHANNEL,
   PLAYER_LAST_ROLL_META_KEY,
   ROLL_BROADCAST_CHANNEL,
   ROLL_LANDED_CHANNEL,
@@ -12,13 +13,15 @@ import {
 import {
   claimRollDisplayLock,
   closeArenaModalInObr,
+  closeDownedModalInObr,
   formatNotificationText,
   openArenaModalInObr,
+  openDownedModalInObr,
   persistRollToObrRoomLog,
   waitForObrReady,
 } from "@/lib/obrSync";
 import { loadSettings } from "@/lib/storage";
-import { RollPayload } from "@/lib/types";
+import { DownedEvent, RollPayload } from "@/lib/types";
 
 /**
  * Persistent Owlbear Rodeo background listener (manifest.json -> background_url).
@@ -31,11 +34,14 @@ export default function BackgroundClient() {
     let unsubSecret: (() => void) | null = null;
     let unsubParty: (() => void) | null = null;
     let unsubLanded: (() => void) | null = null;
+    let unsubDowned: (() => void) | null = null;
     let closeTimer: ReturnType<typeof setTimeout> | null = null;
+    let downedCloseTimer: ReturnType<typeof setTimeout> | null = null;
     let fallbackNotifTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
 
     const seenRollIds = new Set<string>();
+    const seenDownedIds = new Set<string>();
     const notifiedRollIds = new Set<string>();
     const pendingNotifPayloads = new Map<string, RollPayload>();
 
@@ -156,6 +162,30 @@ export default function BackgroundClient() {
           void closeArenaModalInObr();
         }, 3400);
       });
+
+      // Room-wide DOWNED (0 HP) / REVIVED dramatic overlay!
+      unsubDowned = OBR.broadcast.onMessage(DOWNED_BROADCAST_CHANNEL, (ev) => {
+        const evt = ev.data as DownedEvent | undefined;
+        if (!evt?.id || seenDownedIds.has(evt.id)) return;
+        seenDownedIds.add(evt.id);
+
+        void openDownedModalInObr(evt);
+        try {
+          void OBR.notification.show(
+            evt.status === "downed"
+              ? `${evt.characterName} dropped to 0 HP — Making Death Saves!`
+              : `${evt.characterName} is back in the fight!`,
+            evt.status === "downed" ? "ERROR" : "SUCCESS"
+          );
+        } catch {
+          // ignore
+        }
+
+        if (downedCloseTimer) clearTimeout(downedCloseTimer);
+        downedCloseTimer = setTimeout(() => {
+          void closeDownedModalInObr();
+        }, 4200);
+      });
     };
 
     void start();
@@ -163,11 +193,13 @@ export default function BackgroundClient() {
     return () => {
       cancelled = true;
       if (closeTimer) clearTimeout(closeTimer);
+      if (downedCloseTimer) clearTimeout(downedCloseTimer);
       if (fallbackNotifTimer) clearTimeout(fallbackNotifTimer);
       unsubPublic?.();
       unsubSecret?.();
       unsubParty?.();
       unsubLanded?.();
+      unsubDowned?.();
     };
   }, []);
 
