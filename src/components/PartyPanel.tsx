@@ -159,7 +159,7 @@ export default function PartyPanel({
                   })
                 }
                 aria-label={`${v.name} AC`}
-                className="w-7 bg-transparent text-center focus:outline-none"
+                className="w-8 bg-transparent text-center focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
             </label>
 
