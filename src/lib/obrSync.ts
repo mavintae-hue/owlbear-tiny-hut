@@ -207,9 +207,6 @@ export async function connectTinyHut(callbacks: {
       if (!payload?.id || seenRollIds.has(payload.id)) return;
       seenRollIds.add(payload.id);
       callbacks.onIncomingRoll(payload);
-      if (identity.role === "GM" && !payload.isSecret) {
-        void persistRollToObrRoomLog(payload);
-      }
     };
 
     const unsubMeta = OBR.room.onMetadataChange((meta) => {
@@ -279,11 +276,7 @@ export async function connectTinyHut(callbacks: {
         } catch {
           // ignore
         }
-
-        // 3. If GM, persist directly into shared room Roll Log
-        if (identity.role === "GM") {
-          void persistRollToObrRoomLog(payload);
-        }
+        // NOTE: Room Roll Log persistence happens strictly AFTER 3D dice stop (in BackgroundClient on ROLL_LANDED_CHANNEL).
       },
       clearPublicLogs: async () => {
         await OBR.room.setMetadata({ [ROOM_LOG_META_KEY]: [] });
@@ -340,12 +333,7 @@ export async function connectTinyHut(callbacks: {
     identity,
     initialLogs,
     dispatchRoll: async (payload) => {
-      pushPopupRollLogHistory(payload);
-      if (!payload.isSecret) {
-        const next = [payload, ...readLocalLogs().filter((r) => r.id !== payload.id)].slice(0, 25);
-        writeLocalLogs(next);
-        bc?.postMessage({ type: "roll", payload });
-      }
+      // Standalone mode: trigger 3D dice overlay first; log & popup history are recorded strictly after landing!
       callbacks.onIncomingRoll(payload);
     },
     clearPublicLogs: async () => {
@@ -514,38 +502,11 @@ export async function closeRollLogPopoverInObr(): Promise<void> {
 }
 
 /**
- * Dispatch a roll from secondary routes (/combat-cutin, /combat-bar) through the exact same
- * 3D dice (/arena), Room Roll Log, and D&D Popup Roll Log (/roll-log) pipeline as normal rolls.
+ * Record a settled roll into standalone local logs + popup roll log history.
+ * MUST be called strictly AFTER the 3D dice have stopped rolling.
  */
-export async function dispatchExternalRoll(
-  payload: RollPayload,
-  transport: "owlbear" | "local",
-  isGm: boolean
-): Promise<void> {
+export function recordSettledLocalRoll(payload: RollPayload): void {
   pushPopupRollLogHistory(payload);
-
-  if (transport === "owlbear" && OBR.isAvailable && OBR.isReady) {
-    try {
-      await OBR.broadcast.sendMessage(ROLL_BROADCAST_CHANNEL, payload, {
-        destination: "ALL",
-      });
-    } catch {
-      // ignore
-    }
-    try {
-      await OBR.player.setMetadata({
-        [PLAYER_LAST_ROLL_META_KEY]: payload,
-      });
-    } catch {
-      // ignore
-    }
-    if (isGm && !payload.isSecret) {
-      void persistRollToObrRoomLog(payload);
-    }
-    return;
-  }
-
-  // Standalone browser mode: mirror into local Roll Log + BroadcastChannel
   if (!payload.isSecret) {
     const next = [
       payload,
@@ -560,6 +521,74 @@ export async function dispatchExternalRoll(
       } catch {
         // ignore
       }
+    }
+  }
+}
+
+/**
+ * Wait until the 3D dice for `rollId` have stopped rolling (ROLL_LANDED_CHANNEL in OBR),
+ * with a safety timeout so WebGL errors or disabled 3D never stall combat.
+ */
+export function waitForRollLanded(
+  rollId: string,
+  transport: "owlbear" | "local",
+  enable3D: boolean,
+  fallbackMs = 3600
+): Promise<void> {
+  if (!enable3D) {
+    return new Promise((resolve) => setTimeout(resolve, 420));
+  }
+
+  if (transport === "owlbear" && OBR.isAvailable && OBR.isReady) {
+    return new Promise((resolve) => {
+      let done = false;
+      let unsub: (() => void) | null = null;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        unsub?.();
+        resolve();
+      };
+      const timer = setTimeout(finish, fallbackMs);
+      try {
+        unsub = OBR.broadcast.onMessage(ROLL_LANDED_CHANNEL, (ev) => {
+          const landed = ev.data as RollPayload | undefined;
+          if (landed?.id === rollId) finish();
+        });
+      } catch {
+        // fallback to timer
+      }
+    });
+  }
+
+  // Standalone preview (secondary route without /arena): brief tumble delay before revealing
+  return new Promise((resolve) => setTimeout(resolve, 750));
+}
+
+/**
+ * Dispatch a roll from secondary routes (/combat-cutin, /combat-bar) to trigger 3D dice (/arena).
+ * Room Roll Log & Popup Roll Log are recorded strictly AFTER dice stop (via BackgroundClient in OBR,
+ * or via `recordSettledLocalRoll` after `waitForRollLanded` in standalone mode).
+ */
+export async function dispatchExternalRoll(
+  payload: RollPayload,
+  transport: "owlbear" | "local"
+): Promise<void> {
+  if (transport === "owlbear" && OBR.isAvailable && OBR.isReady) {
+    try {
+      await OBR.broadcast.sendMessage(ROLL_BROADCAST_CHANNEL, payload, {
+        destination: "ALL",
+      });
+    } catch {
+      // ignore
+    }
+    try {
+      await OBR.player.setMetadata({
+        [PLAYER_LAST_ROLL_META_KEY]: payload,
+      });
+    } catch {
+      // ignore
     }
   }
 }

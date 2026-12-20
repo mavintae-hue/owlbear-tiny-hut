@@ -44,6 +44,7 @@ import {
   connectTinyHut,
   ObrIdentity,
   openArenaModalInObr,
+  recordSettledLocalRoll,
   TinyHutConnection,
 } from "@/lib/obrSync";
 import {
@@ -177,6 +178,10 @@ export default function TinyHutApp() {
       }
       setRollingNow((cur) => (cur?.id === payload.id ? null : cur));
       setLatestRoll(payload);
+
+      if (connRef.current?.identity.transport !== "owlbear") {
+        recordSettledLocalRoll(payload);
+      }
 
       if (payload.isSecret) {
         setSecretLogs((prev) =>

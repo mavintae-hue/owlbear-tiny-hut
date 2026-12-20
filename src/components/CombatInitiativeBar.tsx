@@ -36,7 +36,12 @@ import {
   syncTurnToPrettySordid,
 } from "@/lib/combatSync";
 import { buildBatchInitiativeRoll } from "@/lib/diceEngine";
-import { dispatchExternalRoll, waitForObrReady } from "@/lib/obrSync";
+import {
+  dispatchExternalRoll,
+  recordSettledLocalRoll,
+  waitForObrReady,
+  waitForRollLanded,
+} from "@/lib/obrSync";
 import { playInitiativeSound, playRollSound } from "@/lib/sfx";
 import { loadSettings } from "@/lib/storage";
 import { extractVitalsFromItems } from "@/lib/tokenSync";
@@ -286,7 +291,7 @@ export default function CombatInitiativeBar() {
     void updateState({ ...state, combatants: [...state.combatants, added] });
   };
 
-  const handleAnimatedMonsterRoll = () => {
+  const handleAnimatedMonsterRoll = async () => {
     const enemies = state.combatants.filter((c) => c.isEnemy);
     if (enemies.length === 0) {
       setMonsterModalOpen(false);
@@ -296,7 +301,7 @@ export default function CombatInitiativeBar() {
     setMonsterModalOpen(false);
     playRollSound();
 
-    // Precompute final rolls + dispatch 3D dice & Roll Log entry
+    // Precompute final rolls + throw 3D dice FIRST, then wait until dice stop before revealing!
     const finalRolls = new Map<string, number>();
     const monsterRollEntries: { name: string; d20: number; bonus: number; total: number }[] = [];
     for (const e of enemies) {
@@ -319,46 +324,45 @@ export default function CombatInitiativeBar() {
       },
       "Monster Initiatives"
     );
-    void dispatchExternalRoll(monsterPayload, transport, isGm);
 
     if (rollIntervalRef.current) clearInterval(rollIntervalRef.current);
-    let ticks = 0;
-    const totalTicks = 14; // ~1.05s crisp tumbling reveal
-
-    const step = () => {
-      ticks += 1;
-      if (ticks < totalTicks) {
-        const fake: Record<string, number> = {};
-        for (const e of enemies) {
-          fake[e.id] = Math.floor(Math.random() * 20) + 1 + e.initBonus;
-        }
-        setRollingInitMap(fake);
-      } else {
-        if (rollIntervalRef.current) {
-          clearInterval(rollIntervalRef.current);
-          rollIntervalRef.current = null;
-        }
-        setRollingInitMap(null);
-        playInitiativeSound();
-        const updated = state.combatants.map((c) =>
-          finalRolls.has(c.id)
-            ? { ...c, initiative: finalRolls.get(c.id)!, hasRolled: true }
-            : c
-        );
-        void updateState(
-          {
-            ...state,
-            combatants: sortCombatants(updated),
-            turnIndex: 0,
-            updatedAt: Date.now(),
-          },
-          true
-        );
+    const tumble = () => {
+      const fake: Record<string, number> = {};
+      for (const e of enemies) {
+        fake[e.id] = Math.floor(Math.random() * 20) + 1 + e.initBonus;
       }
+      setRollingInitMap(fake);
     };
+    tumble();
+    rollIntervalRef.current = setInterval(tumble, 75);
 
-    step();
-    rollIntervalRef.current = setInterval(step, 75);
+    await dispatchExternalRoll(monsterPayload, transport);
+    await waitForRollLanded(monsterPayload.id, transport, gmSettings.enable3D);
+
+    if (rollIntervalRef.current) {
+      clearInterval(rollIntervalRef.current);
+      rollIntervalRef.current = null;
+    }
+    setRollingInitMap(null);
+    playInitiativeSound();
+    if (transport === "local") {
+      recordSettledLocalRoll(monsterPayload);
+    }
+
+    const updated = state.combatants.map((c) =>
+      finalRolls.has(c.id)
+        ? { ...c, initiative: finalRolls.get(c.id)!, hasRolled: true }
+        : c
+    );
+    await updateState(
+      {
+        ...state,
+        combatants: sortCombatants(updated),
+        turnIndex: 0,
+        updatedAt: Date.now(),
+      },
+      true
+    );
   };
 
   if (collapsed) {

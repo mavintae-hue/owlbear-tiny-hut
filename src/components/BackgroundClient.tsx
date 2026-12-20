@@ -61,10 +61,14 @@ export default function BackgroundClient() {
     const loggedRollIds = new Set<string>();
     const pendingLogPayloads = new Map<string, RollPayload>();
 
-    const showPostLandPopupLog = async (payload: RollPayload) => {
+    const showPostLandPopupLog = async (payload: RollPayload, isGmFlag: boolean) => {
       if (loggedRollIds.has(payload.id)) return;
       loggedRollIds.add(payload.id);
       pendingLogPayloads.delete(payload.id);
+      // Record to Room Roll Log strictly AFTER 3D dice stop so results are never spoiled early!
+      if (isGmFlag && !payload.isSecret) {
+        void persistRollToObrRoomLog(payload);
+      }
       await openRollLogPopoverInObr(payload);
     };
 
@@ -98,23 +102,19 @@ export default function BackgroundClient() {
       const handleRoll = async (payload: RollPayload | undefined, isSecret: boolean) => {
         if (!payload?.id || seenRollIds.has(payload.id)) return;
         seenRollIds.add(payload.id);
-
-        // GM persists every public player roll to room metadata
-        if (isGm && !isSecret && !payload.isSecret) {
-          void persistRollToObrRoomLog(payload);
-        }
+        const effectivePayload = isSecret ? { ...payload, isSecret: true } : payload;
 
         const settings = loadSettings();
         if (settings.enable3D) {
-          pendingLogPayloads.set(payload.id, payload);
-          if (claimRollDisplayLock(payload.id)) {
-            await openArenaModalInObr(payload);
+          pendingLogPayloads.set(effectivePayload.id, effectivePayload);
+          if (claimRollDisplayLock(effectivePayload.id)) {
+            await openArenaModalInObr(effectivePayload);
           }
 
           if (fallbackLogTimer) clearTimeout(fallbackLogTimer);
           fallbackLogTimer = setTimeout(() => {
-            const p = pendingLogPayloads.get(payload.id);
-            if (p) void showPostLandPopupLog(p);
+            const p = pendingLogPayloads.get(effectivePayload.id);
+            if (p) void showPostLandPopupLog(p, isGm);
           }, 3600);
 
           if (closeTimer) clearTimeout(closeTimer);
@@ -123,7 +123,7 @@ export default function BackgroundClient() {
           }, 6200);
         } else {
           setTimeout(() => {
-            void showPostLandPopupLog(payload);
+            void showPostLandPopupLog(effectivePayload, isGm);
           }, 350);
         }
       };
@@ -150,7 +150,7 @@ export default function BackgroundClient() {
       unsubLanded = OBR.broadcast.onMessage(ROLL_LANDED_CHANNEL, (ev) => {
         const landed = ev.data as RollPayload | undefined;
         if (!landed?.id) return;
-        void showPostLandPopupLog(landed);
+        void showPostLandPopupLog(landed, isGm);
         if (closeTimer) clearTimeout(closeTimer);
         closeTimer = setTimeout(() => {
           void closeArenaModalInObr();

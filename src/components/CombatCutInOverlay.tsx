@@ -16,7 +16,12 @@ import {
 } from "@/lib/combatSync";
 import { buildBatchInitiativeRoll, formatSigned } from "@/lib/diceEngine";
 import { loadSavedBanner, loadSavedPortrait } from "@/lib/imageUtils";
-import { dispatchExternalRoll, waitForObrReady } from "@/lib/obrSync";
+import {
+  dispatchExternalRoll,
+  recordSettledLocalRoll,
+  waitForObrReady,
+  waitForRollLanded,
+} from "@/lib/obrSync";
 import { playInitiativeSound, playLandSound, playRollSound } from "@/lib/sfx";
 import { loadCharacter, loadSettings } from "@/lib/storage";
 import { Combatant, CombatState } from "@/lib/types";
@@ -224,8 +229,8 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
         return;
       }
 
-      // Pre-roll all selected monsters so we fire ONE combined 3D multi-d20 dice throw
-      // + Roll Log entry while animating their staggered insertion into the lineup.
+      // Pre-roll all selected monsters, throw 3D dice FIRST, and wait until dice stop
+      // before revealing totals, recording logs, or writing Pretty Sordid!
       const preRolled = unrolledMonsters.map((mon) => {
         const d20 = Math.floor(Math.random() * 20) + 1;
         return { mon, d20, total: d20 + mon.initBonus };
@@ -249,7 +254,26 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
         },
         "Monster Initiatives"
       );
-      void dispatchExternalRoll(monsterRollPayload, transport, isGm);
+
+      // Keep monster cards visibly tumbling while the 3D dice are rolling
+      playRollSound();
+      const monTumbleInterval = setInterval(() => {
+        const fake: Record<string, number> = {};
+        for (const r of preRolled) {
+          fake[r.mon.id] = Math.floor(Math.random() * 20) + 1 + r.mon.initBonus;
+        }
+        setTumblingIds(fake);
+      }, 75);
+
+      await dispatchExternalRoll(monsterRollPayload, transport);
+      await waitForRollLanded(monsterRollPayload.id, transport, gmSettings.enable3D);
+
+      clearInterval(monTumbleInterval);
+      setTumblingIds({});
+      playLandSound();
+      if (transport === "local") {
+        recordSettledLocalRoll(monsterRollPayload);
+      }
 
       let working: CombatState = {
         ...baseState,
@@ -258,8 +282,6 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       };
 
       for (const { mon, total } of preRolled) {
-        playRollSound();
-
         const updatedList = working.combatants.map((c) =>
           c.id === mon.id ? { ...c, initiative: total, hasRolled: true } : c
         );
@@ -289,7 +311,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       await broadcastAndSave(lockedFinal, true);
       triggerLockAndFlyUp(lockedFinal);
     },
-    [broadcastAndSave, triggerLockAndFlyUp, isGm, myPlayerId, transport]
+    [broadcastAndSave, triggerLockAndFlyUp, myPlayerId, transport]
   );
 
   // Watch CombatState:
@@ -398,113 +420,140 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     (c) => !c.isEnemy && !c.hasRolled && isLocalPlayersHero(c)
   );
 
-  // Roll one or more hero combatants (with crisp 420ms tumbling animation)
-  const handleRollHeroes = (targets: Combatant[]) => {
+  // Roll one or more hero combatants: throw 3D dice FIRST, wait until dice stop, THEN record & reveal!
+  const handleRollHeroes = async (targets: Combatant[]) => {
     if (targets.length === 0) return;
 
+    const curSettings = loadSettings();
+    const rolledEntries = targets.map((t) => {
+      const bonus = getEffectiveHeroBonus(t, !isGm && targets.length === 1);
+      const d20 = Math.floor(Math.random() * 20) + 1;
+      return { id: t.id, name: t.name, d20, bonus, total: d20 + bonus };
+    });
+
+    const heroRollPayload = buildBatchInitiativeRoll(
+      rolledEntries,
+      {
+        playerId: myPlayerId,
+        playerName: rolledEntries[0].name,
+        playerColor: myPlayerColor,
+        diceColor: curSettings.diceColor || "#9b111e",
+        diceTheme: curSettings.diceTheme || "dragon",
+        isSecret: false,
+      },
+      "Party Initiatives"
+    );
+
     playRollSound();
-    let ticks = 0;
-    const interval = setInterval(() => {
-      ticks += 1;
-      if (ticks < 6) {
-        const fake: Record<string, number> = {};
-        for (const t of targets) {
-          const bonus = getEffectiveHeroBonus(t, !isGm && targets.length === 1);
-          fake[t.id] = Math.floor(Math.random() * 20) + 1 + bonus;
-        }
-        setTumblingIds(fake);
-      } else {
-        clearInterval(interval);
-        setTumblingIds({});
-        playLandSound();
-
-        const cur = stateRef.current;
-        const targetIds = new Set(targets.map((t) => t.id));
-        const rolledEntries: { name: string; d20: number; bonus: number; total: number }[] = [];
-        const updatedList = cur.combatants.map((c) => {
-          if (!targetIds.has(c.id)) return c;
-          const bonus = getEffectiveHeroBonus(c, !isGm && targets.length === 1);
-          const d20 = Math.floor(Math.random() * 20) + 1;
-          const total = d20 + bonus;
-          rolledEntries.push({ name: c.name, d20, bonus, total });
-          return { ...c, initBonus: bonus, initiative: total, hasRolled: true };
-        });
-
-        if (rolledEntries.length > 0) {
-          const curSettings = loadSettings();
-          const heroRollPayload = buildBatchInitiativeRoll(
-            rolledEntries,
-            {
-              playerId: myPlayerId,
-              playerName: rolledEntries[0].name,
-              playerColor: myPlayerColor,
-              diceColor: curSettings.diceColor || "#9b111e",
-              diceTheme: curSettings.diceTheme || "dragon",
-              isSecret: false,
-            },
-            "Party Initiatives"
-          );
-          void dispatchExternalRoll(heroRollPayload, transport, isGm);
-        }
-
-        const rolled = sortCombatants(updatedList.filter((c) => c.hasRolled));
-        const unrolled = updatedList.filter((c) => !c.hasRolled);
-        setRecentInsertedId(targets[0]?.id ?? null);
-
-        void broadcastAndSave(
-          {
-            ...cur,
-            combatants: [...rolled, ...unrolled],
-            turnIndex: 0,
-            updatedAt: Date.now(),
-          },
-          true
-        );
+    const tumbleInterval = setInterval(() => {
+      const fake: Record<string, number> = {};
+      for (const t of targets) {
+        const bonus = getEffectiveHeroBonus(t, !isGm && targets.length === 1);
+        fake[t.id] = Math.floor(Math.random() * 20) + 1 + bonus;
       }
-    }, 70);
+      setTumblingIds(fake);
+    }, 75);
+
+    await dispatchExternalRoll(heroRollPayload, transport);
+    await waitForRollLanded(heroRollPayload.id, transport, curSettings.enable3D);
+
+    clearInterval(tumbleInterval);
+    setTumblingIds({});
+    playLandSound();
+    if (transport === "local") {
+      recordSettledLocalRoll(heroRollPayload);
+    }
+
+    const cur = stateRef.current;
+    const byId = new Map(rolledEntries.map((e) => [e.id, e]));
+    const updatedList = cur.combatants.map((c) => {
+      const entry = byId.get(c.id);
+      if (!entry) return c;
+      return { ...c, initBonus: entry.bonus, initiative: entry.total, hasRolled: true };
+    });
+
+    const rolled = sortCombatants(updatedList.filter((c) => c.hasRolled));
+    const unrolled = updatedList.filter((c) => !c.hasRolled);
+    setRecentInsertedId(targets[0]?.id ?? null);
+
+    await broadcastAndSave(
+      {
+        ...cur,
+        combatants: [...rolled, ...unrolled],
+        turnIndex: 0,
+        updatedAt: cur.updatedAt + 1,
+      },
+      true
+    );
   };
 
-  // GM Force Roll remaining unrolled players (if AFK or unlinked) -> pauses in GM Monster Setup!
+  // GM Force Roll remaining unrolled players: throw 3D dice FIRST, wait until dice stop, THEN enter GM Monster Setup!
   const handleGmForceRollPlayers = async () => {
     const cur = stateRef.current;
     const unrolledHeroes = cur.combatants.filter((c) => !c.isEnemy && !c.hasRolled);
 
-    if (unrolledHeroes.length > 0) {
-      playRollSound();
+    if (unrolledHeroes.length === 0) {
+      gmMonsterPhaseSentRef.current = true;
+      setStage("gm-monsters");
+      await broadcastAndSave(
+        { ...cur, ceremonyPhase: "gm-monsters", turnIndex: 0, updatedAt: Date.now() },
+        true
+      );
+      return;
     }
 
-    const forcedEntries: { name: string; d20: number; bonus: number; total: number }[] = [];
-    const updatedList = cur.combatants.map((c) => {
-      if (c.isEnemy || c.hasRolled) return c;
+    const gmSettings = loadSettings();
+    const forcedEntries = unrolledHeroes.map((c) => {
       const d20 = Math.floor(Math.random() * 20) + 1;
-      const total = d20 + c.initBonus;
-      forcedEntries.push({ name: c.name, d20, bonus: c.initBonus, total });
-      return { ...c, initiative: total, hasRolled: true };
+      return { id: c.id, name: c.name, d20, bonus: c.initBonus, total: d20 + c.initBonus };
     });
 
-    if (forcedEntries.length > 0) {
-      const gmSettings = loadSettings();
-      const forcedPayload = buildBatchInitiativeRoll(
-        forcedEntries,
-        {
-          playerId: myPlayerId,
-          playerName: "GM · Party Init",
-          playerColor: myPlayerColor,
-          diceColor: gmSettings.diceColor || "#9b111e",
-          diceTheme: gmSettings.diceTheme || "dragon",
-          isSecret: false,
-        },
-        "Party Initiatives"
-      );
-      void dispatchExternalRoll(forcedPayload, transport, isGm);
+    const forcedPayload = buildBatchInitiativeRoll(
+      forcedEntries,
+      {
+        playerId: myPlayerId,
+        playerName: "GM · Party Init",
+        playerColor: myPlayerColor,
+        diceColor: gmSettings.diceColor || "#9b111e",
+        diceTheme: gmSettings.diceTheme || "dragon",
+        isSecret: false,
+      },
+      "Party Initiatives"
+    );
+
+    playRollSound();
+    const tumbleInterval = setInterval(() => {
+      const fake: Record<string, number> = {};
+      for (const h of unrolledHeroes) {
+        fake[h.id] = Math.floor(Math.random() * 20) + 1 + h.initBonus;
+      }
+      setTumblingIds(fake);
+    }, 75);
+
+    await dispatchExternalRoll(forcedPayload, transport);
+    await waitForRollLanded(forcedPayload.id, transport, gmSettings.enable3D);
+
+    clearInterval(tumbleInterval);
+    setTumblingIds({});
+    playLandSound();
+    if (transport === "local") {
+      recordSettledLocalRoll(forcedPayload);
     }
+
+    const latest = stateRef.current;
+    const byId = new Map(forcedEntries.map((e) => [e.id, e]));
+    const updatedList = latest.combatants.map((c) => {
+      const entry = byId.get(c.id);
+      if (!entry || c.hasRolled) return c;
+      return { ...c, initiative: entry.total, hasRolled: true };
+    });
 
     const rolled = sortCombatants(updatedList.filter((c) => c.hasRolled));
     const unrolled = updatedList.filter((c) => !c.hasRolled);
 
     gmMonsterPhaseSentRef.current = true;
     const next: CombatState = {
-      ...cur,
+      ...latest,
       combatants: [...rolled, ...unrolled],
       ceremonyPhase: "gm-monsters",
       turnIndex: 0,
