@@ -3,18 +3,14 @@
 import React, { useEffect, useState } from "react";
 import OBR, { Image, Item } from "@owlbear-rodeo/sdk";
 import { Heart, Link2, Minus, Plus, Shield, Sparkles } from "lucide-react";
-import {
-  HEALTH_BAR_THEME_LIST,
-  HEALTH_BAR_THEMES,
-  TOKEN_VITALS_META_KEY,
-} from "@/lib/constants";
+import { TOKEN_VITALS_META_KEY } from "@/lib/constants";
 import { broadcastDownedEvent, waitForObrReady } from "@/lib/obrSync";
 import {
   applyDamageWithTempHp,
   applyHealing,
   upsertObrTokenVitals,
 } from "@/lib/tokenSync";
-import { HealthBarTheme, TokenVitals } from "@/lib/types";
+import { TokenVitals } from "@/lib/types";
 
 function isImageItem(item: Item): item is Image {
   return item.type === "IMAGE" && "image" in item;
@@ -163,8 +159,6 @@ export default function TokenVitalsEmbed() {
     );
   }
 
-  const activeTheme: HealthBarTheme = vitals.barTheme ?? "dynamic";
-
   return (
     <div className="flex h-full flex-col justify-between gap-1.5 bg-[#120E0D] px-2.5 py-2 text-[#F5ECD7]">
       {/* Top row: HP / Max / Temp / AC */}
@@ -253,30 +247,9 @@ export default function TokenVitalsEmbed() {
         </button>
       </div>
 
-      {/* Bottom row: 6 selectable Health Bar Color Swatches */}
-      <div className="flex items-center justify-between gap-1 pt-0.5">
-        <span className="text-[10px] text-[#B5A48B]">Bar</span>
-        <div className="flex items-center gap-1.5">
-          {HEALTH_BAR_THEME_LIST.map((themeKey) => {
-            const spec = HEALTH_BAR_THEMES[themeKey];
-            return (
-              <button
-                key={themeKey}
-                type="button"
-                title={spec.label}
-                aria-label={`${spec.label} health bar`}
-                onClick={() => void commit({ ...vitals, barTheme: themeKey })}
-                className={[
-                  "h-4 w-5 rounded-sm border transition-transform hover:scale-110",
-                  activeTheme === themeKey
-                    ? "border-[#F5ECD7] ring-1 ring-[#D9A441]"
-                    : "border-white/20 opacity-80",
-                ].join(" ")}
-                style={{ background: spec.swatch }}
-              />
-            );
-          })}
-        </div>
+      {/* Bottom row: Stat Bubbles sync note */}
+      <div className="flex items-center justify-between gap-1 pt-0.5 text-[10px] text-[#9CA5B0]">
+        <span>Stat Bubbles sync active</span>
       </div>
     </div>
   );

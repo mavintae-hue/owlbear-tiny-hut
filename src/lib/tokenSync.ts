@@ -1,8 +1,7 @@
 "use client";
 
-import OBR, { buildShape, buildText, Image, Item } from "@owlbear-rodeo/sdk";
+import OBR, { Image, Item } from "@owlbear-rodeo/sdk";
 import {
-  HEALTH_BAR_THEMES,
   STAT_BUBBLES_META_KEY,
   TOKEN_OVERLAY_META_KEY,
   TOKEN_VITALS_META_KEY,
@@ -177,32 +176,27 @@ export function upsertObrTokenVitals(vitals: TokenVitals): Promise<void> {
       updatedAt: Date.now(),
     };
 
-    // 1. Update token's own metadata + mirror two-way to Stat Bubbles for D&D if present
-    let usesStatBubbles = false;
+    // 1. Always write two-way to Stat Bubbles for D&D + Tiny Hut metadata
     await OBR.scene.items.updateItems([clean.tokenId], (drafts) => {
       for (const item of drafts) {
         item.metadata[TOKEN_VITALS_META_KEY] = clean;
         const existingBubbles = item.metadata[STAT_BUBBLES_META_KEY] as
           | Record<string, unknown>
           | undefined;
-        if (existingBubbles && typeof existingBubbles === "object") {
-          usesStatBubbles = true;
-          item.metadata[STAT_BUBBLES_META_KEY] = {
-            ...existingBubbles,
-            health: clean.hp,
-            "max health": clean.maxHp,
-            "temporary health": clean.tempHp,
-            "armor class": clean.ac,
-            hide: Boolean(clean.hiddenFromPlayers),
-          };
-        }
+        item.metadata[STAT_BUBBLES_META_KEY] = {
+          ...(existingBubbles && typeof existingBubbles === "object"
+            ? existingBubbles
+            : {}),
+          health: clean.hp,
+          "max health": clean.maxHp,
+          "temporary health": clean.tempHp,
+          "armor class": clean.ac,
+          hide: Boolean(clean.hiddenFromPlayers),
+        };
       }
     });
 
-    // If Stat Bubbles is already rendering bubbles on this token, skip duplicate Tiny Hut map bar
-    if (usesStatBubbles) return;
-
-    // 2. Cleanly delete previous overlay attachments before measuring the base token bounds
+    // 2. Clean up any legacy Tiny Hut map overlay shapes (Stat Bubbles renders bars natively)
     try {
       const allItems = await OBR.scene.items.getItems();
       const oldOverlayIds = allItems
@@ -217,191 +211,6 @@ export function upsertObrTokenVitals(vitals: TokenVitals): Promise<void> {
       if (oldOverlayIds.length > 0) {
         await OBR.scene.items.deleteItems(oldOverlayIds);
       }
-
-      const bounds = await OBR.scene.items.getItemBounds([clean.tokenId]);
-      if (!bounds || bounds.width <= 0) return;
-
-      // Overlay directly on the bottom INSIDE edge of the character icon!
-      const barWidth = Math.max(88, Math.round(bounds.width * 0.9));
-      const barHeight = Math.max(18, Math.min(24, Math.round(bounds.height * 0.17)));
-      const barX = bounds.center.x - barWidth / 2;
-      const barY = bounds.max.y - barHeight - 2;
-
-      const ratio = Math.max(0, Math.min(1, clean.hp / clean.maxHp));
-      const fillWidth = Math.round(barWidth * ratio);
-      const fillColor = resolveBarFillColor(theme, clean.hp, clean.maxHp);
-      const themeSpec = HEALTH_BAR_THEMES[theme] ?? HEALTH_BAR_THEMES.dynamic;
-      const visibleOnMap = !clean.hiddenFromPlayers;
-
-      const overlayMeta = { [TOKEN_OVERLAY_META_KEY]: { parentId: clean.tokenId } };
-      const baseZ = Date.now();
-      const newItems: Item[] = [];
-
-      // 1) Bar Track (lowest zIndex)
-      newItems.push(
-        buildShape()
-          .shapeType("RECTANGLE")
-          .width(barWidth)
-          .height(barHeight)
-          .position({ x: barX, y: barY })
-          .fillColor(themeSpec.track)
-          .fillOpacity(0.88)
-          .strokeColor(themeSpec.border)
-          .strokeWidth(2)
-          .attachedTo(clean.tokenId)
-          .layer("ATTACHMENT")
-          .zIndex(baseZ + 1)
-          .disableAutoZIndex(true)
-          .locked(true)
-          .disableHit(true)
-          .disableAttachmentBehavior(["ROTATION"])
-          .visible(visibleOnMap)
-          .metadata(overlayMeta)
-          .build()
-      );
-
-      // 2) HP Fill Bar (above track)
-      if (fillWidth > 0) {
-        newItems.push(
-          buildShape()
-            .shapeType("RECTANGLE")
-            .width(fillWidth)
-            .height(barHeight)
-            .position({ x: barX, y: barY })
-            .fillColor(fillColor)
-            .fillOpacity(0.92)
-            .strokeOpacity(0)
-            .attachedTo(clean.tokenId)
-            .layer("ATTACHMENT")
-            .zIndex(baseZ + 2)
-            .disableAutoZIndex(true)
-            .locked(true)
-            .disableHit(true)
-            .disableAttachmentBehavior(["ROTATION"])
-            .visible(visibleOnMap)
-            .metadata(overlayMeta)
-            .build()
-        );
-      }
-
-      // 3) Cyan Temp HP top stripe
-      if (clean.tempHp > 0) {
-        const tempWidth = Math.max(
-          16,
-          Math.min(barWidth, Math.round((clean.tempHp / clean.maxHp) * barWidth))
-        );
-        newItems.push(
-          buildShape()
-            .shapeType("RECTANGLE")
-            .width(tempWidth)
-            .height(4)
-            .position({ x: barX, y: barY })
-            .fillColor("#38BDF8")
-            .fillOpacity(1)
-            .strokeOpacity(0)
-            .attachedTo(clean.tokenId)
-            .layer("ATTACHMENT")
-            .zIndex(baseZ + 3)
-            .disableAutoZIndex(true)
-            .locked(true)
-            .disableHit(true)
-            .disableAttachmentBehavior(["ROTATION"])
-            .visible(visibleOnMap)
-            .metadata(overlayMeta)
-            .build()
-        );
-      }
-
-      // 4) Centered HP (+Temp) text overlaying the bar (shows DOWNED when 0 HP!)
-      const hpText =
-        clean.hp <= 0
-          ? "DOWNED · 0 HP"
-          : `${clean.hp}/${clean.maxHp}${
-              clean.tempHp > 0 ? ` (+${clean.tempHp})` : ""
-            }`;
-      newItems.push(
-        buildText()
-          .plainText(hpText)
-          .textType("PLAIN")
-          .width(barWidth)
-          .height(barHeight)
-          .position({ x: barX, y: barY - 1 })
-          .fontSize(12)
-          .fontWeight(700)
-          .textAlign("CENTER")
-          .textAlignVertical("MIDDLE")
-          .fillColor("#FFFFFF")
-          .strokeColor("#000000")
-          .strokeWidth(2)
-          .padding(0)
-          .attachedTo(clean.tokenId)
-          .layer("ATTACHMENT")
-          .zIndex(baseZ + 4)
-          .disableAutoZIndex(true)
-          .locked(true)
-          .disableHit(true)
-          .disableAttachmentBehavior(["ROTATION"])
-          .visible(visibleOnMap)
-          .metadata(overlayMeta)
-          .build()
-      );
-
-      // 5) Compact AC Shield Badge overlaying top-right corner of the icon!
-      const badgeW = 34;
-      const badgeH = 20;
-      const badgeX = bounds.max.x - badgeW - 2;
-      const badgeY = bounds.min.y + 2;
-
-      newItems.push(
-        buildShape()
-          .shapeType("RECTANGLE")
-          .width(badgeW)
-          .height(badgeH)
-          .position({ x: badgeX, y: badgeY })
-          .fillColor("#1C1410")
-          .fillOpacity(0.92)
-          .strokeColor("#D9A441")
-          .strokeWidth(2)
-          .attachedTo(clean.tokenId)
-          .layer("ATTACHMENT")
-          .zIndex(baseZ + 5)
-          .disableAutoZIndex(true)
-          .locked(true)
-          .disableHit(true)
-          .disableAttachmentBehavior(["ROTATION"])
-          .visible(visibleOnMap)
-          .metadata(overlayMeta)
-          .build()
-      );
-
-      newItems.push(
-        buildText()
-          .plainText(`${clean.ac}`)
-          .textType("PLAIN")
-          .width(badgeW)
-          .height(badgeH)
-          .position({ x: badgeX, y: badgeY - 1 })
-          .fontSize(11)
-          .fontWeight(700)
-          .textAlign("CENTER")
-          .textAlignVertical("MIDDLE")
-          .fillColor("#F5ECD7")
-          .strokeColor("#000000")
-          .strokeWidth(1.5)
-          .padding(0)
-          .attachedTo(clean.tokenId)
-          .layer("ATTACHMENT")
-          .zIndex(baseZ + 6)
-          .disableAutoZIndex(true)
-          .locked(true)
-          .disableHit(true)
-          .disableAttachmentBehavior(["ROTATION"])
-          .visible(visibleOnMap)
-          .metadata(overlayMeta)
-          .build()
-      );
-
-      await OBR.scene.items.addItems(newItems);
     } catch {
       // Non-fatal if scene isn't ready
     }

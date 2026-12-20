@@ -15,8 +15,6 @@ import {
   DAMAGE_TYPE_META,
   DICE_COLORS,
   DICE_THEMES,
-  HEALTH_BAR_THEME_LIST,
-  HEALTH_BAR_THEMES,
 } from "@/lib/constants";
 import { formatSigned } from "@/lib/diceEngine";
 import { ExportBundle, RollPayload, UserSettings } from "@/lib/types";
@@ -274,37 +272,6 @@ export default function LogAndStylePanel({
                 {t.name}
               </button>
             ))}
-          </div>
-        </div>
-
-        {/* Default Health Bar Style */}
-        <div>
-          <span className="mb-1.5 block text-[11px] text-[#B5A48B]">
-            Default token health bar style
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {HEALTH_BAR_THEME_LIST.map((key) => {
-              const spec = HEALTH_BAR_THEMES[key];
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => onUpdateSettings({ defaultBarTheme: key })}
-                  className={[
-                    "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors",
-                    settings.defaultBarTheme === key
-                      ? "border-[#D9A441] bg-[#261E1A] text-[#F5ECD7]"
-                      : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B] hover:text-[#F5ECD7]",
-                  ].join(" ")}
-                >
-                  <span
-                    className="h-2.5 w-3.5 rounded-sm"
-                    style={{ background: spec.swatch }}
-                  />
-                  <span>{spec.label}</span>
-                </button>
-              );
-            })}
           </div>
         </div>
 

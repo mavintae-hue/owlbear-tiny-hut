@@ -14,13 +14,8 @@ import {
   Unlink,
   Users,
 } from "lucide-react";
-import { HEALTH_BAR_THEME_LIST, HEALTH_BAR_THEMES } from "@/lib/constants";
-import {
-  applyDamageWithTempHp,
-  applyHealing,
-  resolveBarFillColor,
-} from "@/lib/tokenSync";
-import { HealthBarTheme, TokenVitals } from "@/lib/types";
+import { applyDamageWithTempHp, applyHealing } from "@/lib/tokenSync";
+import { TokenVitals } from "@/lib/types";
 
 interface PartyPanelProps {
   vitalsList: TokenVitals[];
@@ -77,8 +72,7 @@ export default function PartyPanel({
   const renderCard = (v: TokenVitals) => {
     const delta = deltas[v.tokenId] ?? 5;
     const ratio = Math.max(0, Math.min(100, Math.round((v.hp / Math.max(1, v.maxHp)) * 100)));
-    const activeTheme: HealthBarTheme = v.barTheme ?? "dynamic";
-    const barColor = resolveBarFillColor(activeTheme, v.hp, v.maxHp);
+    const barColor = ratio > 50 ? "#16A34A" : ratio > 25 ? "#D9A441" : "#C82828";
     const isMine = myLinkedTokenId === v.tokenId;
 
     return (
@@ -154,7 +148,6 @@ export default function PartyPanel({
                 onChange={(e) =>
                   onUpdateVitals({
                     ...v,
-                    barTheme: activeTheme,
                     ac: Math.max(0, parseInt(e.target.value, 10) || 0),
                   })
                 }
@@ -285,30 +278,11 @@ export default function PartyPanel({
           </label>
         </div>
 
-        {/* Health Bar Style Selector (6 themes) + Bind to Sheet */}
+        {/* Stat Bubbles sync note + Bind to Sheet */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#3E2F25]/70 pt-1.5">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10px] text-[#B5A48B]">Bar style:</span>
-            {HEALTH_BAR_THEME_LIST.map((themeKey) => {
-              const spec = HEALTH_BAR_THEMES[themeKey];
-              return (
-                <button
-                  key={themeKey}
-                  type="button"
-                  title={spec.label}
-                  aria-label={`${spec.label} health bar for ${v.name}`}
-                  onClick={() => onUpdateVitals({ ...v, barTheme: themeKey })}
-                  className={[
-                    "h-3.5 w-5 rounded-sm border transition-transform hover:scale-110",
-                    activeTheme === themeKey
-                      ? "border-[#F5ECD7] ring-1 ring-[#D9A441]"
-                      : "border-white/20 opacity-75",
-                  ].join(" ")}
-                  style={{ background: spec.swatch }}
-                />
-              );
-            })}
-          </div>
+          <span className="text-[10px] text-[#9CA5B0]">
+            Synced via Stat Bubbles for D&amp;D
+          </span>
 
           {!isMine && !v.isEnemy && (
             <button
