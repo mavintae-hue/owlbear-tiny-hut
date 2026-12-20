@@ -229,9 +229,9 @@ export async function openCombatPopoversInObr(): Promise<void> {
     await OBR.popover.open({
       id: COMBAT_INIT_POPOVER_ID,
       url: "/combat-bar",
-      width: Math.min(820, Math.max(420, vw - 160)),
-      height: 118,
-      anchorPosition: { left: centerX, top: 12 },
+      width: Math.min(920, Math.max(480, vw - 140)),
+      height: 148,
+      anchorPosition: { left: centerX, top: 10 },
       anchorOrigin: { horizontal: "CENTER", vertical: "TOP" },
       transformOrigin: { horizontal: "CENTER", vertical: "TOP" },
       anchorReference: "POSITION",
