@@ -483,8 +483,13 @@ export default function TinyHutApp() {
   };
 
   const handleSetRageBonus = (bonus: 1 | 2 | 3 | 4) => {
-    handleUpdateSettings({
-      buffs: { ...settings.buffs, rageBonus: bonus },
+    setSettings((prev) => {
+      const next: UserSettings = {
+        ...prev,
+        buffs: { ...prev.buffs, rage: true, rageBonus: bonus },
+      };
+      saveSettings(next);
+      return next;
     });
   };
 

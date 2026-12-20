@@ -289,10 +289,7 @@ export default function PresetsPanel({
                 key={lvl}
                 type="button"
                 aria-label={`Set Rage bonus to +${lvl}`}
-                onClick={() => {
-                  onSetRageBonus(lvl);
-                  if (!buffs.rage) onToggleBuff("rage");
-                }}
+                onClick={() => onSetRageBonus(lvl)}
                 className={[
                   "px-1.5 py-0.5 text-[10px] font-black tabular-nums transition-colors",
                   buffs.rageBonus === lvl && buffs.rage
