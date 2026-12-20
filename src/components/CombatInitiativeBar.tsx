@@ -343,21 +343,34 @@ export default function CombatInitiativeBar() {
     state.combatants.length > 0
       ? Math.max(0, Math.min(state.combatants.length - 1, state.turnIndex))
       : 0;
+  const useCarousel = state.combatants.length > 7;
   const activeCenterPx = clampedTurnIdx * (CARD_W + CARD_GAP) + ACTIVE_W / 2;
 
   const enemies = state.combatants.filter((c) => c.isEnemy);
 
   return (
     <div className="flex w-full flex-col items-center px-2 pt-1 select-none">
-      {/* Background-free floating initiative strip */}
-      <div className="flex w-full max-w-[900px] items-center gap-2 px-1 py-1 text-[#F5ECD7]">
-        {/* Left Dock: BG3 Round Crest + GM Monster Init Setup */}
-        <div className="flex shrink-0 flex-col items-center gap-1.5 pr-1">
-          <div className="flex min-w-[48px] flex-col items-center justify-center rounded-md border border-[#D9A441]/80 bg-[#120E0D]/90 px-2 py-1 text-center tabular-nums shadow-lg">
-            <span className="text-[10px] font-semibold uppercase tracking-widest text-[#B5A48B]">
+      {/* Compact, Background-Free Floating BG3 Initiative Strip */}
+      <div
+        className={[
+          "flex items-center gap-2 py-1 text-[#F5ECD7]",
+          useCarousel ? "w-full max-w-[900px]" : "w-fit max-w-[900px]",
+        ].join(" ")}
+      >
+        {/* Left Compact Medallion Cluster: Circular Round Crest + Round Auto-Init & Collapse Orbs */}
+        <div className="flex shrink-0 flex-col items-center gap-1.5">
+          <div
+            className="flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 border-[#D9A441] bg-gradient-to-b from-[#261E1A] to-[#120E0D] text-center tabular-nums"
+            style={{
+              boxShadow:
+                "0 6px 16px rgba(0,0,0,0.75), inset 0 1px 0 rgba(250,204,21,0.3)",
+            }}
+            title={`Combat Round ${state.round}`}
+          >
+            <span className="text-[9px] font-bold uppercase leading-none tracking-widest text-[#B5A48B]">
               Rnd
             </span>
-            <span className="mt-0.5 text-base font-bold leading-none text-[#D9A441]">
+            <span className="mt-0.5 text-sm font-black leading-none text-[#D9A441]">
               {String(state.round).padStart(2, "0")}
             </span>
           </div>
@@ -371,10 +384,10 @@ export default function CombatInitiativeBar() {
                 aria-label="Configure & Roll Monster Initiatives"
                 aria-expanded={monsterModalOpen}
                 className={[
-                  "cursor-pointer rounded border p-1.5 shadow-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
+                  "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border shadow-lg transition-all hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
                   monsterModalOpen
-                    ? "border-[#D9A441] bg-[#D9A441] text-[#120E0D]"
-                    : "border-[#D9A441]/60 bg-[#120E0D]/90 text-[#D9A441] hover:bg-[#261E1A]",
+                    ? "border-[#FACC15] bg-[#D9A441] text-[#120E0D]"
+                    : "border-[#D9A441]/75 bg-[#120E0D]/92 text-[#D9A441] hover:bg-[#261E1A]",
                 ].join(" ")}
               >
                 <Dices className={["h-3.5 w-3.5", rollingInitMap ? "animate-spin" : ""].join(" ")} />
@@ -388,36 +401,52 @@ export default function CombatInitiativeBar() {
               }}
               title="Collapse tracker"
               aria-label="Collapse initiative tracker"
-              className="cursor-pointer rounded border border-[#3E2F25] bg-[#120E0D]/90 p-1.5 text-[#B5A48B] shadow-md hover:bg-[#261E1A] hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#3E2F25] bg-[#120E0D]/92 text-[#B5A48B] shadow-lg transition-all hover:scale-105 hover:border-[#D9A441]/60 hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
             >
               <ChevronUp className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Center-Locked Sliding BG3 Portrait Track */}
+        {/* Portrait Track: Tight Shrink-Wrap when <= 7, Center-Locked Sliding Carousel when > 7 */}
         <div
-          className="relative flex-1 overflow-hidden"
-          style={{
-            height: 126,
-            maskImage:
-              "linear-gradient(to right, transparent 0%, black 26px, black calc(100% - 26px), transparent 100%)",
-            WebkitMaskImage:
-              "linear-gradient(to right, transparent 0%, black 26px, black calc(100% - 26px), transparent 100%)",
-          }}
+          className={
+            useCarousel
+              ? "relative flex-1 overflow-hidden"
+              : "relative flex items-center justify-center overflow-visible px-1"
+          }
+          style={
+            useCarousel
+              ? {
+                  height: 126,
+                  maskImage:
+                    "linear-gradient(to right, transparent 0%, black 22px, black calc(100% - 22px), transparent 100%)",
+                  WebkitMaskImage:
+                    "linear-gradient(to right, transparent 0%, black 22px, black calc(100% - 22px), transparent 100%)",
+                }
+              : { height: 126 }
+          }
         >
           {state.combatants.length === 0 ? (
-            <div className="w-full h-full flex items-center justify-center text-xs" style={{ color: "#9CA5B0" }}>
+            <div className="flex h-full items-center justify-center rounded-full border border-[#3E2F25] bg-[#120E0D]/88 px-4 text-xs text-[#B5A48B] shadow-lg">
               Add combatants via Pretty Sordid or Tiny Hut → Party
             </div>
           ) : (
             <div
-              className="absolute top-1/2 left-1/2 flex items-center will-change-transform"
-              style={{
-                gap: CARD_GAP,
-                transform: `translate3d(${-activeCenterPx}px, -50%, 0)`,
-                transition: "transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
-              }}
+              className={
+                useCarousel
+                  ? "absolute top-1/2 left-1/2 flex items-center will-change-transform"
+                  : "flex items-center"
+              }
+              style={
+                useCarousel
+                  ? {
+                      gap: CARD_GAP,
+                      transform: `translate3d(${-activeCenterPx}px, -50%, 0)`,
+                      transition: "transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
+                    }
+                  : { gap: CARD_GAP }
+              }
             >
               {state.combatants.map((c, idx) => {
                 const isActive = idx === clampedTurnIdx;
@@ -691,26 +720,26 @@ export default function CombatInitiativeBar() {
           )}
         </div>
 
-        {/* Right Dock: Prev / Next Turn + End Combat */}
-        <div className="flex shrink-0 flex-col items-stretch gap-1.5 pl-1">
+        {/* Right Compact Medallion Cluster: Circular Prev / Next Turn + End Pill */}
+        <div className="flex shrink-0 flex-col items-center gap-1.5">
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => void updateState(advanceCombatTurn(state, -1))}
               title="Previous Turn"
               aria-label="Previous Turn"
-              className="cursor-pointer rounded border border-[#3E2F25] bg-[#120E0D]/90 p-1.5 text-[#F5ECD7] shadow-md hover:bg-[#261E1A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#3E2F25] bg-[#120E0D]/92 text-[#F5ECD7] shadow-lg transition-all hover:scale-105 hover:border-[#D9A441]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
             >
-              <ChevronLeft className="h-3.5 w-3.5" />
+              <ChevronLeft className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={() => void updateState(advanceCombatTurn(state, 1))}
               title="Next Turn"
-              className="flex cursor-pointer items-center gap-0.5 rounded bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D] shadow-md hover:bg-[#E7B657] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
+              aria-label="Next Turn"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 border-[#FEF08A]/70 bg-gradient-to-b from-[#E6C880] to-[#B88E42] text-[#120E0D] shadow-lg transition-all hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
             >
-              Next
-              <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight className="h-5 w-5 stroke-[2.5]" />
             </button>
           </div>
           {isGm && (
@@ -721,7 +750,7 @@ export default function CombatInitiativeBar() {
                 void closeCombatPopoversInObr();
               }}
               title="End Combat"
-              className="w-full cursor-pointer rounded border border-[#C82828]/80 bg-[#120E0D]/90 py-1 text-[11px] font-bold uppercase tracking-wider text-[#FCA5A5] shadow-md hover:bg-[#9E1B1B]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+              className="cursor-pointer rounded-full border border-[#C82828]/80 bg-[#120E0D]/92 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FCA5A5] shadow-lg transition-colors hover:bg-[#9E1B1B]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
             >
               End
             </button>

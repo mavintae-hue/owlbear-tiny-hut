@@ -192,6 +192,7 @@ export interface Combatant {
   bonusUsed: boolean;
   reactionUsed: boolean;
   linkedPlayerId?: string;
+  hasRolled?: boolean;
 }
 
 export interface ReactionPrompt {
@@ -202,6 +203,8 @@ export interface ReactionPrompt {
   timestamp: number;
 }
 
+export type CombatCeremonyPhase = "rolling" | "monsters" | "locked" | "done";
+
 export interface CombatState {
   active: boolean;
   round: number;
@@ -209,6 +212,7 @@ export interface CombatState {
   combatants: Combatant[];
   reactionPrompt: ReactionPrompt | null;
   rollInitBannerAt?: number;
+  ceremonyPhase?: CombatCeremonyPhase;
   updatedAt: number;
 }
 

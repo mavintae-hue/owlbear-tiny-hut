@@ -16,7 +16,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import CombatCutInOverlay, { CombatCutInPayload } from "./CombatCutInOverlay";
+import CombatCutInOverlay from "./CombatCutInOverlay";
 import DiceArenaView from "./DiceArenaView";
 import DownedOverlay from "./DownedOverlay";
 import InspirationIcon from "./InspirationIcon";
@@ -60,11 +60,9 @@ import {
   closeCombatPopoversInObr,
   createEmptyCombatState,
   extractPrettySordidCombatants,
-  openCombatPopoversInObr,
+  openCombatCutInModalInObr,
   publishCombatState,
   readLocalCombatState,
-  rollEnemyInitiatives,
-  sortCombatants,
 } from "@/lib/combatSync";
 import {
   applyDamageWithTempHp,
@@ -117,12 +115,11 @@ export default function TinyHutApp() {
   const [latestRoll, setLatestRoll] = useState<RollPayload | null>(null);
   const [standaloneOverlay, setStandaloneOverlay] = useState<RollPayload | null>(null);
   const [standaloneDowned, setStandaloneDowned] = useState<DownedEvent | null>(null);
-  const [standaloneCutIn, setStandaloneCutIn] = useState<CombatCutInPayload | null>(null);
+  const [standaloneCeremony, setStandaloneCeremony] = useState<boolean>(false);
 
   const connRef = useRef<TinyHutConnection | null>(null);
   const overlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const downedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cutInTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fallbackRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsRef = useRef<UserSettings>(settings);
   const characterRef = useRef<ParsedCharacter | null>(character);
@@ -366,7 +363,6 @@ export default function TinyHutApp() {
       cancelled = true;
       if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
       if (downedTimerRef.current) clearTimeout(downedTimerRef.current);
-      if (cutInTimerRef.current) clearTimeout(cutInTimerRef.current);
       if (fallbackRevealTimerRef.current) clearTimeout(fallbackRevealTimerRef.current);
       unsubSceneItems?.();
       connRef.current?.destroy();
@@ -819,8 +815,8 @@ export default function TinyHutApp() {
         <DownedOverlay event={standaloneDowned} />
       )}
 
-      {identity.transport === "local" && standaloneCutIn && (
-        <CombatCutInOverlay payload={standaloneCutIn} />
+      {identity.transport === "local" && standaloneCeremony && (
+        <CombatCutInOverlay onCompleteLocal={() => setStandaloneCeremony(false)} />
       )}
 
       {/* Sticky D&D Crimson-Gold Grimoire Header */}
@@ -1259,10 +1255,15 @@ export default function TinyHutApp() {
                               nextState = {
                                 active: true,
                                 round: 1,
-                                turnIndex: ps.turnIndex,
-                                combatants: ps.combatants,
+                                turnIndex: 0,
+                                combatants: ps.combatants.map((c) => ({
+                                  ...c,
+                                  initiative: 0,
+                                  hasRolled: false,
+                                })),
                                 reactionPrompt: null,
                                 rollInitBannerAt: Date.now(),
+                                ceremonyPhase: "rolling" as const,
                                 updatedAt: Date.now(),
                               };
                             }
@@ -1272,44 +1273,34 @@ export default function TinyHutApp() {
                         }
 
                         if (!nextState) {
-                          const seeded = partyVitals.map((v) =>
-                            combatantFromTokenVitals(
+                          const seeded = partyVitals.map((v) => ({
+                            ...combatantFromTokenVitals(
                               v,
                               v.tokenId === settings.linkedTokenId && character
                                 ? character.initiative
                                 : 0,
-                              v.tokenId === settings.linkedTokenId && character
-                                ? Math.floor(Math.random() * 20) + 1 + character.initiative
-                                : Math.floor(Math.random() * 20) + 1
-                            )
-                          );
-                          nextState = rollEnemyInitiatives({
+                              0
+                            ),
+                            hasRolled: false,
+                          }));
+                          nextState = {
                             active: true,
                             round: 1,
                             turnIndex: 0,
-                            combatants: sortCombatants(seeded),
+                            combatants: seeded,
                             reactionPrompt: null,
                             rollInitBannerAt: Date.now(),
+                            ceremonyPhase: "rolling" as const,
                             updatedAt: Date.now(),
-                          });
+                          };
                         }
 
                         setCombatActive(true);
                         await publishCombatState(nextState, identity.transport);
-                        await openCombatPopoversInObr();
-                        if (identity.transport === "local") {
-                          const lead =
-                            nextState.combatants.find((c) => !c.isEnemy && c.imageUrl) ??
-                            nextState.combatants.find((c) => !c.isEnemy) ??
-                            nextState.combatants[0];
-                          setStandaloneCutIn({
-                            id: `cutin-${Date.now()}`,
-                            characterName: lead?.name ?? character?.name ?? "ADVENTURERS",
-                            imageUrl: lead?.imageUrl,
-                            subtitle: "ROLL FOR INITIATIVE",
-                          });
-                          if (cutInTimerRef.current) clearTimeout(cutInTimerRef.current);
-                          cutInTimerRef.current = setTimeout(() => setStandaloneCutIn(null), 3000);
+                        if (identity.transport === "owlbear") {
+                          await openCombatCutInModalInObr();
+                        } else {
+                          setStandaloneCeremony(true);
                         }
                       }
                     }}

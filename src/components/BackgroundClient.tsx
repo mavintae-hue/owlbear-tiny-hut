@@ -49,7 +49,6 @@ export default function BackgroundClient() {
     let unsubTrap: (() => void) | null = null;
     let closeTimer: ReturnType<typeof setTimeout> | null = null;
     let downedCloseTimer: ReturnType<typeof setTimeout> | null = null;
-    let cutInCloseTimer: ReturnType<typeof setTimeout> | null = null;
     let fallbackLogTimer: ReturnType<typeof setTimeout> | null = null;
     let lastCutInAt = 0;
     let cancelled = false;
@@ -168,33 +167,25 @@ export default function BackgroundClient() {
         }, 4200);
       });
 
-      // Combat Mode trigger: open/close BG3 Top Initiative Bar + Anime Cut-In Banner
+      // Combat Mode trigger: 4-Beat Anime Cut-In + Interactive Initiative Ceremony -> Compact Top BG3 Bar
       unsubCombat = OBR.broadcast.onMessage(COMBAT_BROADCAST_CHANNEL, (ev) => {
         const cState = ev.data as CombatState | undefined;
         if (!cState) return;
         saveLocalCombatState(cState);
-        if (cState.active) {
-          void openCombatPopoversInObr();
-          if (cState.rollInitBannerAt && cState.rollInitBannerAt !== lastCutInAt) {
-            lastCutInAt = cState.rollInitBannerAt;
-            const lead =
-              cState.combatants.find((c) => !c.isEnemy && c.imageUrl) ??
-              cState.combatants.find((c) => !c.isEnemy) ??
-              cState.combatants[0];
-            void openCombatCutInModalInObr({
-              id: `cutin-${cState.rollInitBannerAt}`,
-              characterName: lead?.name ?? "ADVENTURERS",
-              imageUrl: lead?.imageUrl,
-              subtitle: "ROLL FOR INITIATIVE",
-            });
-            if (cutInCloseTimer) clearTimeout(cutInCloseTimer);
-            cutInCloseTimer = setTimeout(() => {
-              void closeCombatCutInModalInObr();
-            }, 3000);
-          }
-        } else {
+        if (!cState.active) {
           void closeCombatPopoversInObr();
           void closeCombatCutInModalInObr();
+          return;
+        }
+        if (
+          cState.ceremonyPhase === "rolling" &&
+          cState.rollInitBannerAt &&
+          cState.rollInitBannerAt !== lastCutInAt
+        ) {
+          lastCutInAt = cState.rollInitBannerAt;
+          void openCombatCutInModalInObr();
+        } else if (!cState.ceremonyPhase || cState.ceremonyPhase === "done") {
+          void openCombatPopoversInObr();
         }
       });
 
@@ -215,7 +206,6 @@ export default function BackgroundClient() {
       cancelled = true;
       if (closeTimer) clearTimeout(closeTimer);
       if (downedCloseTimer) clearTimeout(downedCloseTimer);
-      if (cutInCloseTimer) clearTimeout(cutInCloseTimer);
       if (fallbackLogTimer) clearTimeout(fallbackLogTimer);
       unsubPublic?.();
       unsubSecret?.();

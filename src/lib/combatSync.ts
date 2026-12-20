@@ -138,6 +138,7 @@ export function readLocalCombatState(): CombatState {
       combatants: Array.isArray(parsed.combatants) ? parsed.combatants : [],
       reactionPrompt: parsed.reactionPrompt ?? null,
       rollInitBannerAt: parsed.rollInitBannerAt,
+      ceremonyPhase: parsed.ceremonyPhase,
       updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : Date.now(),
     };
   } catch {
@@ -260,24 +261,29 @@ export async function closeCombatPopoversInObr(): Promise<void> {
   } catch {
     // ignore
   }
+  try {
+    await OBR.modal.close(COMBAT_CUTIN_MODAL_ID);
+  } catch {
+    // ignore
+  }
 }
 
-export async function openCombatCutInModalInObr(payload: {
+export async function openCombatCutInModalInObr(payload?: {
   id: string;
   characterName: string;
   imageUrl?: string;
   subtitle?: string;
 }): Promise<void> {
   if (!OBR.isAvailable || !OBR.isReady) return;
-  const encoded = encodeJsonForUrl(payload);
+  const query = payload ? `?c=${encodeURIComponent(encodeJsonForUrl(payload))}` : "";
   try {
     await OBR.modal.open({
       id: COMBAT_CUTIN_MODAL_ID,
-      url: `/combat-cutin?c=${encodeURIComponent(encoded)}`,
+      url: `/combat-cutin${query}`,
       fullScreen: true,
       hideBackdrop: true,
       hidePaper: true,
-      disablePointerEvents: true,
+      disablePointerEvents: false,
     });
   } catch {
     // ignore
