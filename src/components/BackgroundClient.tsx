@@ -13,7 +13,9 @@ import {
   TRAP_BROADCAST_CHANNEL,
 } from "@/lib/constants";
 import {
+  closeCombatCutInModalInObr,
   closeCombatPopoversInObr,
+  openCombatCutInModalInObr,
   openCombatPopoversInObr,
   saveLocalCombatState,
 } from "@/lib/combatSync";
@@ -22,9 +24,9 @@ import {
   claimRollDisplayLock,
   closeArenaModalInObr,
   closeDownedModalInObr,
-  formatNotificationText,
   openArenaModalInObr,
   openDownedModalInObr,
+  openRollLogPopoverInObr,
   persistRollToObrRoomLog,
   waitForObrReady,
 } from "@/lib/obrSync";
@@ -47,26 +49,21 @@ export default function BackgroundClient() {
     let unsubTrap: (() => void) | null = null;
     let closeTimer: ReturnType<typeof setTimeout> | null = null;
     let downedCloseTimer: ReturnType<typeof setTimeout> | null = null;
-    let fallbackNotifTimer: ReturnType<typeof setTimeout> | null = null;
+    let cutInCloseTimer: ReturnType<typeof setTimeout> | null = null;
+    let fallbackLogTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastCutInAt = 0;
     let cancelled = false;
 
     const seenRollIds = new Set<string>();
     const seenDownedIds = new Set<string>();
-    const notifiedRollIds = new Set<string>();
-    const pendingNotifPayloads = new Map<string, RollPayload>();
+    const loggedRollIds = new Set<string>();
+    const pendingLogPayloads = new Map<string, RollPayload>();
 
-    const showPostLandNotification = async (payload: RollPayload) => {
-      if (payload.isSecret || notifiedRollIds.has(payload.id)) return;
-      notifiedRollIds.add(payload.id);
-      pendingNotifPayloads.delete(payload.id);
-      try {
-        await OBR.notification.show(
-          formatNotificationText(payload),
-          payload.isNat20 ? "SUCCESS" : payload.isNat1 ? "ERROR" : "INFO"
-        );
-      } catch {
-        // ignore
-      }
+    const showPostLandPopupLog = async (payload: RollPayload) => {
+      if (loggedRollIds.has(payload.id)) return;
+      loggedRollIds.add(payload.id);
+      pendingLogPayloads.delete(payload.id);
+      await openRollLogPopoverInObr(payload);
     };
 
     const start = async () => {
@@ -106,25 +103,25 @@ export default function BackgroundClient() {
 
         const settings = loadSettings();
         if (settings.enable3D) {
-          pendingNotifPayloads.set(payload.id, payload);
+          pendingLogPayloads.set(payload.id, payload);
           if (claimRollDisplayLock(payload.id)) {
             await openArenaModalInObr(payload);
           }
 
-          if (fallbackNotifTimer) clearTimeout(fallbackNotifTimer);
-          fallbackNotifTimer = setTimeout(() => {
-            const p = pendingNotifPayloads.get(payload.id);
-            if (p) void showPostLandNotification(p);
-          }, 5500);
+          if (fallbackLogTimer) clearTimeout(fallbackLogTimer);
+          fallbackLogTimer = setTimeout(() => {
+            const p = pendingLogPayloads.get(payload.id);
+            if (p) void showPostLandPopupLog(p);
+          }, 3600);
 
           if (closeTimer) clearTimeout(closeTimer);
           closeTimer = setTimeout(() => {
             void closeArenaModalInObr();
-          }, 8500);
+          }, 6200);
         } else {
           setTimeout(() => {
-            void showPostLandNotification(payload);
-          }, 750);
+            void showPostLandPopupLog(payload);
+          }, 350);
         }
       };
 
@@ -150,30 +147,20 @@ export default function BackgroundClient() {
       unsubLanded = OBR.broadcast.onMessage(ROLL_LANDED_CHANNEL, (ev) => {
         const landed = ev.data as RollPayload | undefined;
         if (!landed?.id) return;
-        void showPostLandNotification(landed);
+        void showPostLandPopupLog(landed);
         if (closeTimer) clearTimeout(closeTimer);
         closeTimer = setTimeout(() => {
           void closeArenaModalInObr();
-        }, 3400);
+        }, 2600);
       });
 
-      // Room-wide DOWNED (0 HP) / REVIVED dramatic overlay!
+      // Room-wide DOWNED (0 HP) / REVIVED dramatic overlay (no OBR top toast)
       unsubDowned = OBR.broadcast.onMessage(DOWNED_BROADCAST_CHANNEL, (ev) => {
         const evt = ev.data as DownedEvent | undefined;
         if (!evt?.id || seenDownedIds.has(evt.id)) return;
         seenDownedIds.add(evt.id);
 
         void openDownedModalInObr(evt);
-        try {
-          void OBR.notification.show(
-            evt.status === "downed"
-              ? `${evt.characterName} dropped to 0 HP — Making Death Saves!`
-              : `${evt.characterName} is back in the fight!`,
-            evt.status === "downed" ? "ERROR" : "SUCCESS"
-          );
-        } catch {
-          // ignore
-        }
 
         if (downedCloseTimer) clearTimeout(downedCloseTimer);
         downedCloseTimer = setTimeout(() => {
@@ -181,15 +168,33 @@ export default function BackgroundClient() {
         }, 4200);
       });
 
-      // Combat Mode trigger: open/close BG3 Top Initiative Bar for everyone
+      // Combat Mode trigger: open/close BG3 Top Initiative Bar + Anime Cut-In Banner
       unsubCombat = OBR.broadcast.onMessage(COMBAT_BROADCAST_CHANNEL, (ev) => {
         const cState = ev.data as CombatState | undefined;
         if (!cState) return;
         saveLocalCombatState(cState);
         if (cState.active) {
           void openCombatPopoversInObr();
+          if (cState.rollInitBannerAt && cState.rollInitBannerAt !== lastCutInAt) {
+            lastCutInAt = cState.rollInitBannerAt;
+            const lead =
+              cState.combatants.find((c) => !c.isEnemy && c.imageUrl) ??
+              cState.combatants.find((c) => !c.isEnemy) ??
+              cState.combatants[0];
+            void openCombatCutInModalInObr({
+              id: `cutin-${cState.rollInitBannerAt}`,
+              characterName: lead?.name ?? "ADVENTURERS",
+              imageUrl: lead?.imageUrl,
+              subtitle: "ROLL FOR INITIATIVE",
+            });
+            if (cutInCloseTimer) clearTimeout(cutInCloseTimer);
+            cutInCloseTimer = setTimeout(() => {
+              void closeCombatCutInModalInObr();
+            }, 3000);
+          }
         } else {
           void closeCombatPopoversInObr();
+          void closeCombatCutInModalInObr();
         }
       });
 
@@ -210,7 +215,8 @@ export default function BackgroundClient() {
       cancelled = true;
       if (closeTimer) clearTimeout(closeTimer);
       if (downedCloseTimer) clearTimeout(downedCloseTimer);
-      if (fallbackNotifTimer) clearTimeout(fallbackNotifTimer);
+      if (cutInCloseTimer) clearTimeout(cutInCloseTimer);
+      if (fallbackLogTimer) clearTimeout(fallbackLogTimer);
       unsubPublic?.();
       unsubSecret?.();
       unsubParty?.();

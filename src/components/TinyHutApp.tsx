@@ -16,6 +16,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import CombatCutInOverlay, { CombatCutInPayload } from "./CombatCutInOverlay";
 import DiceArenaView from "./DiceArenaView";
 import DownedOverlay from "./DownedOverlay";
 import InspirationIcon from "./InspirationIcon";
@@ -116,10 +117,12 @@ export default function TinyHutApp() {
   const [latestRoll, setLatestRoll] = useState<RollPayload | null>(null);
   const [standaloneOverlay, setStandaloneOverlay] = useState<RollPayload | null>(null);
   const [standaloneDowned, setStandaloneDowned] = useState<DownedEvent | null>(null);
+  const [standaloneCutIn, setStandaloneCutIn] = useState<CombatCutInPayload | null>(null);
 
   const connRef = useRef<TinyHutConnection | null>(null);
   const overlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const downedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cutInTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fallbackRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsRef = useRef<UserSettings>(settings);
   const characterRef = useRef<ParsedCharacter | null>(character);
@@ -259,17 +262,13 @@ export default function TinyHutApp() {
           if (connRef.current?.identity.transport === "local") {
             triggerStandaloneOverlay(payload);
           } else {
-            if (settingsRef.current.enable3D) {
-              setTimeout(() => {
-                if (!cancelled && claimRollDisplayLock(payload.id)) {
-                  void openArenaModalInObr(payload);
-                }
-              }, 120);
+            if (settingsRef.current.enable3D && claimRollDisplayLock(payload.id)) {
+              void openArenaModalInObr(payload);
             }
             if (fallbackRevealTimerRef.current) clearTimeout(fallbackRevealTimerRef.current);
             fallbackRevealTimerRef.current = setTimeout(() => {
               if (!cancelled) revealSettledRoll(payload);
-            }, settingsRef.current.enable3D ? 5200 : 750);
+            }, settingsRef.current.enable3D ? 3600 : 450);
           }
         },
         onRollLanded: (payload) => {
@@ -367,6 +366,7 @@ export default function TinyHutApp() {
       cancelled = true;
       if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
       if (downedTimerRef.current) clearTimeout(downedTimerRef.current);
+      if (cutInTimerRef.current) clearTimeout(cutInTimerRef.current);
       if (fallbackRevealTimerRef.current) clearTimeout(fallbackRevealTimerRef.current);
       unsubSceneItems?.();
       connRef.current?.destroy();
@@ -427,17 +427,13 @@ export default function TinyHutApp() {
     setRollingNow(payload);
 
     if (identity.transport === "owlbear") {
-      if (settings.enable3D) {
-        setTimeout(() => {
-          if (claimRollDisplayLock(payload.id)) {
-            void openArenaModalInObr(payload);
-          }
-        }, 120);
+      if (settings.enable3D && claimRollDisplayLock(payload.id)) {
+        void openArenaModalInObr(payload);
       }
       if (fallbackRevealTimerRef.current) clearTimeout(fallbackRevealTimerRef.current);
       fallbackRevealTimerRef.current = setTimeout(() => {
         revealSettledRoll(payload);
-      }, settings.enable3D ? 5200 : 750);
+      }, settings.enable3D ? 3600 : 450);
     }
 
     if (connRef.current) {
@@ -821,6 +817,10 @@ export default function TinyHutApp() {
 
       {identity.transport === "local" && standaloneDowned && (
         <DownedOverlay event={standaloneDowned} />
+      )}
+
+      {identity.transport === "local" && standaloneCutIn && (
+        <CombatCutInOverlay payload={standaloneCutIn} />
       )}
 
       {/* Sticky D&D Crimson-Gold Grimoire Header */}
@@ -1297,6 +1297,20 @@ export default function TinyHutApp() {
                         setCombatActive(true);
                         await publishCombatState(nextState, identity.transport);
                         await openCombatPopoversInObr();
+                        if (identity.transport === "local") {
+                          const lead =
+                            nextState.combatants.find((c) => !c.isEnemy && c.imageUrl) ??
+                            nextState.combatants.find((c) => !c.isEnemy) ??
+                            nextState.combatants[0];
+                          setStandaloneCutIn({
+                            id: `cutin-${Date.now()}`,
+                            characterName: lead?.name ?? character?.name ?? "ADVENTURERS",
+                            imageUrl: lead?.imageUrl,
+                            subtitle: "ROLL FOR INITIATIVE",
+                          });
+                          if (cutInTimerRef.current) clearTimeout(cutInTimerRef.current);
+                          cutInTimerRef.current = setTimeout(() => setStandaloneCutIn(null), 3000);
+                        }
                       }
                     }}
                     className={[

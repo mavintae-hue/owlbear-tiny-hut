@@ -9,6 +9,8 @@ import {
   PLAYER_LAST_ROLL_META_KEY,
   ROLL_BROADCAST_CHANNEL,
   ROLL_LANDED_CHANNEL,
+  ROLL_LOG_BROADCAST_CHANNEL,
+  ROLL_LOG_POPOVER_ID,
   ROOM_LOG_META_KEY,
   SECRET_ROLL_CHANNEL,
 } from "./constants";
@@ -423,6 +425,58 @@ export async function openDownedModalInObr(event: DownedEvent): Promise<void> {
 export async function closeDownedModalInObr(): Promise<void> {
   try {
     await OBR.modal.close(DOWNED_MODAL_ID);
+  } catch {
+    // ignore
+  }
+}
+
+export async function openRollLogPopoverInObr(payload: RollPayload): Promise<void> {
+  if (!OBR.isAvailable || !OBR.isReady) return;
+  try {
+    await OBR.broadcast.sendMessage(ROLL_LOG_BROADCAST_CHANNEL, payload, {
+      destination: "LOCAL",
+    });
+  } catch {
+    // ignore
+  }
+
+  let vw = 1280;
+  let vh = 720;
+  try {
+    const [hostW, hostH] = await Promise.all([
+      OBR.viewport.getWidth(),
+      OBR.viewport.getHeight(),
+    ]);
+    if (hostW > 0) vw = hostW;
+    if (hostH > 0) vh = hostH;
+  } catch {
+    // fallback
+  }
+
+  const encoded = encodePayloadForUrl(payload);
+  try {
+    await OBR.popover.open({
+      id: ROLL_LOG_POPOVER_ID,
+      url: `/roll-log?p=${encodeURIComponent(encoded)}`,
+      width: 340,
+      height: 260,
+      anchorPosition: { left: Math.max(360, vw - 16), top: Math.max(280, vh - 16) },
+      anchorOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" },
+      transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" },
+      anchorReference: "POSITION",
+      hidePaper: true,
+      disableClickAway: true,
+      marginThreshold: 0,
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function closeRollLogPopoverInObr(): Promise<void> {
+  if (!OBR.isAvailable || !OBR.isReady) return;
+  try {
+    await OBR.popover.close(ROLL_LOG_POPOVER_ID);
   } catch {
     // ignore
   }

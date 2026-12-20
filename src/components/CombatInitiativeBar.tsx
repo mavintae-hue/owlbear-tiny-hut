@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import OBR from "@owlbear-rodeo/sdk";
 import {
   ChevronDown,
@@ -8,13 +8,17 @@ import {
   ChevronRight,
   ChevronUp,
   Dices,
+  Plus,
   Shield,
   Skull,
   Sparkles,
   Swords,
+  Trash2,
+  X,
 } from "lucide-react";
 import {
   COMBAT_BROADCAST_CHANNEL,
+  COMBAT_INIT_POPOVER_ID,
   COMBAT_STATE_META_KEY,
   getEnemyHpStatus,
   PRETTY_SORDID_ROUND_KEY,
@@ -27,20 +31,42 @@ import {
   panCameraToToken,
   publishCombatState,
   readLocalCombatState,
-  rollEnemyInitiatives,
   saveLocalCombatState,
+  sortCombatants,
   syncTurnToPrettySordid,
 } from "@/lib/combatSync";
 import { waitForObrReady } from "@/lib/obrSync";
-import { playInitiativeSound } from "@/lib/sfx";
+import { playInitiativeSound, playRollSound } from "@/lib/sfx";
 import { extractVitalsFromItems } from "@/lib/tokenSync";
-import { CombatState } from "@/lib/types";
+import { Combatant, CombatState } from "@/lib/types";
 
 export default function CombatInitiativeBar() {
   const [state, setState] = useState<CombatState>(() => readLocalCombatState());
   const [isGm, setIsGm] = useState(false);
   const [transport, setTransport] = useState<"owlbear" | "local">("local");
   const [collapsed, setCollapsed] = useState(false);
+  const [monsterModalOpen, setMonsterModalOpen] = useState(false);
+  const [newMonsterName, setNewMonsterName] = useState("");
+  const [newMonsterBonus, setNewMonsterBonus] = useState<number>(2);
+  const [newMonsterHp, setNewMonsterHp] = useState<number>(22);
+  const [newMonsterAc, setNewMonsterAc] = useState<number>(13);
+  const [rollingInitMap, setRollingInitMap] = useState<Record<string, number> | null>(null);
+  const rollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rollIntervalRef.current) clearInterval(rollIntervalRef.current);
+    };
+  }, []);
+
+  // Dynamically expand/shrink OBR popover height when monster modifier drawer toggles
+  useEffect(() => {
+    if (transport !== "owlbear" || !OBR.isAvailable || !OBR.isReady) return;
+    const targetH = collapsed ? 44 : monsterModalOpen ? 370 : 148;
+    void OBR.popover.setHeight(COMBAT_INIT_POPOVER_ID, targetH).catch(() => {
+      // ignore
+    });
+  }, [monsterModalOpen, collapsed, transport]);
 
   useEffect(() => {
     if (state.active && state.rollInitBannerAt) {
@@ -203,6 +229,95 @@ export default function CombatInitiativeBar() {
     void updateState({ ...state, combatants: nextCombatants });
   };
 
+  const handleUpdateMonsterBonus = (combatantId: string, initBonus: number) => {
+    const nextCombatants = state.combatants.map((c) =>
+      c.id === combatantId ? { ...c, initBonus } : c
+    );
+    void updateState({ ...state, combatants: nextCombatants });
+  };
+
+  const handleRemoveMonster = (combatantId: string) => {
+    const nextCombatants = state.combatants.filter((c) => c.id !== combatantId);
+    const nextTurn = Math.min(state.turnIndex, Math.max(0, nextCombatants.length - 1));
+    void updateState({ ...state, combatants: nextCombatants, turnIndex: nextTurn });
+  };
+
+  const handleAddMonster = () => {
+    const trimmed = newMonsterName.trim();
+    if (!trimmed) return;
+    const added: Combatant = {
+      id: `mon-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      name: trimmed,
+      initiative: 0,
+      initBonus: newMonsterBonus,
+      hp: Math.max(1, newMonsterHp),
+      maxHp: Math.max(1, newMonsterHp),
+      tempHp: 0,
+      ac: Math.max(1, newMonsterAc),
+      isEnemy: true,
+      hideHpNumbers: true,
+      deathSaves: { successes: 0, failures: 0 },
+      conditions: [],
+      actionUsed: false,
+      bonusUsed: false,
+      reactionUsed: false,
+    };
+    setNewMonsterName("");
+    void updateState({ ...state, combatants: [...state.combatants, added] });
+  };
+
+  const handleAnimatedMonsterRoll = () => {
+    const enemies = state.combatants.filter((c) => c.isEnemy);
+    if (enemies.length === 0) {
+      setMonsterModalOpen(false);
+      return;
+    }
+
+    setMonsterModalOpen(false);
+    playRollSound();
+
+    // Precompute final rolls
+    const finalRolls = new Map<string, number>();
+    for (const e of enemies) {
+      const d20 = Math.floor(Math.random() * 20) + 1;
+      finalRolls.set(e.id, d20 + e.initBonus);
+    }
+
+    if (rollIntervalRef.current) clearInterval(rollIntervalRef.current);
+    let ticks = 0;
+    const totalTicks = 14; // ~1.05s crisp tumbling reveal
+
+    const step = () => {
+      ticks += 1;
+      if (ticks < totalTicks) {
+        const fake: Record<string, number> = {};
+        for (const e of enemies) {
+          fake[e.id] = Math.floor(Math.random() * 20) + 1 + e.initBonus;
+        }
+        setRollingInitMap(fake);
+      } else {
+        if (rollIntervalRef.current) {
+          clearInterval(rollIntervalRef.current);
+          rollIntervalRef.current = null;
+        }
+        setRollingInitMap(null);
+        playInitiativeSound();
+        const updated = state.combatants.map((c) =>
+          finalRolls.has(c.id) ? { ...c, initiative: finalRolls.get(c.id)! } : c
+        );
+        void updateState({
+          ...state,
+          combatants: sortCombatants(updated),
+          turnIndex: 0,
+          updatedAt: Date.now(),
+        });
+      }
+    };
+
+    step();
+    rollIntervalRef.current = setInterval(step, 75);
+  };
+
   if (collapsed) {
     return (
       <div className="flex justify-center pt-1">
@@ -230,21 +345,15 @@ export default function CombatInitiativeBar() {
       : 0;
   const activeCenterPx = clampedTurnIdx * (CARD_W + CARD_GAP) + ACTIVE_W / 2;
 
+  const enemies = state.combatants.filter((c) => c.isEnemy);
+
   return (
-    <div className="w-full flex justify-center px-2 pt-1 select-none">
-      <div
-        className="flex w-full max-w-[900px] items-center gap-2 rounded-xl border border-[#D9A441]/45 px-2.5 py-2 text-[#F5ECD7]"
-        style={{
-          background:
-            "linear-gradient(180deg, rgba(28, 22, 20, 0.95) 0%, rgba(18, 14, 13, 0.97) 100%)",
-          backdropFilter: "blur(10px)",
-          boxShadow:
-            "0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(217, 164, 65, 0.18)",
-        }}
-      >
-        {/* Left Dock: BG3 Round Crest + GM Roll Init */}
-        <div className="flex shrink-0 flex-col items-center gap-1.5 border-r border-[#D9A441]/25 pr-2">
-          <div className="flex min-w-[48px] flex-col items-center justify-center rounded-md border border-[#D9A441]/60 bg-gradient-to-b from-[#261E1A] to-[#120E0D] px-2 py-1 text-center tabular-nums">
+    <div className="flex w-full flex-col items-center px-2 pt-1 select-none">
+      {/* Background-free floating initiative strip */}
+      <div className="flex w-full max-w-[900px] items-center gap-2 px-1 py-1 text-[#F5ECD7]">
+        {/* Left Dock: BG3 Round Crest + GM Monster Init Setup */}
+        <div className="flex shrink-0 flex-col items-center gap-1.5 pr-1">
+          <div className="flex min-w-[48px] flex-col items-center justify-center rounded-md border border-[#D9A441]/80 bg-[#120E0D]/90 px-2 py-1 text-center tabular-nums shadow-lg">
             <span className="text-[10px] font-semibold uppercase tracking-widest text-[#B5A48B]">
               Rnd
             </span>
@@ -257,20 +366,29 @@ export default function CombatInitiativeBar() {
             {isGm && (
               <button
                 type="button"
-                onClick={() => void updateState(rollEnemyInitiatives(state))}
-                title="Auto-roll monster initiatives"
-                aria-label="Auto-roll monster initiatives"
-                className="cursor-pointer rounded border border-[#D9A441]/30 p-1.5 text-[#D9A441] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                onClick={() => setMonsterModalOpen((v) => !v)}
+                title="Configure & Roll Monster Initiatives"
+                aria-label="Configure & Roll Monster Initiatives"
+                aria-expanded={monsterModalOpen}
+                className={[
+                  "cursor-pointer rounded border p-1.5 shadow-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
+                  monsterModalOpen
+                    ? "border-[#D9A441] bg-[#D9A441] text-[#120E0D]"
+                    : "border-[#D9A441]/60 bg-[#120E0D]/90 text-[#D9A441] hover:bg-[#261E1A]",
+                ].join(" ")}
               >
-                <Dices className="h-3.5 w-3.5" />
+                <Dices className={["h-3.5 w-3.5", rollingInitMap ? "animate-spin" : ""].join(" ")} />
               </button>
             )}
             <button
               type="button"
-              onClick={() => setCollapsed(true)}
+              onClick={() => {
+                setMonsterModalOpen(false);
+                setCollapsed(true);
+              }}
               title="Collapse tracker"
               aria-label="Collapse initiative tracker"
-              className="cursor-pointer rounded border border-[#3E2F25] p-1.5 text-[#B5A48B] hover:bg-white/10 hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+              className="cursor-pointer rounded border border-[#3E2F25] bg-[#120E0D]/90 p-1.5 text-[#B5A48B] shadow-md hover:bg-[#261E1A] hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
             >
               <ChevronUp className="h-3.5 w-3.5" />
             </button>
@@ -405,16 +523,27 @@ export default function CombatInitiativeBar() {
                         }}
                       />
 
-                      {/* Top-Left: Initiative Pill */}
+                      {/* Top-Left: Initiative Pill (shows tumbling roll animation when rolling monsters) */}
                       <span
-                        className="absolute top-1 left-1 px-1 py-0.5 rounded text-[10px] font-bold leading-none tabular-nums"
-                        style={{
-                          background: isActive ? "rgba(230, 200, 128, 0.94)" : "rgba(15, 18, 24, 0.84)",
-                          color: isActive ? "#14181C" : "#E6C880",
-                          border: "1px solid rgba(230, 200, 128, 0.45)",
-                        }}
+                        className={[
+                          "absolute top-1 left-1 rounded px-1 py-0.5 text-[10px] font-bold leading-none tabular-nums transition-transform",
+                          rollingInitMap && rollingInitMap[c.id] !== undefined
+                            ? "scale-125 animate-pulse bg-[#D9A441] text-[#120E0D] ring-2 ring-[#F5ECD7]"
+                            : "",
+                        ].join(" ")}
+                        style={
+                          rollingInitMap && rollingInitMap[c.id] !== undefined
+                            ? undefined
+                            : {
+                                background: isActive ? "rgba(230, 200, 128, 0.94)" : "rgba(15, 18, 24, 0.84)",
+                                color: isActive ? "#14181C" : "#E6C880",
+                                border: "1px solid rgba(230, 200, 128, 0.45)",
+                              }
+                        }
                       >
-                        {c.initiative}
+                        {rollingInitMap && rollingInitMap[c.id] !== undefined
+                          ? rollingInitMap[c.id]
+                          : c.initiative}
                       </span>
 
                       {/* Top-Right: AC Shield Badge OVER the portrait */}
@@ -563,14 +692,14 @@ export default function CombatInitiativeBar() {
         </div>
 
         {/* Right Dock: Prev / Next Turn + End Combat */}
-        <div className="flex shrink-0 flex-col items-stretch gap-1.5 border-l border-[#D9A441]/25 pl-2">
+        <div className="flex shrink-0 flex-col items-stretch gap-1.5 pl-1">
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => void updateState(advanceCombatTurn(state, -1))}
               title="Previous Turn"
               aria-label="Previous Turn"
-              className="cursor-pointer rounded border border-[#3E2F25] p-1.5 text-[#F5ECD7] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+              className="cursor-pointer rounded border border-[#3E2F25] bg-[#120E0D]/90 p-1.5 text-[#F5ECD7] shadow-md hover:bg-[#261E1A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
@@ -578,7 +707,7 @@ export default function CombatInitiativeBar() {
               type="button"
               onClick={() => void updateState(advanceCombatTurn(state, 1))}
               title="Next Turn"
-              className="flex cursor-pointer items-center gap-0.5 rounded bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D] hover:bg-[#E7B657] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
+              className="flex cursor-pointer items-center gap-0.5 rounded bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D] shadow-md hover:bg-[#E7B657] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
             >
               Next
               <ChevronRight className="h-3.5 w-3.5" />
@@ -592,13 +721,135 @@ export default function CombatInitiativeBar() {
                 void closeCombatPopoversInObr();
               }}
               title="End Combat"
-              className="w-full cursor-pointer rounded border border-[#C82828]/70 bg-[#9E1B1B]/25 py-1 text-[11px] font-bold uppercase tracking-wider text-[#FCA5A5] hover:bg-[#9E1B1B]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+              className="w-full cursor-pointer rounded border border-[#C82828]/80 bg-[#120E0D]/90 py-1 text-[11px] font-bold uppercase tracking-wider text-[#FCA5A5] shadow-md hover:bg-[#9E1B1B]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
             >
               End
             </button>
           )}
         </div>
       </div>
+
+      {/* GM Monster Initiative Modifier List & Animated Roll Drawer */}
+      {isGm && monsterModalOpen && (
+        <div className="mt-1.5 w-full max-w-[540px] rounded-xl border border-[#D9A441]/70 bg-[#120E0D]/96 p-3 text-xs text-[#F5ECD7] shadow-2xl backdrop-blur-md">
+          <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#3E2F25] pb-1.5">
+            <div className="flex items-center gap-1.5 font-display text-xs font-bold text-[#D9A441]">
+              <Dices className="h-3.5 w-3.5" />
+              <span>Monster Initiative Roller ({enemies.length})</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMonsterModalOpen(false)}
+              aria-label="Close monster initiative setup"
+              className="cursor-pointer rounded p-1 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#F5ECD7]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="max-h-[112px] space-y-1 overflow-y-auto pr-1">
+            {enemies.length === 0 ? (
+              <p className="py-2 text-center text-[11px] text-[#B5A48B]">
+                No enemies in combat yet — add one below or link an enemy token.
+              </p>
+            ) : (
+              enemies.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex items-center justify-between gap-2 rounded-md border border-[#3E2F25] bg-[#1C1614] px-2 py-1 tabular-nums"
+                >
+                  <span className="min-w-0 flex-1 truncate font-semibold text-[#F5ECD7]">
+                    {m.name}
+                  </span>
+                  <label className="flex items-center gap-1 text-[11px] text-[#B5A48B]">
+                    <span>Mod</span>
+                    <input
+                      type="number"
+                      min={-5}
+                      max={15}
+                      value={m.initBonus}
+                      onChange={(e) =>
+                        handleUpdateMonsterBonus(m.id, parseInt(e.target.value, 10) || 0)
+                      }
+                      aria-label={`${m.name} initiative modifier`}
+                      className="w-11 rounded border border-[#3E2F25] bg-[#120E0D] px-1 py-0.5 text-center font-bold text-[#D9A441] focus:border-[#D9A441] focus:outline-none"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveMonster(m.id)}
+                    aria-label={`Remove ${m.name}`}
+                    className="cursor-pointer rounded p-1 text-[#B5A48B] hover:bg-[#9E1B1B]/30 hover:text-[#FCA5A5]"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Quick Add Monster Row */}
+          <div className="mt-2 flex items-center gap-1.5 border-t border-[#3E2F25] pt-2">
+            <input
+              type="text"
+              placeholder="Add monster (e.g. Goblin)"
+              value={newMonsterName}
+              onChange={(e) => setNewMonsterName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleAddMonster();
+              }}
+              className="min-w-0 flex-1 rounded-md border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-xs text-[#F5ECD7] placeholder-[#B5A48B]/60 focus:border-[#D9A441] focus:outline-none"
+            />
+            <label className="flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#1C1614] px-1.5 py-1 text-[11px] text-[#B5A48B]">
+              <span>Init</span>
+              <input
+                type="number"
+                value={newMonsterBonus}
+                onChange={(e) => setNewMonsterBonus(parseInt(e.target.value, 10) || 0)}
+                className="w-9 bg-transparent text-center font-bold tabular-nums text-[#D9A441] focus:outline-none"
+              />
+            </label>
+            <label className="flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#1C1614] px-1.5 py-1 text-[11px] text-[#B5A48B]">
+              <span>HP</span>
+              <input
+                type="number"
+                min={1}
+                value={newMonsterHp}
+                onChange={(e) => setNewMonsterHp(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                className="w-10 bg-transparent text-center font-bold tabular-nums text-[#F5ECD7] focus:outline-none"
+              />
+            </label>
+            <label className="flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#1C1614] px-1.5 py-1 text-[11px] text-[#B5A48B]">
+              <span>AC</span>
+              <input
+                type="number"
+                min={1}
+                value={newMonsterAc}
+                onChange={(e) => setNewMonsterAc(Math.max(1, parseInt(e.target.value, 10) || 10))}
+                className="w-9 bg-transparent text-center font-bold tabular-nums text-[#F5ECD7] focus:outline-none"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={handleAddMonster}
+              aria-label="Add monster"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#D9A441]/60 bg-[#261E1A] px-2 py-1 text-xs font-bold text-[#D9A441] hover:bg-[#D9A441]/20"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            disabled={enemies.length === 0}
+            onClick={handleAnimatedMonsterRoll}
+            className="mt-2.5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md bg-[#D9A441] py-1.5 text-xs font-black uppercase tracking-wider text-[#120E0D] hover:bg-[#E7B657] disabled:opacity-45"
+          >
+            <Dices className="h-3.5 w-3.5" />
+            <span>Roll All Monster Initiatives</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -25,6 +25,9 @@ export const COMBAT_STATE_META_KEY = `${PLUGIN_ID}/combat_state`;
 export const COMBAT_BROADCAST_CHANNEL = `${PLUGIN_ID}/combat_event`;
 export const COMBAT_INIT_POPOVER_ID = `${PLUGIN_ID}/combat_init_popover`;
 export const COMBAT_HOTBAR_POPOVER_ID = `${PLUGIN_ID}/combat_hotbar_popover`;
+export const COMBAT_CUTIN_MODAL_ID = `${PLUGIN_ID}/combat_cutin_modal`;
+export const ROLL_LOG_POPOVER_ID = `${PLUGIN_ID}/roll_log_popover`;
+export const ROLL_LOG_BROADCAST_CHANNEL = `${PLUGIN_ID}/roll_log_live`;
 export const TRAP_BROADCAST_CHANNEL = `${PLUGIN_ID}/trap_event`;
 export const TRAP_MODAL_ID = `${PLUGIN_ID}/trap_modal`;
 

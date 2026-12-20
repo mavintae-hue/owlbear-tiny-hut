@@ -64,7 +64,7 @@ export default function DiceArenaView({
 
     playRollSound();
 
-    const safetyTimer = setTimeout(markLanded, 4800);
+    const safetyTimer = setTimeout(markLanded, 3400);
 
     const runRoll = async () => {
       try {
@@ -102,11 +102,14 @@ export default function DiceArenaView({
               description: "Evil DM's Tiny Hut",
             },
             theme_surface: "green-felt",
-            gravity_multiplier: 620,
+            gravity_multiplier: 940,
             light_intensity: 1.25,
             baseScale: scale,
             shadows: true,
-            strength: 2.8,
+            strength: 3.6,
+            throwForce: 6,
+            spinForce: 6,
+            settleTimeout: 2000,
             sounds: false,
           });
 

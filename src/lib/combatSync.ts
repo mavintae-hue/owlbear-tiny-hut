@@ -3,12 +3,14 @@
 import OBR, { Image, Item } from "@owlbear-rodeo/sdk";
 import {
   COMBAT_BROADCAST_CHANNEL,
+  COMBAT_CUTIN_MODAL_ID,
   COMBAT_HOTBAR_POPOVER_ID,
   COMBAT_INIT_POPOVER_ID,
   COMBAT_STATE_META_KEY,
   PRETTY_SORDID_META_KEY,
   PRETTY_SORDID_ROUND_KEY,
 } from "./constants";
+import { encodeJsonForUrl } from "./obrSync";
 import { extractVitalsFromItems } from "./tokenSync";
 import { Combatant, CombatState, TokenVitals } from "./types";
 
@@ -255,6 +257,37 @@ export async function closeCombatPopoversInObr(): Promise<void> {
   }
   try {
     await OBR.popover.close(COMBAT_HOTBAR_POPOVER_ID);
+  } catch {
+    // ignore
+  }
+}
+
+export async function openCombatCutInModalInObr(payload: {
+  id: string;
+  characterName: string;
+  imageUrl?: string;
+  subtitle?: string;
+}): Promise<void> {
+  if (!OBR.isAvailable || !OBR.isReady) return;
+  const encoded = encodeJsonForUrl(payload);
+  try {
+    await OBR.modal.open({
+      id: COMBAT_CUTIN_MODAL_ID,
+      url: `/combat-cutin?c=${encodeURIComponent(encoded)}`,
+      fullScreen: true,
+      hideBackdrop: true,
+      hidePaper: true,
+      disablePointerEvents: true,
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function closeCombatCutInModalInObr(): Promise<void> {
+  if (!OBR.isAvailable || !OBR.isReady) return;
+  try {
+    await OBR.modal.close(COMBAT_CUTIN_MODAL_ID);
   } catch {
     // ignore
   }

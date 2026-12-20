@@ -154,11 +154,55 @@ body {
   animation: inspirationGlow 2.4s ease-in-out infinite;
 }
 
+@keyframes animeCutInSlash {
+  0% {
+    opacity: 0;
+    transform: translateX(105%) rotate(-2.5deg) scaleY(0.75);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(-1.5%) rotate(-2.5deg) scaleY(1.04);
+  }
+  17% {
+    transform: translateX(0.6%) rotate(-2.5deg) scaleY(0.99);
+  }
+  22% {
+    transform: translateX(0%) rotate(-2.5deg) scaleY(1);
+  }
+  82% {
+    opacity: 1;
+    transform: translateX(0%) rotate(-2.5deg) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-110%) rotate(-2.5deg) scaleY(0.85);
+  }
+}
+
+@keyframes animeSpeedDash {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-120px);
+  }
+}
+
+.animate-anime-cutin {
+  animation: animeCutInSlash 2.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-anime-speed {
+  animation: animeSpeedDash 0.28s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-splash-pop,
   .animate-downed-vignette,
   .animate-downed-banner,
-  .animate-inspiration-glow {
+  .animate-inspiration-glow,
+  .animate-anime-cutin,
+  .animate-anime-speed {
     animation: none;
   }
 }
