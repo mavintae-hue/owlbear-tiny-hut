@@ -84,12 +84,13 @@ export default function BackgroundClient() {
         if (existingLast?.id) seenRollIds.add(existingLast.id);
       }
 
-      // Remove legacy Tiny Hut HP & AC context menu — Stat Bubbles for D&D handles on-map vitals natively
+      // Remove legacy Tiny Hut HP & AC context menu and any stale ceremony modal on room join
       try {
         await OBR.contextMenu.remove(TOKEN_CONTEXT_MENU_ID);
       } catch {
         // ignore
       }
+      void closeCombatCutInModalInObr();
 
       const handleRoll = async (payload: RollPayload | undefined, isSecret: boolean) => {
         if (!payload?.id || seenRollIds.has(payload.id)) return;

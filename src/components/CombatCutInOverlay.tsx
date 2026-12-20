@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import OBR from "@owlbear-rodeo/sdk";
-import { Dices, Shield, Skull, Swords, Zap } from "lucide-react";
+import { Dices, Shield, Skull, Swords, X, Zap } from "lucide-react";
 import { COMBAT_BROADCAST_CHANNEL, COMBAT_STATE_META_KEY } from "@/lib/constants";
 import {
   closeCombatCutInModalInObr,
@@ -364,7 +364,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   if (stage === "cutin") {
     return (
       <div className="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-transparent select-none">
-        <div className="animate-anime-cutin relative w-[112vw] max-w-none">
+        <div className="animate-anime-cutin relative w-full">
           <div className="h-2.5 w-full border-y-[3px] border-black bg-[#FACC15]" />
 
           <div
@@ -496,16 +496,30 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   return (
     <div
       className={[
-        "fixed inset-0 z-[70] flex flex-col items-center justify-center p-4 transition-opacity duration-500 select-none",
-        stage === "flyup" ? "pointer-events-none bg-transparent opacity-0" : "bg-[#090707]/60 backdrop-blur-[2px]",
+        "fixed inset-0 z-[70] flex flex-col items-center justify-center p-3 transition-opacity duration-500 select-none",
+        stage === "flyup" ? "pointer-events-none opacity-0" : "opacity-100",
       ].join(" ")}
     >
       <div
         className={[
-          "flex w-full max-w-4xl flex-col items-center gap-4 transition-all duration-500 ease-in-out",
-          stage === "flyup" ? "-translate-y-[42vh] scale-75 opacity-0" : "translate-y-0 scale-100 opacity-100",
+          "relative flex w-full max-w-4xl flex-col items-center gap-3.5 rounded-2xl border border-[#D9A441]/60 bg-[#120E0D]/92 px-4 py-4 shadow-2xl backdrop-blur-md transition-all duration-500 ease-in-out",
+          stage === "flyup" ? "-translate-y-24 scale-75 opacity-0" : "translate-y-0 scale-100 opacity-100",
         ].join(" ")}
       >
+        <button
+          type="button"
+          onClick={() => {
+            if (transport === "owlbear") {
+              void closeCombatCutInModalInObr();
+            } else {
+              onCompleteLocal?.();
+            }
+          }}
+          aria-label="Close initiative ceremony"
+          className="absolute top-2.5 right-2.5 cursor-pointer rounded-full p-1 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+        >
+          <X className="h-4 w-4" />
+        </button>
         {/* Ceremony Phase Header */}
         <div className="flex flex-col items-center gap-1 text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D9A441]/70 bg-[#120E0D]/95 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#D9A441] shadow-lg">

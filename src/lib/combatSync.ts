@@ -222,12 +222,14 @@ export async function openCombatPopoversInObr(): Promise<void> {
   }
 
   const centerX = Math.round(vw / 2);
+  // Leave >= 220px clear on both left (OBR extension dock / Tiny Hut tab) and right!
+  const safeWidth = Math.min(760, Math.max(300, vw - 440));
 
   try {
     await OBR.popover.open({
       id: COMBAT_INIT_POPOVER_ID,
       url: "/combat-bar",
-      width: Math.min(920, Math.max(480, vw - 140)),
+      width: safeWidth,
       height: 148,
       anchorPosition: { left: centerX, top: 10 },
       anchorOrigin: { horizontal: "CENTER", vertical: "TOP" },
@@ -275,12 +277,25 @@ export async function openCombatCutInModalInObr(payload?: {
   subtitle?: string;
 }): Promise<void> {
   if (!OBR.isAvailable || !OBR.isReady) return;
+
+  let vw = 1280;
+  try {
+    const hostW = await OBR.viewport.getWidth();
+    if (hostW > 0) vw = hostW;
+  } catch {
+    // fallback
+  }
+
   const query = payload ? `?c=${encodeURIComponent(encodeJsonForUrl(payload))}` : "";
   try {
+    // Use a bounded centered modal (NEVER fullScreen: true with pointer events enabled)
+    // so Owlbear's top-left extension dock (Tiny Hut tab) remains 100% clickable!
     await OBR.modal.open({
       id: COMBAT_CUTIN_MODAL_ID,
       url: `/combat-cutin${query}`,
-      fullScreen: true,
+      width: Math.min(820, Math.max(380, vw - 260)),
+      height: 360,
+      fullScreen: false,
       hideBackdrop: true,
       hidePaper: true,
       disablePointerEvents: false,
