@@ -10,12 +10,14 @@ import {
   ROLL_LANDED_CHANNEL,
   SECRET_ROLL_CHANNEL,
   TOKEN_CONTEXT_MENU_ID,
+  TRAP_BROADCAST_CHANNEL,
 } from "@/lib/constants";
 import {
   closeCombatPopoversInObr,
   openCombatPopoversInObr,
   saveLocalCombatState,
 } from "@/lib/combatSync";
+import { openTrapModalInObr, saveLocalTrap, TrapEvent } from "@/lib/trapSync";
 import {
   claimRollDisplayLock,
   closeArenaModalInObr,
@@ -42,6 +44,7 @@ export default function BackgroundClient() {
     let unsubLanded: (() => void) | null = null;
     let unsubDowned: (() => void) | null = null;
     let unsubCombat: (() => void) | null = null;
+    let unsubTrap: (() => void) | null = null;
     let closeTimer: ReturnType<typeof setTimeout> | null = null;
     let downedCloseTimer: ReturnType<typeof setTimeout> | null = null;
     let fallbackNotifTimer: ReturnType<typeof setTimeout> | null = null;
@@ -205,6 +208,16 @@ export default function BackgroundClient() {
           void closeCombatPopoversInObr();
         }
       });
+
+      // Darkest Dungeon Trap Freeze-Frame + Spectator Minigame
+      unsubTrap = OBR.broadcast.onMessage(TRAP_BROADCAST_CHANNEL, (ev) => {
+        const tEvt = ev.data as TrapEvent | undefined;
+        if (!tEvt?.id) return;
+        saveLocalTrap(tEvt);
+        if (tEvt.phase === "active") {
+          void openTrapModalInObr(tEvt);
+        }
+      });
     };
 
     void start();
@@ -220,6 +233,7 @@ export default function BackgroundClient() {
       unsubLanded?.();
       unsubDowned?.();
       unsubCombat?.();
+      unsubTrap?.();
     };
   }, []);
 

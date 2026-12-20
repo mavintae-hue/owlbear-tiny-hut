@@ -24,6 +24,8 @@ import PartyPanel from "./PartyPanel";
 import PresetsPanel from "./PresetsPanel";
 import QuickRollerPanel from "./QuickRollerPanel";
 import SheetPanel from "./SheetPanel";
+import SpellAoEResolver from "./SpellAoEResolver";
+import { broadcastTrapEvent, openTrapModalInObr, TrapEvent } from "@/lib/trapSync";
 import { DAMAGE_TYPE_META, DEFAULT_SETTINGS, STARTER_PRESETS } from "@/lib/constants";
 import {
   buildComboRoll,
@@ -1222,6 +1224,66 @@ export default function TinyHutApp() {
                     handleUpdateSettings({ linkedTokenId: tokenId })
                   }
                 />
+
+                {/* Phase 3b: AoE Spell Targeting + Save DC Resolution Table */}
+                <div className="mt-3">
+                  <SpellAoEResolver
+                    defaultSaveDc={character?.spellSaveDc ?? 15}
+                    partyVitals={partyVitals}
+                    transport={identity.transport}
+                    onApplyTokenVitals={(nextV) => void handleUpdateTokenVitals(nextV)}
+                  />
+                </div>
+
+                {/* Phase 3c: Darkest Dungeon Trap Trigger */}
+                {(identity.role === "GM" || identity.transport === "local") && (
+                  <div
+                    className="mt-3 flex items-center justify-between gap-2 rounded-lg px-3 py-2"
+                    style={{
+                      background: "#120E0D",
+                      border: "1px solid #9E1B1B",
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#F5ECD7]">
+                        Trap Freeze-Frame
+                      </div>
+                      <div className="text-[11px] text-[#B5A48B] truncate">
+                        Launch Darkest Dungeon timing minigame
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const target = partyVitals[0];
+                        const evt: TrapEvent = {
+                          id: `trap_${Date.now()}`,
+                          trapName: "Poisoned Dart Pressure Plate",
+                          targetName: target?.name ?? character?.name ?? "Adventurer",
+                          targetPlayerId: target?.linkedPlayerId,
+                          tokenId: target?.tokenId,
+                          dexBonus: character
+                            ? Math.floor(((character.abilityScores.DEX ?? 10) - 10) / 2)
+                            : 2,
+                          dc: 14,
+                          damageAmount: 14,
+                          phase: "active",
+                          timestamp: Date.now(),
+                        };
+                        await broadcastTrapEvent(evt);
+                        if (identity.transport === "owlbear") {
+                          await openTrapModalInObr(evt);
+                        } else {
+                          window.open("/trap", "_blank", "noopener,noreferrer");
+                        }
+                      }}
+                      className="shrink-0 rounded px-2.5 py-1.5 text-xs font-bold uppercase cursor-pointer"
+                      style={{ background: "#9E1B1B", color: "#F5ECD7" }}
+                    >
+                      Spring Trap
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className={activeTab === "log" ? "block" : "hidden lg:block"}>

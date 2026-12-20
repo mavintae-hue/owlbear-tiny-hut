@@ -25,6 +25,8 @@ export const COMBAT_STATE_META_KEY = `${PLUGIN_ID}/combat_state`;
 export const COMBAT_BROADCAST_CHANNEL = `${PLUGIN_ID}/combat_event`;
 export const COMBAT_INIT_POPOVER_ID = `${PLUGIN_ID}/combat_init_popover`;
 export const COMBAT_HOTBAR_POPOVER_ID = `${PLUGIN_ID}/combat_hotbar_popover`;
+export const TRAP_BROADCAST_CHANNEL = `${PLUGIN_ID}/trap_event`;
+export const TRAP_MODAL_ID = `${PLUGIN_ID}/trap_modal`;
 
 export const STANDARD_CONDITIONS: string[] = [
   "Concentrating",

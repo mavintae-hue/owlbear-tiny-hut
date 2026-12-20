@@ -5,6 +5,7 @@ import { Dices } from "lucide-react";
 import { DAMAGE_TYPE_META } from "@/lib/constants";
 import { formatSigned } from "@/lib/diceEngine";
 import { loadSavedBanner, loadSavedPortrait } from "@/lib/imageUtils";
+import { matchSpellVfx } from "@/lib/jb2aIndex";
 import {
   playLandSound,
   playNat1Sound,
@@ -13,6 +14,7 @@ import {
   playSpellSound,
 } from "@/lib/sfx";
 import { RollPayload } from "@/lib/types";
+import SpellVfxOverlay from "./SpellVfxOverlay";
 
 interface DiceArenaViewProps {
   payload: RollPayload | null;
@@ -133,10 +135,12 @@ export default function DiceArenaView({ payload, onRollLanded }: DiceArenaViewPr
   const showResult = settledId === payload.id;
   const cutinBanner = typeof window !== "undefined" ? loadSavedBanner() : null;
   const cutinPortrait = typeof window !== "undefined" ? loadSavedPortrait() : null;
+  const matchedVfx = showResult ? matchSpellVfx(payload.actionName) : null;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden bg-transparent">
       <div id="tinyhut-dice-box" ref={containerRef} />
+      {matchedVfx && <SpellVfxOverlay spell={matchedVfx} playKey={`vfx-${payload.id}`} />}
 
       {showResult && (payload.damageTotal !== undefined || payload.hitResult) && !payload.isNat20 && !payload.isNat1 && (
         <div
