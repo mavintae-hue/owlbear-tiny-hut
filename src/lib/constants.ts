@@ -30,6 +30,8 @@ export const ROLL_LOG_POPOVER_ID = `${PLUGIN_ID}/roll_log_popover`;
 export const ROLL_LOG_BROADCAST_CHANNEL = `${PLUGIN_ID}/roll_log_live`;
 export const TRAP_BROADCAST_CHANNEL = `${PLUGIN_ID}/trap_event`;
 export const TRAP_MODAL_ID = `${PLUGIN_ID}/trap_modal`;
+export const AOE_BROADCAST_CHANNEL = `${PLUGIN_ID}/aoe_session`;
+export const AOE_SAVE_REPLY_CHANNEL = `${PLUGIN_ID}/aoe_save_reply`;
 
 // Third-party Owlbear Rodeo extension interoperability keys (Seamus Finlayson)
 export const STAT_BUBBLES_META_KEY = "com.owlbear-rodeo-bubbles-extension/metadata";

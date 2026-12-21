@@ -1,8 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
-import { Crosshair, Flame, Sparkles, Trash2 } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import OBR from "@owlbear-rodeo/sdk";
 import {
+  Crosshair,
+  Dices,
+  Flame,
+  RotateCw,
+  Send,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import {
+  AoeSaveReply,
+  AoeSessionState,
+  AoeTargetState,
+  broadcastAoeSaveReply,
+  broadcastAoeSession,
   clearLocalAoETemplate,
   computeFinalDamage,
   DamageModifier,
@@ -10,29 +24,42 @@ import {
   spawnFloatingDamageLabel,
   spawnLocalAoETemplate,
 } from "@/lib/aoeSync";
+import {
+  AOE_BROADCAST_CHANNEL,
+  AOE_SAVE_REPLY_CHANNEL,
+} from "@/lib/constants";
 import { JB2A_SPELLS, SpellVfxEntry } from "@/lib/jb2aIndex";
-import { playSpellSound } from "@/lib/sfx";
+import { playLandSound, playRollSound, playSpellSound } from "@/lib/sfx";
 import { applyDamageWithTempHp } from "@/lib/tokenSync";
 import { TokenVitals } from "@/lib/types";
-
-interface TargetRow {
-  vitals: TokenVitals;
-  rawD20: number;
-  saveBonus: number;
-  saveRoll: number;
-  saved: boolean;
-  modifier: DamageModifier;
-}
 
 interface SpellAoEResolverProps {
   defaultSaveDc: number;
   partyVitals: TokenVitals[];
   transport: "owlbear" | "local";
+  initialSpellId?: string | null;
+  playerId?: string;
+  playerName?: string;
+  isGm?: boolean;
   onApplyTokenVitals: (next: TokenVitals) => void;
   onTriggerVfxRoll?: (spell: SpellVfxEntry, totalDamage: number) => void;
+  onRollDamageFormula?: (spell: SpellVfxEntry, formula: string) => Promise<number> | number;
 }
 
 const AOE_SPELLS = JB2A_SPELLS.filter((s) => s.aoeShape !== "single" || s.saveAbility);
+
+const DEFAULT_FORMULAS: Record<string, string> = {
+  fireball: "8d6",
+  "burning-hands": "3d6",
+  thunderwave: "2d8",
+  "lightning-bolt": "8d6",
+  "cone-of-cold": "8d8",
+  shatter: "3d8",
+  "arms-of-hadar": "2d6",
+  "spirit-guardians": "3d8",
+  "call-lightning": "3d10",
+  "moonbeam": "2d10",
+};
 
 const KNOWN_DAMAGE_TYPES = [
   "fire",
@@ -69,98 +96,304 @@ function inferDamageModifier(
   return "none";
 }
 
-function getSaveBonusFallback(vitals: TokenVitals): number {
-  if (typeof vitals.initBonus === "number") return vitals.initBonus;
-  return 0;
+function rollFormulaFallback(formula: string): number {
+  const m = formula.trim().match(/^(\d+)d(\d+)(?:\s*([+-])\s*(\d+))?$/i);
+  if (!m) return Math.max(0, parseInt(formula, 10) || 0);
+  const count = Math.min(40, Math.max(1, parseInt(m[1], 10)));
+  const sides = Math.min(100, Math.max(2, parseInt(m[2], 10)));
+  const sign = m[3] === "-" ? -1 : 1;
+  const mod = m[4] ? parseInt(m[4], 10) * sign : 0;
+  let total = mod;
+  for (let i = 0; i < count; i++) {
+    total += Math.floor(Math.random() * sides) + 1;
+  }
+  return Math.max(0, total);
+}
+
+const COMPASS_LABELS: Record<number, string> = {
+  0: "E",
+  45: "SE",
+  90: "S",
+  135: "SW",
+  180: "W",
+  225: "NW",
+  270: "N",
+  315: "NE",
+};
+
+function rollD20Value(): number {
+  return Math.floor(Math.random() * 20) + 1;
+}
+
+function nowMs(): number {
+  return Date.now();
 }
 
 export default function SpellAoEResolver({
   defaultSaveDc,
   partyVitals,
   transport,
+  initialSpellId,
+  playerId = "local",
+  playerName = "Caster",
+  isGm = true,
   onApplyTokenVitals,
   onTriggerVfxRoll,
+  onRollDamageFormula,
 }: SpellAoEResolverProps) {
-  const [selectedId, setSelectedId] = useState<string>("fireball");
+  const [selectedId, setSelectedId] = useState<string>(initialSpellId || "fireball");
   const [saveDcOverride, setSaveDcOverride] = useState<number | null>(null);
-  const [rawDamage, setRawDamage] = useState<number>(28);
+  const [formula, setFormula] = useState<string>(
+    DEFAULT_FORMULAS[initialSpellId || "fireball"] ?? "6d6"
+  );
+  const [angleDeg, setAngleDeg] = useState<number>(0);
   const [halfOnSave, setHalfOnSave] = useState<boolean>(true);
   const [templateId, setTemplateId] = useState<string | null>(null);
-  const [targets, setTargets] = useState<TargetRow[]>([]);
+  const [session, setSession] = useState<AoeSessionState | null>(null);
   const [statusMsg, setStatusMsg] = useState<string>("");
+  const [isRollingDmg, setIsRollingDmg] = useState<boolean>(false);
+  const sessionRef = useRef<AoeSessionState | null>(null);
+
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
 
   const saveDc = saveDcOverride ?? (defaultSaveDc || 15);
-
   const spell = AOE_SPELLS.find((s) => s.id === selectedId) ?? AOE_SPELLS[0];
+  const needsDirection = spell.aoeShape === "cone" || spell.aoeShape === "line";
 
-  const rollTargetRow = (v: TokenVitals): TargetRow => {
-    const d20 = Math.floor(Math.random() * 20) + 1;
-    const bonus = spell.saveAbility === "DEX" ? getSaveBonusFallback(v) : 0;
-    const total = d20 + bonus;
-    const inferred = inferDamageModifier(v, inferSpellDamageType(spell));
-    return {
-      vitals: v,
-      rawD20: d20,
-      saveBonus: bonus,
-      saveRoll: total,
-      saved: total >= saveDc,
-      modifier: inferred,
+  // Listen for race-free per-target save replies & remote session updates
+  useEffect(() => {
+    if (transport !== "owlbear" || !OBR.isAvailable || !OBR.isReady) return;
+    const unsubSession = OBR.broadcast.onMessage(AOE_BROADCAST_CHANNEL, (ev) => {
+      const incoming = ev.data as AoeSessionState | undefined;
+      if (!incoming?.id) return;
+      if (incoming.casterId === playerId && sessionRef.current?.id === incoming.id) return;
+      setSession(incoming);
+    });
+    const unsubReply = OBR.broadcast.onMessage(AOE_SAVE_REPLY_CHANNEL, (ev) => {
+      const reply = ev.data as AoeSaveReply | undefined;
+      const cur = sessionRef.current;
+      if (!reply || !cur || cur.id !== reply.sessionId) return;
+      const nextTargets: AoeTargetState[] = cur.targets.map((t) =>
+        t.tokenId === reply.tokenId
+          ? {
+              ...t,
+              d20: reply.d20,
+              saveBonus: reply.bonus,
+              saveRoll: reply.total,
+              status: reply.total >= cur.saveDc ? "saved" : "failed",
+            }
+          : t
+      );
+      const updated: AoeSessionState = {
+        ...cur,
+        targets: nextTargets,
+        updatedAt: Date.now(),
+      };
+      setSession(updated);
+      if (cur.casterId === playerId || isGm) {
+        void broadcastAoeSession(updated);
+      }
+    });
+    return () => {
+      unsubSession();
+      unsubReply();
     };
-  };
+  }, [isGm, playerId, transport]);
 
-  const handlePlaceTemplate = async () => {
+  const buildPendingTargets = (list: TokenVitals[]): AoeTargetState[] =>
+    list.map((v) => ({
+      tokenId: v.tokenId,
+      name: v.name,
+      ownerPlayerId: v.linkedPlayerId,
+      isEnemy: v.isEnemy,
+      saveBonus: spell.saveAbility === "DEX" ? v.initBonus ?? 0 : 0,
+      status: "pending",
+      modifier: inferDamageModifier(v, inferSpellDamageType(spell)),
+    }));
+
+  const handlePlaceTemplate = async (nextAngle = angleDeg) => {
     await clearLocalAoETemplate(templateId);
+    let detected: TokenVitals[] = partyVitals;
     if (transport === "owlbear") {
-      const placed = await spawnLocalAoETemplate(spell);
+      const placed = await spawnLocalAoETemplate(spell, nextAngle);
       if (placed) {
         setTemplateId(placed.itemId);
         const found = await detectTokensInAoE(
           placed.center,
           placed.radiusPx,
           placed.shape,
-          placed.widthPx
+          placed.widthPx,
+          nextAngle
         );
-        const list = found.length > 0 ? found : partyVitals;
-        setTargets(list.map(rollTargetRow));
+        detected = found.length > 0 ? found : partyVitals;
         setStatusMsg(
           found.length > 0
-            ? `Detected ${found.length} token(s) inside ${spell.aoeFeet} ft ${spell.aoeShape}`
-            : `Local ${spell.aoeFeet} ft template placed (showing tracked tokens)`
+            ? `Detected ${found.length} token(s) in ${spell.aoeFeet}ft ${spell.aoeShape}${
+                needsDirection ? ` (${COMPASS_LABELS[nextAngle] ?? `${nextAngle}°`})` : ""
+              }.`
+            : `Template placed locally (showing tracked tokens).`
         );
-        return;
       }
+    } else {
+      setStatusMsg(`Loaded ${detected.length} target(s) for ${spell.name} (DC ${saveDc}).`);
     }
 
-    // Local fallback when outside Owlbear Rodeo
-    const fallbackList = partyVitals.length > 0 ? partyVitals : [];
-    setTargets(fallbackList.map(rollTargetRow));
-    setStatusMsg(`Loaded ${fallbackList.length} target(s) for ${spell.name} (DC ${saveDc})`);
+    const nextSession: AoeSessionState = {
+      id: `aoe_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      spellId: spell.id,
+      spellName: spell.name,
+      shape: spell.aoeShape,
+      feet: spell.aoeFeet,
+      saveAbility: spell.saveAbility ?? "DEX",
+      saveDc,
+      damageFormula: formula,
+      halfOnSave,
+      casterId: playerId,
+      casterName: playerName,
+      phase: "place",
+      targets: buildPendingTargets(detected),
+      updatedAt: Date.now(),
+    };
+    setSession(nextSession);
+  };
+
+  const handleRotate = async () => {
+    const nextAngle = (angleDeg + 45) % 360;
+    setAngleDeg(nextAngle);
+    await handlePlaceTemplate(nextAngle);
+  };
+
+  const handleRequestSaves = async () => {
+    if (!session) return;
+    const next: AoeSessionState = {
+      ...session,
+      phase: "saves",
+      saveDc,
+      damageFormula: formula,
+      halfOnSave,
+      updatedAt: Date.now(),
+    };
+    setSession(next);
+    await broadcastAoeSession(next);
+    setStatusMsg(`Save prompts sent (${next.saveAbility} DC ${next.saveDc}). Waiting for owners or Roll NPCs.`);
+  };
+
+  const handleRollTargetSave = async (target: AoeTargetState) => {
+    if (!session) return;
+    playRollSound();
+    const d20 = rollD20Value();
+    const total = d20 + target.saveBonus;
+    const reply: AoeSaveReply = {
+      sessionId: session.id,
+      tokenId: target.tokenId,
+      d20,
+      bonus: target.saveBonus,
+      total,
+    };
+    const nextTargets: AoeTargetState[] = session.targets.map((t) =>
+      t.tokenId === target.tokenId
+        ? { ...t, d20, saveRoll: total, status: total >= session.saveDc ? "saved" : "failed" }
+        : t
+    );
+    const updated: AoeSessionState = { ...session, targets: nextTargets, updatedAt: nowMs() };
+    setSession(updated);
+    if (transport === "owlbear") {
+      await broadcastAoeSaveReply(reply);
+    }
+    playLandSound();
+  };
+
+  const handleRollPendingNpcs = async () => {
+    if (!session) return;
+    playRollSound();
+    const nextTargets: AoeTargetState[] = session.targets.map((t) => {
+      if (t.status !== "pending") return t;
+      const d20 = Math.floor(Math.random() * 20) + 1;
+      const total = d20 + t.saveBonus;
+      return {
+        ...t,
+        d20,
+        saveRoll: total,
+        status: total >= session.saveDc ? "saved" : "failed",
+      };
+    });
+    const updated: AoeSessionState = {
+      ...session,
+      phase: "damage",
+      targets: nextTargets,
+      updatedAt: Date.now(),
+    };
+    setSession(updated);
+    await broadcastAoeSession(updated);
+    playLandSound();
+    setStatusMsg("All saves settled — Caster may now roll damage dice!");
+  };
+
+  const handleRollCasterDamage = async () => {
+    if (!session) return;
+    setIsRollingDmg(true);
+    playRollSound();
+    let rolled = 0;
+    try {
+      if (onRollDamageFormula) {
+        rolled = await onRollDamageFormula(spell, formula);
+      } else {
+        rolled = rollFormulaFallback(formula);
+      }
+    } catch {
+      rolled = rollFormulaFallback(formula);
+    } finally {
+      setIsRollingDmg(false);
+    }
+    playLandSound();
+    const updated: AoeSessionState = {
+      ...session,
+      phase: "damage",
+      damageFormula: formula,
+      rolledDamage: rolled,
+      updatedAt: Date.now(),
+    };
+    setSession(updated);
+    await broadcastAoeSession(updated);
+    setStatusMsg(`Caster rolled ${rolled} (${formula})! Review damage & click Apply & VFX.`);
   };
 
   const handleApplyAll = async () => {
+    if (!session || typeof session.rolledDamage !== "number") return;
     playSpellSound();
-    for (const row of targets) {
-      const dmg = computeFinalDamage(rawDamage, row.saved, halfOnSave, row.modifier);
+    const byId = new Map(partyVitals.map((v) => [v.tokenId, v]));
+    for (const row of session.targets) {
+      const vitals = byId.get(row.tokenId);
+      if (!vitals) continue;
+      const saved = row.status === "saved";
+      const dmg = computeFinalDamage(session.rolledDamage, saved, halfOnSave, row.modifier);
       if (dmg > 0) {
-        const { next: nextV } = applyDamageWithTempHp(row.vitals, dmg);
-        onApplyTokenVitals(nextV);
+        const { next } = applyDamageWithTempHp(vitals, dmg);
+        onApplyTokenVitals(next);
         if (transport === "owlbear") {
-          await spawnFloatingDamageLabel(row.vitals.tokenId, dmg, false);
+          await spawnFloatingDamageLabel(row.tokenId, dmg, false);
         }
       }
     }
-    onTriggerVfxRoll?.(spell, rawDamage);
+    onTriggerVfxRoll?.(spell, session.rolledDamage);
     await clearLocalAoETemplate(templateId);
     setTemplateId(null);
-    setStatusMsg(`Applied ${spell.name} damage to ${targets.length} target(s)!`);
+    const resolved: AoeSessionState = { ...session, phase: "resolved", updatedAt: Date.now() };
+    setSession(resolved);
+    await broadcastAoeSession(resolved);
+    setStatusMsg(`Applied ${spell.name} (${session.rolledDamage} raw dmg) & triggered VFX!`);
   };
 
+  const pendingCount = session?.targets.filter((t) => t.status === "pending").length ?? 0;
+
   return (
-    <div className="space-y-2.5 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-3 text-[#F5ECD7]">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-bold">
-          <Sparkles className="h-3.5 w-3.5 text-[#D9A441]" />
-          <span>AoE Spell &amp; Save DC Resolver</span>
+    <div className="fvtt-card space-y-2 rounded-[2px] p-3 text-[#1E1B18]">
+      <div className="flex items-center justify-between gap-2 border-b border-[#C9BFA9] pb-1.5">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#5C161D]">
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>AoE Spell &amp; Save Flow</span>
         </div>
         {templateId && (
           <button
@@ -169,87 +402,117 @@ export default function SpellAoEResolver({
               void clearLocalAoETemplate(templateId);
               setTemplateId(null);
             }}
-            className="flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#9E1B1B]/60 bg-[#9E1B1B]/25 px-2 py-0.5 text-[11px] font-semibold text-[#FCA5A5] hover:bg-[#9E1B1B]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#8B1E2B] bg-[#5C161D]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#5C161D] hover:bg-[#5C161D] hover:text-white"
           >
             <Trash2 className="h-3 w-3" />
-            Clear AoE
+            Clear
           </button>
         )}
       </div>
 
-      {/* Spell selector (full width for 440px popover) + DC & Damage row */}
+      {/* Step 1: Spell, DC, Formula & Direction */}
       <div className="space-y-1.5 text-xs">
-        <select
-          aria-label="Select AoE spell"
-          value={selectedId}
-          onChange={(e) => setSelectedId(e.target.value)}
-          className="w-full rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 font-semibold text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
-        >
-          {AOE_SPELLS.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name} ({s.aoeFeet}ft {s.aoeShape})
-            </option>
-          ))}
-        </select>
+        <div className="flex gap-1.5">
+          <select
+            aria-label="Select AoE spell"
+            value={selectedId}
+            onChange={(e) => {
+              const id = e.target.value;
+              setSelectedId(id);
+              setFormula(DEFAULT_FORMULAS[id] ?? "6d6");
+            }}
+            className="min-w-0 flex-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-xs font-bold text-[#1E1B18] focus:border-[#5C161D] focus:outline-none"
+          >
+            {AOE_SPELLS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({s.aoeFeet}ft {s.aoeShape})
+              </option>
+            ))}
+          </select>
+          {needsDirection && (
+            <button
+              type="button"
+              onClick={() => void handleRotate()}
+              title="Rotate cone/line 45°"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#2C2825] px-2 py-1 text-[10.5px] font-bold text-[#D9A441] hover:bg-[#5C161D] hover:text-[#F9F7F2]"
+            >
+              <RotateCw className="h-3 w-3" />
+              <span className="tabular-nums">{COMPASS_LABELS[angleDeg] ?? `${angleDeg}°`}</span>
+            </button>
+          )}
+        </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
-          <label className="flex items-center justify-between gap-2 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 focus-within:border-[#D9A441]">
-            <span className="text-[11px] font-bold text-[#B5A48B]">Save DC</span>
+        <div className="grid grid-cols-3 gap-1.5">
+          <label className="flex items-center justify-between gap-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-[10.5px]">
+            <span className="font-bold text-[#5F5649]">DC</span>
             <input
               type="number"
               value={saveDc}
               onChange={(e) => setSaveDcOverride(Number(e.target.value) || 10)}
-              className="w-14 bg-transparent text-right font-bold tabular-nums text-[#F5ECD7] focus:outline-none"
+              className="w-10 bg-transparent text-right font-bold tabular-nums text-[#5C161D] focus:outline-none"
             />
           </label>
-          <label className="flex items-center justify-between gap-2 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 focus-within:border-[#D9A441]">
-            <span className="text-[11px] font-bold text-[#B5A48B]">Damage</span>
+          <label className="col-span-2 flex items-center justify-between gap-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-[10.5px]">
+            <span className="font-bold text-[#5F5649]">Damage</span>
             <input
-              type="number"
-              value={rawDamage}
-              onChange={(e) => setRawDamage(Math.max(0, Number(e.target.value) || 0))}
-              className="w-16 bg-transparent text-right font-bold tabular-nums text-[#F5ECD7] focus:outline-none"
+              type="text"
+              aria-label="Damage dice formula"
+              value={formula}
+              onChange={(e) => setFormula(e.target.value)}
+              placeholder="8d6"
+              className="w-20 bg-transparent text-right font-bold tabular-nums text-[#1E1B18] focus:outline-none"
             />
           </label>
         </div>
-      </div>
 
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-[#B5A48B]">
-          <input
-            type="checkbox"
-            checked={halfOnSave}
-            onChange={(e) => setHalfOnSave(e.target.checked)}
-            className="accent-[#D9A441]"
-          />
-          Half damage on {spell.saveAbility ?? "DEX"} save
-        </label>
-        <button
-          type="button"
-          onClick={() => void handlePlaceTemplate()}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[#D9A441] bg-[#261E1A] px-2.5 py-1 text-xs font-bold text-[#D9A441] hover:bg-[#D9A441]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
-        >
-          <Crosshair className="h-3.5 w-3.5" />
-          Target AoE
-        </button>
+        <div className="flex items-center justify-between gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-semibold text-[#5F5649]">
+            <input
+              type="checkbox"
+              checked={halfOnSave}
+              onChange={(e) => setHalfOnSave(e.target.checked)}
+              className="accent-[#5C161D]"
+            />
+            Half on {spell.saveAbility ?? "DEX"} save
+          </label>
+          <button
+            type="button"
+            onClick={() => void handlePlaceTemplate()}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#2C2825] px-2.5 py-1 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#5C161D]"
+          >
+            <Crosshair className="h-3.5 w-3.5 text-[#D9A441]" />
+            1. Target AoE
+          </button>
+        </div>
       </div>
 
       {statusMsg && (
-        <div className="text-[11px] text-[#B5A48B]">{statusMsg}</div>
+        <div className="rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-[10.5px] font-medium text-[#1E1B18]">
+          {statusMsg}
+        </div>
       )}
 
-      {/* Resolution Table */}
-      {targets.length > 0 && (
-        <div className="space-y-1.5 border-t border-[#3E2F25] pt-2">
-          {targets.map((row, idx) => {
-            const finalDmg = computeFinalDamage(rawDamage, row.saved, halfOnSave, row.modifier);
+      {/* Steps 2–4 */}
+      {session && session.targets.length > 0 && (
+        <div className="space-y-1.5 border-t border-[#C9BFA9] pt-2">
+          {session.targets.map((row, idx) => {
+            const isOwner = row.ownerPlayerId === playerId || isGm || transport === "local";
+            const finalDmg =
+              typeof session.rolledDamage === "number"
+                ? computeFinalDamage(
+                    session.rolledDamage,
+                    row.status === "saved",
+                    halfOnSave,
+                    row.modifier
+                  )
+                : null;
             return (
               <div
-                key={row.vitals.tokenId}
-                className="flex items-center justify-between gap-1.5 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-xs tabular-nums"
+                key={row.tokenId}
+                className="flex flex-wrap items-center justify-between gap-1.5 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-[11px] tabular-nums"
               >
-                <span className="min-w-0 flex-1 truncate font-semibold text-[#F5ECD7]">
-                  {row.vitals.name}
+                <span className="min-w-0 flex-1 truncate font-bold text-[#1E1B18]">
+                  {row.name}
                 </span>
                 <input
                   type="number"
@@ -258,77 +521,130 @@ export default function SpellAoEResolver({
                   value={row.saveBonus}
                   onChange={(e) => {
                     const nextBonus = parseInt(e.target.value, 10) || 0;
-                    setTargets((prev) =>
-                      prev.map((r, i) => {
-                        if (i !== idx) return r;
-                        const nextTotal = r.rawD20 + nextBonus;
-                        return {
-                          ...r,
-                          saveBonus: nextBonus,
-                          saveRoll: nextTotal,
-                          saved: nextTotal >= saveDc,
-                        };
-                      })
-                    );
+                    setSession((cur) => {
+                      if (!cur) return cur;
+                      const targets = cur.targets.map((t, i) =>
+                        i === idx ? { ...t, saveBonus: nextBonus } : t
+                      );
+                      return { ...cur, targets };
+                    });
                   }}
-                  title={`${spell.saveAbility ?? "Save"} bonus for ${row.vitals.name}`}
-                  aria-label={`${row.vitals.name} save bonus`}
-                  className="w-10 shrink-0 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-1 py-0.5 text-center text-[11px] font-bold tabular-nums text-[#D9A441] focus:border-[#D9A441] focus:outline-none"
+                  aria-label={`${row.name} save bonus`}
+                  title={`${session.saveAbility} save bonus`}
+                  className="w-9 rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] px-1 py-0.5 text-center text-[10.5px] font-bold text-[#5C161D]"
                 />
-                <button
-                  type="button"
-                  aria-pressed={row.saved}
-                  onClick={() =>
-                    setTargets((prev) =>
-                      prev.map((r, i) => (i === idx ? { ...r, saved: !r.saved } : r))
-                    )
-                  }
-                  className={[
-                    "shrink-0 cursor-pointer rounded-[2px] border px-1.5 py-0.5 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
-                    row.saved
-                      ? "border-[#5D7A52]/70 bg-[#2C3E2A]/60 text-[#B8D4AD]"
-                      : "border-[#9E1B1B]/80 bg-[#9E1B1B]/30 text-[#FCA5A5]",
-                  ].join(" ")}
-                >
-                  {row.saved ? `SAVE (${row.saveRoll})` : `FAIL (${row.saveRoll})`}
-                </button>
+                {row.status === "pending" ? (
+                  <button
+                    type="button"
+                    disabled={!isOwner}
+                    onClick={() => void handleRollTargetSave(row)}
+                    className="cursor-pointer rounded-[2px] border border-[#5C161D] bg-[#5C161D] px-1.5 py-0.5 text-[10px] font-bold text-[#F9F7F2] hover:bg-[#8B1E2B] disabled:opacity-45"
+                  >
+                    Roll Save
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSession((cur) => {
+                        if (!cur) return cur;
+                        const targets = cur.targets.map((t, i) =>
+                          i === idx
+                            ? { ...t, status: t.status === "saved" ? "failed" as const : "saved" as const }
+                            : t
+                        );
+                        return { ...cur, targets };
+                      });
+                    }}
+                    className={[
+                      "cursor-pointer rounded-[2px] border px-1.5 py-0.5 text-[10px] font-bold",
+                      row.status === "saved"
+                        ? "border-[#2D5E2E] bg-[#2D5E2E] text-[#F9F7F2]"
+                        : "border-[#8B1E2B] bg-[#8B1E2B] text-[#F9F7F2]",
+                    ].join(" ")}
+                  >
+                    {row.status === "saved" ? "SAVE" : "FAIL"}
+                    {typeof row.saveRoll === "number" ? ` (${row.saveRoll})` : ""}
+                  </button>
+                )}
                 <select
-                  aria-label={`Damage modifier for ${row.vitals.name}`}
+                  aria-label={`Damage modifier for ${row.name}`}
                   value={row.modifier}
-                  onChange={(e) =>
-                    setTargets((prev) =>
-                      prev.map((r, i) =>
-                        i === idx ? { ...r, modifier: e.target.value as DamageModifier } : r
-                      )
-                    )
-                  }
-                  className="shrink-0 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-1.5 py-0.5 text-[11px] text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
+                  onChange={(e) => {
+                    const mod = e.target.value as DamageModifier;
+                    setSession((cur) => {
+                      if (!cur) return cur;
+                      const targets = cur.targets.map((t, i) =>
+                        i === idx ? { ...t, modifier: mod } : t
+                      );
+                      return { ...cur, targets };
+                    });
+                  }}
+                  className="rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] px-1 py-0.5 text-[10px] font-semibold text-[#1E1B18]"
                 >
-                  <option value="none">Normal</option>
-                  <option value="resist">Resist ½</option>
-                  <option value="immune">Immune</option>
-                  <option value="vulnerable">Vuln ×2</option>
+                  <option value="none">1×</option>
+                  <option value="resist">½</option>
+                  <option value="immune">0×</option>
+                  <option value="vulnerable">2×</option>
                 </select>
-                <span
-                  className={[
-                    "min-w-[34px] shrink-0 text-right font-bold",
-                    finalDmg > 0 ? "text-[#FCA5A5]" : "text-[#B5A48B]",
-                  ].join(" ")}
-                >
-                  -{finalDmg}
-                </span>
+                {finalDmg !== null && (
+                  <span className="w-8 text-right text-xs font-black text-[#5C161D]">
+                    -{finalDmg}
+                  </span>
+                )}
               </div>
             );
           })}
 
-          <button
-            type="button"
-            onClick={() => void handleApplyAll()}
-            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-[#D9A441] bg-[#D9A441] py-2 text-xs font-bold uppercase tracking-wider text-[#120E0D] hover:bg-[#E7B657] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
-          >
-            <Flame className="h-3.5 w-3.5" />
-            {onTriggerVfxRoll ? "Apply Damage + VFX" : "Apply Damage"}
-          </button>
+          <div className="grid grid-cols-2 gap-1.5 pt-1">
+            {session.phase === "place" && (
+              <button
+                type="button"
+                onClick={() => void handleRequestSaves()}
+                className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#2C2825] py-1.5 text-[11px] font-bold text-[#D9A441] hover:bg-[#3A342F]"
+              >
+                <Send className="h-3.5 w-3.5" />
+                2. Ask Owners to Roll Saves
+              </button>
+            )}
+
+            {session.phase !== "place" && pendingCount > 0 && isGm && (
+              <button
+                type="button"
+                onClick={() => void handleRollPendingNpcs()}
+                className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[#2C2825] bg-[#2C2825] py-1.5 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#3A342F]"
+              >
+                <Dices className="h-3.5 w-3.5 text-[#D9A441]" />
+                Roll {pendingCount} Pending
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={isRollingDmg}
+              onClick={() => void handleRollCasterDamage()}
+              className={[
+                "inline-flex cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#5C161D] py-1.5 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#8B1E2B] disabled:opacity-50",
+                session.phase === "place" || pendingCount === 0 ? "col-span-2" : "",
+              ].join(" ")}
+            >
+              <Dices className="h-3.5 w-3.5 text-[#D9A441]" />
+              {typeof session.rolledDamage === "number"
+                ? `Re-roll ${formula} (${session.rolledDamage})`
+                : `3. Roll Damage (${formula})`}
+            </button>
+
+            {typeof session.rolledDamage === "number" && (
+              <button
+                type="button"
+                onClick={() => void handleApplyAll()}
+                className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-[#2D5E2E] bg-[#2D5E2E] py-1.5 text-xs font-bold text-[#F9F7F2] hover:bg-[#3A7A3B]"
+              >
+                <Flame className="h-3.5 w-3.5" />
+                4. Apply Damage &amp; Play Spell VFX
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

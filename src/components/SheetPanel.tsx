@@ -3,12 +3,15 @@
 import React, { useRef, useState } from "react";
 import {
   AlertTriangle,
+  Award,
   BookOpen,
   Briefcase,
+  Crosshair,
   Eye,
   FileUp,
   Flame,
   Footprints,
+  Heart,
   Minus,
   Moon,
   Plus,
@@ -23,6 +26,7 @@ import {
 } from "lucide-react";
 import { formatSigned, parseFormulaToPresetGroups } from "@/lib/diceEngine";
 import { loadSavedPortrait } from "@/lib/imageUtils";
+import { matchSpellVfx } from "@/lib/jb2aIndex";
 import { parseDnDBeyondPdf } from "@/lib/pdfParser";
 import AssetUploaderCard from "./AssetUploaderCard";
 import {
@@ -32,6 +36,7 @@ import {
   ParsedAction,
   ParsedCharacter,
   ParsedSpell,
+  SpellKind,
   SpellSlotsMap,
 } from "@/lib/types";
 
@@ -53,9 +58,11 @@ interface SheetPanelProps {
   onImportPresets: (presets: ActionPreset[]) => void;
   onRollPresetDirect: (preset: ActionPreset) => void;
   onRollCheck: (label: string, modifier: number, mode: HitMode, kind: "check" | "save") => void;
+  onStartAoEFromSpell?: (spellName: string) => void;
+  onCastUtilitySpell?: (spell: ParsedSpell) => void;
 }
 
-type SheetSubTab = "stats" | "actions" | "bonus" | "spells";
+type SheetSubTab = "stats" | "actions" | "bonus" | "spells" | "feats";
 
 const ABILITY_META = [
   { key: "str", label: "STR" },
@@ -119,9 +126,25 @@ function parsedActionToPreset(a: ParsedAction, idPrefix: string): ActionPreset {
   };
 }
 
+function resolveSpellKind(s: ParsedSpell): SpellKind {
+  if (s.kind) return s.kind;
+  const hay = `${s.name} ${s.saveOrAttack} ${s.notes}`.toLowerCase();
+  if (/\b(cure wounds|healing word|heal|mass healing|aid|revivify|spare the dying)\b/.test(hay)) {
+    return "healing";
+  }
+  if (!s.damageDice && !/([+-]\d+|hit)/i.test(s.saveOrAttack)) {
+    return "utility";
+  }
+  if (/([+-]\d+|hit)/i.test(s.saveOrAttack)) return "attack";
+  return "save";
+}
+
 function parsedSpellToPreset(s: ParsedSpell, spellAtkBonus?: number): ActionPreset {
-  const { groups, flatModifier } = parseFormulaToPresetGroups(s.damageDice || "1d8");
-  const isAttack = /hit|\+\d+/i.test(s.saveOrAttack);
+  const kind = resolveSpellKind(s);
+  const { groups, flatModifier } = parseFormulaToPresetGroups(
+    s.damageDice || (kind === "utility" ? "1d4" : "1d8")
+  );
+  const isAttack = kind === "attack";
   const atkMatch = s.saveOrAttack.match(/([+-]\d+)/);
   const hitBonus = atkMatch ? parseInt(atkMatch[1], 10) || 0 : spellAtkBonus ?? 0;
 
@@ -132,12 +155,15 @@ function parsedSpellToPreset(s: ParsedSpell, spellAtkBonus?: number): ActionPres
     range: s.range || "—",
     hasHit: isAttack,
     hitBonus,
-    groups,
+    groups:
+      kind === "healing"
+        ? groups.map((g) => ({ ...g, damageType: "healing" as const }))
+        : groups,
     flatModifier,
     notes: [s.castingTime, s.saveOrAttack, s.notes].filter(Boolean).join(" · ").slice(0, 90),
     spellLevel: s.level > 0 ? s.level : undefined,
-    upcastDiceCount: s.level > 0 ? 1 : undefined,
-    upcastDieSides: s.level > 0 ? groups[0]?.sides ?? 6 : undefined,
+    upcastDiceCount: s.level > 0 && kind !== "utility" ? 1 : undefined,
+    upcastDieSides: s.level > 0 && kind !== "utility" ? groups[0]?.sides ?? 6 : undefined,
   };
 }
 
@@ -159,6 +185,8 @@ export default function SheetPanel({
   onImportPresets,
   onRollPresetDirect,
   onRollCheck,
+  onStartAoEFromSpell,
+  onCastUtilitySpell,
 }: SheetPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [subTab, setSubTab] = useState<SheetSubTab>("stats");
@@ -240,7 +268,23 @@ export default function SheetPanel({
   const bonusList = character?.bonusActions ?? [];
   const reactionList = character?.reactions ?? [];
   const spellList = character?.spells ?? [];
+  const featList = character?.feats ?? [];
   const levelBadge = parseLevelBadge(character?.classLevel);
+
+  const handleUseUtilitySpell = (sp: ParsedSpell) => {
+    let slotNote = "";
+    if (sp.level > 0) {
+      const slot = spellSlots[sp.level];
+      if (slot && slot.used < slot.max) {
+        onToggleSpellSlot(sp.level, slot.used);
+        slotNote = ` (spent Lv ${sp.level} slot)`;
+      } else if (slot && slot.max > 0) {
+        slotNote = ` (no Lv ${sp.level} slots left)`;
+      }
+    }
+    onCastUtilitySpell?.(sp);
+    setImportedMsg(`Cast ${sp.name}${slotNote}.`);
+  };
 
   return (
     <section
@@ -658,28 +702,39 @@ export default function SheetPanel({
           </button>
         ) : (
           <>
-            {/* ══════════ SUB-TABS (FOUNDRY STYLE) ══════════ */}
-            <div className="grid grid-cols-4 gap-1">
+            {/* ══════════ SUB-TABS (COMPACT 5-TAB FOUNDRY STRIP) ══════════ */}
+            <div className="grid grid-cols-5 gap-1">
               {(
                 [
-                  ["stats", "Stats"],
-                  ["actions", `Actions (${character.actions.length})`],
-                  ["bonus", `Bonus (${bonusList.length})`],
-                  ["spells", `Spells (${spellList.length})`],
-                ] as [SheetSubTab, string][]
-              ).map(([id, label]) => (
+                  ["stats", "Stats", undefined],
+                  ["actions", "Act", character.actions.length],
+                  ["bonus", "Bonus", bonusList.length],
+                  ["spells", "Spell", spellList.length],
+                  ["feats", "Feats", featList.length],
+                ] as [SheetSubTab, string, number | undefined][]
+              ).map(([id, label, count]) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setSubTab(id)}
                   className={[
-                    "cursor-pointer rounded-[2px] border py-1.5 text-[10.5px] font-bold uppercase tracking-wide transition-colors",
+                    "flex cursor-pointer flex-col items-center justify-center rounded-[2px] border py-1 text-[10px] font-bold uppercase leading-tight tracking-wide transition-colors",
                     subTab === id
                       ? "border-[#5C161D] bg-[#5C161D] text-[#F9F7F2] shadow-sm"
                       : "border-[#C9BFA9] bg-[#F9F7F2] text-[#5F5649] hover:border-[#B89F6B] hover:text-[#1E1B18]",
                   ].join(" ")}
                 >
-                  {label}
+                  <span>{label}</span>
+                  {typeof count === "number" && (
+                    <span
+                      className={[
+                        "text-[8.5px] tabular-nums",
+                        subTab === id ? "text-[#D8C5A0]" : "text-[#8C8170]",
+                      ].join(" ")}
+                    >
+                      {count}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -999,55 +1054,150 @@ export default function SheetPanel({
                     No spells found on this PDF (ensure Spell Sheet pages were exported).
                   </p>
                 ) : (
-                  spellList.map((sp, idx) => (
-                    <div
-                      key={`${sp.name}-${idx}`}
-                      className="fvtt-card flex items-center justify-between gap-2 rounded-[2px] p-2"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[#B89F6B] bg-[#5C161D] text-[#F9F7F2]">
-                          <BookOpen className="h-4 w-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <p className="truncate text-xs font-bold text-[#1E1B18]">{sp.name}</p>
-                            <span className="shrink-0 rounded-[2px] border border-[#B89F6B] bg-[#EFEADE] px-1 py-0.5 text-[9px] font-bold uppercase text-[#5C161D]">
-                              {sp.level === 0 ? "C" : `L${sp.level}`}
-                            </span>
+                  spellList.map((sp, idx) => {
+                    const kind = resolveSpellKind(sp);
+                    const matchedVfx = matchSpellVfx(sp.name);
+                    const isAoESpell = Boolean(
+                      matchedVfx && (matchedVfx.aoeShape !== "single" || matchedVfx.saveAbility)
+                    );
+                    const hasDice = Boolean(sp.damageDice || kind === "attack");
+                    return (
+                      <div
+                        key={`${sp.name}-${idx}`}
+                        className="fvtt-card flex items-center justify-between gap-2 rounded-[2px] p-2"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <div
+                            className={[
+                              "flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[#B89F6B] text-[#F9F7F2]",
+                              kind === "healing"
+                                ? "bg-[#2D5E2E]"
+                                : kind === "utility"
+                                ? "bg-[#2C2825] text-[#D8C5A0]"
+                                : "bg-[#5C161D]",
+                            ].join(" ")}
+                          >
+                            {kind === "healing" ? (
+                              <Heart className="h-4 w-4" />
+                            ) : (
+                              <BookOpen className="h-4 w-4" />
+                            )}
                           </div>
-                          <p className="truncate text-[10.5px] text-[#5F5649]">
-                            {[sp.castingTime, sp.range, sp.saveOrAttack, sp.damageDice]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </p>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1">
+                              <p className="truncate text-xs font-bold text-[#1E1B18]">{sp.name}</p>
+                              <span className="shrink-0 rounded-[2px] border border-[#B89F6B] bg-[#EFEADE] px-1 py-0.5 text-[8.5px] font-bold uppercase text-[#5C161D]">
+                                {sp.level === 0 ? "C" : `L${sp.level}`}
+                              </span>
+                              {kind === "utility" && (
+                                <span className="shrink-0 rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] px-1 py-0.5 text-[8.5px] font-bold uppercase text-[#5F5649]">
+                                  Util
+                                </span>
+                              )}
+                              {kind === "healing" && (
+                                <span className="shrink-0 rounded-[2px] bg-[#2D5E2E] px-1 py-0.5 text-[8.5px] font-bold uppercase text-[#F9F7F2]">
+                                  Heal
+                                </span>
+                              )}
+                            </div>
+                            <p className="truncate text-[10px] text-[#5F5649]">
+                              {[sp.castingTime, sp.range, sp.saveOrAttack, sp.damageDice]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {isAoESpell && onStartAoEFromSpell && (
+                            <button
+                              type="button"
+                              onClick={() => onStartAoEFromSpell(sp.name)}
+                              title={`Target AoE for ${sp.name}`}
+                              className="inline-flex cursor-pointer items-center gap-0.5 rounded-[2px] border border-[#B89F6B] bg-[#2C2825] px-1.5 py-1 text-[10px] font-bold text-[#D9A441] hover:bg-[#3A342F]"
+                            >
+                              <Crosshair className="h-3 w-3" />
+                              <span>AoE</span>
+                            </button>
+                          )}
+                          {kind === "utility" ? (
+                            <button
+                              type="button"
+                              onClick={() => handleUseUtilitySpell(sp)}
+                              className="cursor-pointer rounded-[2px] border border-[#2C2825] bg-[#2C2825] px-2 py-1 text-[10px] font-bold text-[#D8C5A0] hover:bg-[#5C161D] hover:text-[#F9F7F2]"
+                            >
+                              Use
+                            </button>
+                          ) : hasDice ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onRollPresetDirect(
+                                  parsedSpellToPreset(sp, character.spellAttackBonus)
+                                )
+                              }
+                              className={[
+                                "cursor-pointer rounded-[2px] px-2 py-1 text-[10px] font-bold text-[#F9F7F2]",
+                                kind === "healing"
+                                  ? "bg-[#2D5E2E] hover:bg-[#3A7A3B]"
+                                  : "bg-[#5C161D] hover:bg-[#8B1E2B]",
+                              ].join(" ")}
+                            >
+                              {kind === "healing" ? "Heal" : "Cast"}
+                            </button>
+                          ) : null}
+                          {hasDice && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onImportPresets([
+                                  parsedSpellToPreset(sp, character.spellAttackBonus),
+                                ]);
+                                setImportedMsg(`Added spell "${sp.name}" to Presets.`);
+                              }}
+                              title="Add to Presets"
+                              className="cursor-pointer rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-1.5 py-1 text-[10px] font-bold text-[#1E1B18] hover:border-[#5C161D]"
+                            >
+                              +
+                            </button>
+                          )}
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        {(sp.damageDice || /hit|\+\d+/i.test(sp.saveOrAttack)) && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onRollPresetDirect(
-                                parsedSpellToPreset(sp, character.spellAttackBonus)
-                              )
-                            }
-                            className="cursor-pointer rounded-[2px] bg-[#5C161D] px-2 py-1 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#8B1E2B]"
-                          >
-                            Cast
-                          </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* ══════════ SUB-TAB 5: FEATS & TRAITS ══════════ */}
+            {subTab === "feats" && (
+              <div className="flex flex-col gap-1.5">
+                {featList.length === 0 ? (
+                  <p className="fvtt-card rounded-[2px] p-4 text-center text-xs text-[#5F5649]">
+                    No Feats or Features parsed from this PDF. Export with the Features &amp; Traits page included.
+                  </p>
+                ) : (
+                  featList.map((ft, idx) => (
+                    <div
+                      key={`${ft.name}-${idx}`}
+                      className="fvtt-card flex items-start gap-2 rounded-[2px] p-2"
+                    >
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] border border-[#B89F6B] bg-[#2C2825] text-[#B89F6B]">
+                        <Award className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <p className="truncate text-xs font-bold text-[#1E1B18]">{ft.name}</p>
+                          {ft.source && (
+                            <span className="shrink-0 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-1 py-0.5 text-[8.5px] font-bold uppercase text-[#5F5649]">
+                              {ft.source}
+                            </span>
+                          )}
+                        </div>
+                        {ft.summary && (
+                          <p className="mt-0.5 text-[10.5px] leading-snug text-[#5F5649]">
+                            {ft.summary}
+                          </p>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onImportPresets([
-                              parsedSpellToPreset(sp, character.spellAttackBonus),
-                            ]);
-                            setImportedMsg(`Added spell "${sp.name}" to Presets.`);
-                          }}
-                          className="cursor-pointer rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-1.5 py-1 text-[10px] font-bold text-[#1E1B18] hover:border-[#5C161D]"
-                        >
-                          + Preset
-                        </button>
                       </div>
                     </div>
                   ))

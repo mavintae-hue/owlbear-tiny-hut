@@ -233,9 +233,18 @@ export interface ParsedAction {
   spellLevel?: number;
 }
 
+export type SpellKind = "attack" | "save" | "healing" | "utility";
+
+export interface ParsedFeat {
+  name: string;
+  source?: string;
+  summary: string;
+}
+
 export interface ParsedSpell {
   name: string;
   level: number; // 0 = cantrip, 1..9 = leveled spell
+  kind?: SpellKind;
   castingTime: string;
   range: string;
   saveOrAttack: string;
@@ -263,6 +272,7 @@ export interface ParsedCharacter {
   bonusActions?: ParsedAction[];
   reactions?: ParsedAction[];
   spells?: ParsedSpell[];
+  feats?: ParsedFeat[];
   spellSlots?: SpellSlotsMap;
   resistances?: string[];
   immunities?: string[];

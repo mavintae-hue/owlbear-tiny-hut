@@ -26,7 +26,16 @@ import PresetsPanel from "./PresetsPanel";
 import QuickRollerPanel from "./QuickRollerPanel";
 import SheetPanel from "./SheetPanel";
 import SpellAoEResolver from "./SpellAoEResolver";
-import { broadcastTrapEvent, openTrapModalInObr, TrapEvent } from "@/lib/trapSync";
+import SpellVfxOverlay from "./SpellVfxOverlay";
+import { matchSpellVfx, SpellVfxEntry } from "@/lib/jb2aIndex";
+import {
+  broadcastTrapEvent,
+  openTrapModalInObr,
+  TRAP_GAME_LIST,
+  TRAP_GAME_META,
+  TrapEvent,
+  TrapGameType,
+} from "@/lib/trapSync";
 import {
   COMBAT_BROADCAST_CHANNEL,
   COMBAT_STATE_META_KEY,
@@ -42,6 +51,7 @@ import {
   buildHitRoll,
   buildQuickPoolRoll,
   formatSigned,
+  parseFormulaToPresetGroups,
   RollerIdentity,
 } from "@/lib/diceEngine";
 import {
@@ -121,12 +131,15 @@ export default function TinyHutApp() {
   const [trapName, setTrapName] = useState<string>("Poisoned Dart Pressure Plate");
   const [trapDc, setTrapDc] = useState<number>(14);
   const [trapDamage, setTrapDamage] = useState<number>(14);
+  const [trapGameType, setTrapGameType] = useState<TrapGameType | "random">("lockpick");
 
   const [rollingNow, setRollingNow] = useState<RollPayload | null>(null);
   const [latestRoll, setLatestRoll] = useState<RollPayload | null>(null);
   const [standaloneOverlay, setStandaloneOverlay] = useState<RollPayload | null>(null);
   const [standaloneDowned, setStandaloneDowned] = useState<DownedEvent | null>(null);
   const [standaloneCeremony, setStandaloneCeremony] = useState<boolean>(false);
+  const [activeVfx, setActiveVfx] = useState<{ spell: SpellVfxEntry; key: string } | null>(null);
+  const [aoeInitialSpellId, setAoeInitialSpellId] = useState<string | null>(null);
 
   const connRef = useRef<TinyHutConnection | null>(null);
   const overlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -925,6 +938,13 @@ export default function TinyHutApp() {
           onRollLanded={handleStandaloneLanded}
         />
       )}
+      {activeVfx && (
+        <SpellVfxOverlay
+          key={activeVfx.key}
+          spell={activeVfx.spell}
+          playKey={activeVfx.key}
+        />
+      )}
 
       {identity.transport === "local" && standaloneDowned && (
         <DownedOverlay event={standaloneDowned} />
@@ -1293,6 +1313,29 @@ export default function TinyHutApp() {
                   onShortRest={handleShortRest}
                   onLongRest={handleLongRest}
                   onImportPresets={handleImportPdfPresets}
+                  onStartAoEFromSpell={(spellName) => {
+                    const matched = matchSpellVfx(spellName);
+                    if (matched) {
+                      setAoeInitialSpellId(matched.id);
+                    }
+                    setActiveTab("party");
+                  }}
+                  onCastUtilitySpell={(sp) => {
+                    const matched = matchSpellVfx(sp.name);
+                    const fallback: SpellVfxEntry = matched ?? {
+                      id: sp.name.toLowerCase().replace(/\s+/g, "-"),
+                      name: sp.name,
+                      level: sp.level,
+                      path: "",
+                      aoeShape: "sphere",
+                      aoeFeet: 5,
+                      accentColor: "#D9A441",
+                      keywords: [sp.name.toLowerCase()],
+                    };
+                    const key = `util-${Date.now()}`;
+                    setActiveVfx({ spell: fallback, key });
+                    setTimeout(() => setActiveVfx((cur) => (cur?.key === key ? null : cur)), 1600);
+                  }}
                   onRollPresetDirect={(preset) => {
                     if (preset.hasHit) {
                       void executeRoll(
@@ -1450,14 +1493,52 @@ export default function TinyHutApp() {
                   }
                 />
 
-                {/* Phase 3b: AoE Spell Targeting + Save DC Resolution Table (GM Only) */}
-                {isGm && (
+                {/* Phase 3b: AoE Spell Targeting + Save DC Flow */}
+                {(isGm || Boolean(aoeInitialSpellId)) && (
                   <div className="mt-3">
                     <SpellAoEResolver
+                      key={aoeInitialSpellId ?? "aoe-default"}
                       defaultSaveDc={character?.spellSaveDc ?? 15}
                       partyVitals={partyVitals}
                       transport={identity.transport}
+                      initialSpellId={aoeInitialSpellId}
+                      playerId={identity.playerId}
+                      playerName={identity.playerName}
+                      isGm={isGm}
                       onApplyTokenVitals={(nextV) => void handleUpdateTokenVitals(nextV)}
+                      onTriggerVfxRoll={(spell) => {
+                        const key = `aoe-${spell.id}-${Date.now()}`;
+                        setActiveVfx({ spell, key });
+                        setTimeout(
+                          () => setActiveVfx((cur) => (cur?.key === key ? null : cur)),
+                          1700
+                        );
+                      }}
+                      onRollDamageFormula={async (spell, formula) => {
+                        const { groups, flatModifier } = parseFormulaToPresetGroups(formula);
+                        const tempPreset: ActionPreset = {
+                          id: `aoe-dmg-${Date.now()}`,
+                          name: spell.name,
+                          category: "spell",
+                          range: `${spell.aoeFeet} ft. ${spell.aoeShape}`,
+                          hasHit: false,
+                          hitBonus: 0,
+                          groups,
+                          flatModifier,
+                          notes: `${spell.saveAbility ?? "DEX"} Save`,
+                          spellLevel: spell.level > 0 ? spell.level : undefined,
+                        };
+                        const roll = buildDamageRoll(
+                          tempPreset,
+                          false,
+                          settings.critRule,
+                          getRollerIdentity(),
+                          settings.buffs,
+                          spell.level > 0 ? spell.level : undefined
+                        );
+                        await executeRoll(roll);
+                        return roll.damageTotal ?? roll.grandTotal;
+                      }}
                     />
                   </div>
                 )}
@@ -1494,6 +1575,10 @@ export default function TinyHutApp() {
                               : target?.tokenId === settings.linkedTokenId && character
                               ? Math.floor(((character.abilityScores.DEX ?? 10) - 10) / 2)
                               : 0;
+                          const chosenGame: TrapGameType =
+                            trapGameType === "random"
+                              ? TRAP_GAME_LIST[Math.floor(Math.random() * TRAP_GAME_LIST.length)]
+                              : trapGameType;
                           const evt: TrapEvent = {
                             id: `trap_${Date.now()}`,
                             trapName: trapName.trim() || "Hidden Snare",
@@ -1503,6 +1588,8 @@ export default function TinyHutApp() {
                             dexBonus: resolvedDex,
                             dc: Math.max(5, Math.min(30, trapDc || 14)),
                             damageAmount: Math.max(0, trapDamage || 0),
+                            gameType: chosenGame,
+                            skillLabel: TRAP_GAME_META[chosenGame].skill,
                             phase: "active",
                             timestamp: Date.now(),
                           };
@@ -1527,6 +1614,19 @@ export default function TinyHutApp() {
                       placeholder="Trap name…"
                       className="w-full rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] font-semibold text-[#F5ECD7] placeholder:text-[#8E7D68] focus:border-[#D9A441] focus:outline-none"
                     />
+                    <select
+                      aria-label="Trap minigame type"
+                      value={trapGameType}
+                      onChange={(e) => setTrapGameType(e.target.value as TrapGameType | "random")}
+                      className="w-full rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] font-semibold text-[#D9A441] focus:border-[#D9A441] focus:outline-none"
+                    >
+                      <option value="lockpick">Lockpick (Skyrim-style · Sleight of Hand)</option>
+                      <option value="memory">Memory Runes (1–10 · Investigation)</option>
+                      <option value="dino">Spike Runner (Dino Jump · Acrobatics)</option>
+                      <option value="falling">Falling Trap (Dodge · DEX Save)</option>
+                      <option value="mash">Button Struggle (Spam · Athletics)</option>
+                      <option value="random">Random Minigame</option>
+                    </select>
                     <div className="grid grid-cols-2 gap-1.5">
                       <label className="flex items-center justify-between rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] text-[#B5A48B]">
                         <span>DC</span>

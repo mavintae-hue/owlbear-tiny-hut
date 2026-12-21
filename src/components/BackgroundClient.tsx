@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import OBR from "@owlbear-rodeo/sdk";
 import {
+  AOE_BROADCAST_CHANNEL,
   COMBAT_BROADCAST_CHANNEL,
   COMBAT_STATE_META_KEY,
   DOWNED_BROADCAST_CHANNEL,
@@ -22,6 +23,7 @@ import {
   readLocalCombatState,
   saveLocalCombatState,
 } from "@/lib/combatSync";
+import { AoeSessionState } from "@/lib/aoeSync";
 import { openTrapModalInObr, saveLocalTrap, TrapEvent } from "@/lib/trapSync";
 import {
   claimRollDisplayLock,
@@ -50,6 +52,7 @@ export default function BackgroundClient() {
     let unsubDowned: (() => void) | null = null;
     let unsubCombat: (() => void) | null = null;
     let unsubTrap: (() => void) | null = null;
+    let unsubAoe: (() => void) | null = null;
     let closeTimer: ReturnType<typeof setTimeout> | null = null;
     let downedCloseTimer: ReturnType<typeof setTimeout> | null = null;
     const fallbackLogTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -223,6 +226,29 @@ export default function BackgroundClient() {
           void openTrapModalInObr(tEvt);
         }
       });
+
+      // Notify targeted players even when their Tiny Hut popover is closed
+      unsubAoe = OBR.broadcast.onMessage(AOE_BROADCAST_CHANNEL, (ev) => {
+        const session = ev.data as AoeSessionState | undefined;
+        if (!session?.id || session.phase !== "saves") return;
+        void OBR.player
+          .getId()
+          .then((myId) => {
+            const mine = session.targets.filter(
+              (t) => t.ownerPlayerId === myId && t.status === "pending"
+            );
+            if (mine.length > 0) {
+              const names = mine.map((t) => t.name).join(", ");
+              void OBR.notification
+                .show(
+                  `${session.spellName} (${session.saveAbility} DC ${session.saveDc}) — Open Tiny Hut → Party to roll save for ${names}!`,
+                  "WARNING"
+                )
+                .catch(() => {});
+            }
+          })
+          .catch(() => {});
+      });
     };
 
     void start();
@@ -242,6 +268,7 @@ export default function BackgroundClient() {
       unsubDowned?.();
       unsubCombat?.();
       unsubTrap?.();
+      unsubAoe?.();
     };
   }, []);
 

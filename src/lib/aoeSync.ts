@@ -1,7 +1,11 @@
 "use client";
 
-import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
-import { TOKEN_VITALS_META_KEY } from "./constants";
+import OBR, { buildCurve, buildLabel, buildShape } from "@owlbear-rodeo/sdk";
+import {
+  AOE_BROADCAST_CHANNEL,
+  AOE_SAVE_REPLY_CHANNEL,
+  TOKEN_VITALS_META_KEY,
+} from "./constants";
 import { SpellVfxEntry } from "./jb2aIndex";
 import { TokenVitals } from "./types";
 
@@ -26,10 +30,109 @@ export interface AoETemplateResult {
   center: { x: number; y: number };
   radiusPx: number;
   widthPx: number;
+  angleDeg: number;
+}
+
+export interface AoeSaveReply {
+  sessionId: string;
+  tokenId: string;
+  d20: number;
+  bonus: number;
+  total: number;
+}
+
+export interface AoeTargetState {
+  tokenId: string;
+  name: string;
+  ownerPlayerId?: string;
+  isEnemy?: boolean;
+  saveBonus: number;
+  status: "pending" | "saved" | "failed";
+  d20?: number;
+  saveRoll?: number;
+  modifier: DamageModifier;
+}
+
+export interface AoeSessionState {
+  id: string;
+  spellId: string;
+  spellName: string;
+  shape: SpellVfxEntry["aoeShape"];
+  feet: number;
+  saveAbility: string;
+  saveDc: number;
+  damageFormula: string;
+  halfOnSave: boolean;
+  casterId: string;
+  casterName: string;
+  phase: "place" | "saves" | "damage" | "resolved";
+  rolledDamage?: number;
+  targets: AoeTargetState[];
+  updatedAt: number;
+}
+
+const LOCAL_AOE_KEY = "tinyhut_aoe_session_v1";
+
+export function saveLocalAoeSession(session: AoeSessionState | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!session) window.localStorage.removeItem(LOCAL_AOE_KEY);
+    else window.localStorage.setItem(LOCAL_AOE_KEY, JSON.stringify(session));
+  } catch {
+    // ignore
+  }
+}
+
+export function readLocalAoeSession(): AoeSessionState | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_AOE_KEY);
+    return raw ? (JSON.parse(raw) as AoeSessionState) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function broadcastAoeSession(
+  session: AoeSessionState
+): Promise<void> {
+  saveLocalAoeSession(session);
+  if (OBR.isAvailable && OBR.isReady) {
+    try {
+      await OBR.broadcast.sendMessage(AOE_BROADCAST_CHANNEL, session, {
+        destination: "ALL",
+      });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function broadcastAoeSaveReply(reply: AoeSaveReply): Promise<void> {
+  if (OBR.isAvailable && OBR.isReady) {
+    try {
+      await OBR.broadcast.sendMessage(AOE_SAVE_REPLY_CHANNEL, reply, {
+        destination: "ALL",
+      });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function rotatePoint(
+  x: number,
+  y: number,
+  angleRad: number
+): { x: number; y: number } {
+  const c = Math.cos(angleRad);
+  const s = Math.sin(angleRad);
+  return { x: x * c - y * s, y: x * s + y * c };
 }
 
 export async function spawnLocalAoETemplate(
-  spell: SpellVfxEntry
+  spell: SpellVfxEntry,
+  angleDeg = 0
 ): Promise<AoETemplateResult | null> {
   if (!OBR.isAvailable || !OBR.isReady) return null;
   try {
@@ -44,39 +147,52 @@ export async function spawnLocalAoETemplate(
     });
     const squares = Math.max(1, spell.aoeFeet / 5);
     const lengthPx = squares * dpi;
+    const rad = (angleDeg * Math.PI) / 180;
 
     let item;
     let widthPx = lengthPx * 2;
     if (spell.aoeShape === "cone") {
-      // 5e cone width equals its length at the far end; pointing right (+X) from origin
+      // Explicit polygon vertices centered at caster origin — matches detectTokensInAoE at EVERY angle!
       widthPx = lengthPx;
-      item = buildShape()
-        .width(lengthPx)
-        .height(lengthPx)
-        .shapeType("TRIANGLE")
-        .position({ x: center.x + lengthPx / 2, y: center.y })
-        .rotation(90)
+      const halfEnd = lengthPx / 2;
+      const pts = [
+        { x: 0, y: 0 },
+        rotatePoint(lengthPx, -halfEnd, rad),
+        rotatePoint(lengthPx, halfEnd, rad),
+        { x: 0, y: 0 },
+      ].map((p) => ({ x: center.x + p.x, y: center.y + p.y }));
+      item = buildCurve()
+        .points(pts)
+        .closed(true)
+        .tension(0)
         .fillColor(spell.accentColor)
-        .fillOpacity(0.18)
+        .fillOpacity(0.2)
         .strokeColor(spell.accentColor)
-        .strokeOpacity(0.9)
+        .strokeOpacity(0.95)
         .strokeWidth(6)
         .strokeDash([18, 12])
         .layer("DRAWING")
         .name(`AoE Cone: ${spell.name} (${spell.aoeFeet} ft)`)
         .build();
     } else if (spell.aoeShape === "line") {
-      // Standard 5e line: 5 ft wide (1 square) extending lengthPx along +X from origin
+      // Explicit oriented rectangle polygon extending lengthPx along angleDeg with width = 1 square (5 ft)
       widthPx = dpi;
-      item = buildShape()
-        .width(lengthPx)
-        .height(widthPx)
-        .shapeType("RECTANGLE")
-        .position({ x: center.x, y: center.y - widthPx / 2 })
+      const hw = widthPx / 2;
+      const pts = [
+        rotatePoint(0, -hw, rad),
+        rotatePoint(lengthPx, -hw, rad),
+        rotatePoint(lengthPx, hw, rad),
+        rotatePoint(0, hw, rad),
+        rotatePoint(0, -hw, rad),
+      ].map((p) => ({ x: center.x + p.x, y: center.y + p.y }));
+      item = buildCurve()
+        .points(pts)
+        .closed(true)
+        .tension(0)
         .fillColor(spell.accentColor)
-        .fillOpacity(0.18)
+        .fillOpacity(0.2)
         .strokeColor(spell.accentColor)
-        .strokeOpacity(0.9)
+        .strokeOpacity(0.95)
         .strokeWidth(6)
         .strokeDash([18, 12])
         .layer("DRAWING")
@@ -90,9 +206,9 @@ export async function spawnLocalAoETemplate(
         .shapeType("RECTANGLE")
         .position({ x: center.x - lengthPx / 2, y: center.y - lengthPx / 2 })
         .fillColor(spell.accentColor)
-        .fillOpacity(0.18)
+        .fillOpacity(0.2)
         .strokeColor(spell.accentColor)
-        .strokeOpacity(0.9)
+        .strokeOpacity(0.95)
         .strokeWidth(6)
         .strokeDash([18, 12])
         .layer("DRAWING")
@@ -105,9 +221,9 @@ export async function spawnLocalAoETemplate(
         .shapeType("CIRCLE")
         .position(center)
         .fillColor(spell.accentColor)
-        .fillOpacity(0.18)
+        .fillOpacity(0.2)
         .strokeColor(spell.accentColor)
-        .strokeOpacity(0.9)
+        .strokeOpacity(0.95)
         .strokeWidth(6)
         .strokeDash([18, 12])
         .layer("DRAWING")
@@ -122,6 +238,7 @@ export async function spawnLocalAoETemplate(
       center,
       radiusPx: lengthPx,
       widthPx,
+      angleDeg,
     };
   } catch {
     return null;
@@ -141,7 +258,8 @@ export async function detectTokensInAoE(
   center: { x: number; y: number },
   radiusPx: number,
   shape: SpellVfxEntry["aoeShape"] = "sphere",
-  widthPx = radiusPx
+  widthPx = radiusPx,
+  angleDeg = 0
 ): Promise<TokenVitals[]> {
   if (!OBR.isAvailable || !OBR.isReady) return [];
   try {
@@ -149,22 +267,31 @@ export async function detectTokensInAoE(
       (item) => item.layer === "CHARACTER"
     );
     const pad = 45;
+    const rad = (-angleDeg * Math.PI) / 180;
     const hit: TokenVitals[] = [];
     for (const item of items) {
-      const dx = item.position.x - center.x;
-      const dy = item.position.y - center.y;
+      const rawDx = item.position.x - center.x;
+      const rawDy = item.position.y - center.y;
+      const local = rotatePoint(rawDx, rawDy, rad);
+      const dx = local.x;
+      const dy = local.y;
+
       let inside = false;
       if (shape === "cone") {
-        // 5e cone extending along +X from apex (0,0) with half-width = dx / 2
-        inside = dx >= -pad && dx <= radiusPx + pad && Math.abs(dy) <= Math.max(pad, Math.abs(dx) * 0.55 + pad);
+        inside =
+          dx >= -pad &&
+          dx <= radiusPx + pad &&
+          Math.abs(dy) <= Math.max(pad, Math.abs(dx) * 0.55 + pad);
       } else if (shape === "line") {
-        // 5e line extending [0, radiusPx] along +X with half-width = widthPx / 2
-        inside = dx >= -pad && dx <= radiusPx + pad && Math.abs(dy) <= widthPx / 2 + pad;
+        inside =
+          dx >= -pad &&
+          dx <= radiusPx + pad &&
+          Math.abs(dy) <= widthPx / 2 + pad;
       } else if (shape === "cube") {
         const half = radiusPx / 2 + pad;
-        inside = Math.abs(dx) <= half && Math.abs(dy) <= half;
+        inside = Math.abs(rawDx) <= half && Math.abs(rawDy) <= half;
       } else {
-        inside = Math.hypot(dx, dy) <= radiusPx + pad;
+        inside = Math.hypot(rawDx, rawDy) <= radiusPx + pad;
       }
 
       if (inside) {

@@ -5,6 +5,47 @@ import { TRAP_BROADCAST_CHANNEL, TRAP_MODAL_ID } from "./constants";
 import { panCameraToToken } from "./combatSync";
 import { encodeJsonForUrl } from "./obrSync";
 
+export type TrapGameType = "lockpick" | "memory" | "dino" | "falling" | "mash";
+
+export const TRAP_GAME_META: Record<
+  TrapGameType,
+  { label: string; skill: string; hint: string }
+> = {
+  lockpick: {
+    label: "Lockpick",
+    skill: "Sleight of Hand",
+    hint: "Rotate pick (A/D or slider) to the sweet spot, then Turn (Space).",
+  },
+  memory: {
+    label: "Memory Runes",
+    skill: "Investigation",
+    hint: "Watch the rune sequence flash, then repeat it in exact order.",
+  },
+  dino: {
+    label: "Spike Runner",
+    skill: "Acrobatics",
+    hint: "Jump over swinging blades (Space / Tap) until you clear the hall.",
+  },
+  falling: {
+    label: "Falling Trap",
+    skill: "DEX Save",
+    hint: "Dodge falling rubble & darts (A/D or Arrows) until dust settles.",
+  },
+  mash: {
+    label: "Button Struggle",
+    skill: "Athletics",
+    hint: "Spam Space or the Strive button to pry the trap open in time!",
+  },
+};
+
+export const TRAP_GAME_LIST: TrapGameType[] = [
+  "lockpick",
+  "memory",
+  "dino",
+  "falling",
+  "mash",
+];
+
 export interface TrapEvent {
   id: string;
   trapName: string;
@@ -14,6 +55,8 @@ export interface TrapEvent {
   dexBonus: number;
   dc: number;
   damageAmount: number;
+  gameType?: TrapGameType;
+  skillLabel?: string;
   phase: "active" | "disarmed" | "triggered";
   finalNeedlePos?: number;
   timestamp: number;
@@ -29,6 +72,15 @@ export function computeSweetSpotWidthPct(dexBonus: number, dc: number): number {
 export function isNeedleInSweetSpot(needlePos: number, sweetWidthPct: number): boolean {
   const half = sweetWidthPct / 2;
   return needlePos >= 50 - half && needlePos <= 50 + half;
+}
+
+/**
+ * Hardened memory length formula (3..10):
+ * Scaled cleanly by DC and reduced by positive skill bonus.
+ */
+export function computeMemoryLength(dc: number, skillBonus: number): number {
+  const raw = Math.round((dc - 8) / 2) + 2 - Math.floor(Math.max(0, skillBonus) / 3);
+  return Math.max(3, Math.min(10, raw));
 }
 
 export function saveLocalTrap(evt: TrapEvent | null): void {
@@ -87,8 +139,8 @@ export async function openTrapModalInObr(evt: TrapEvent): Promise<void> {
       id: TRAP_MODAL_ID,
       url: `/trap?t=${encoded}`,
       fullScreen: false,
-      width: Math.min(520, Math.max(320, vw - 120)),
-      height: Math.min(440, Math.max(320, vh - 120)),
+      width: Math.min(540, Math.max(320, vw - 100)),
+      height: Math.min(480, Math.max(340, vh - 100)),
       hideBackdrop: true,
       hidePaper: true,
       disablePointerEvents: false,

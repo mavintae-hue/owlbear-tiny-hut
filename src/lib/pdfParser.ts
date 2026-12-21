@@ -5,7 +5,9 @@ import {
   ActionCategory,
   ParsedAction,
   ParsedCharacter,
+  ParsedFeat,
   ParsedSpell,
+  SpellKind,
   SpellSlotsMap,
 } from "./types";
 
@@ -112,6 +114,84 @@ function parseStructuredActionText(
   }
 }
 
+function classifySpellKind(
+  name: string,
+  saveOrAttack: string,
+  notes: string,
+  damageDice: string
+): SpellKind {
+  const hay = `${name} ${saveOrAttack} ${notes}`.toLowerCase();
+  if (
+    /\b(cure wounds|healing word|heal|mass healing|prayer of healing|aid|revivify|spare the dying|regen|vigor)\b/.test(
+      hay
+    ) ||
+    /\b(regains?|restore[sd]?)\b.*\b(hit points?|hp)\b/.test(hay)
+  ) {
+    return "healing";
+  }
+  if (
+    /\b(mage armor|shield|absorb elements|bless|bane|guidance|resistance|detect magic|identify|misty step|dimension door|invisibility|fly|haste|slow|counterspell|dispel magic|pass without trace|darkvision|feather fall|find familiar|alarm|comprehend languages|speak with|light|prestidigitation|thaumaturgy|druidcraft|mage hand|message|minor illusion|mending|false life|longstrider|jump|sanctuary|silence|darkness|mirror image|blur|spider climb|water breathing|tongues|sending|tiny hut)\b/.test(
+      name.toLowerCase()
+    ) &&
+    !damageDice
+  ) {
+    return "utility";
+  }
+  if (/([+-]\d+|attack|ranged spell|melee spell|to hit)/i.test(saveOrAttack)) {
+    return "attack";
+  }
+  if (/\b(str|dex|con|int|wis|cha|strength|dexterity|constitution|intelligence|wisdom|charisma)\b.*\b(save|saving|\d+)\b|\bDC\s*\d+/i.test(hay)) {
+    return "save";
+  }
+  return damageDice ? "save" : "utility";
+}
+
+function parseFeatsFromText(rawText: string, outFeats: ParsedFeat[]) {
+  if (!rawText.trim()) return;
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  let currentSource = "Feature";
+  const seen = new Set<string>(outFeats.map((f) => f.name.toLowerCase()));
+
+  for (const line of lines) {
+    const headerMatch = line.match(/^===\s*([^=]+?)\s*===$/);
+    if (headerMatch) {
+      const h = headerMatch[1].trim();
+      if (/feat/i.test(h)) currentSource = "Feat";
+      else if (/racial|species|trait/i.test(h)) currentSource = "Species";
+      else if (/class/i.test(h)) currentSource = "Class";
+      else currentSource = h.slice(0, 18);
+      continue;
+    }
+
+    const bulletMatch = line.match(
+      /^[•*-]\s*([A-Z][A-Za-z0-9'’\-\s()]{2,46}?)(?:\s*[:•—-]\s*(.*))?$/
+    );
+    if (!bulletMatch) continue;
+    const rawName = bulletMatch[1].trim();
+    const summary = (bulletMatch[2] || "").trim();
+    if (
+      /^(Standard Actions|Attack, Cast a Spell|Dash, Disengage|Opportunity Attack|Two-Weapon Fighting|Spellcasting)$/i.test(
+        rawName
+      )
+    ) {
+      continue;
+    }
+    const key = rawName.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    outFeats.push({
+      name: rawName,
+      source: currentSource,
+      summary: summary.slice(0, 140),
+    });
+  }
+}
+
 export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
   const arrayBuffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
@@ -154,6 +234,7 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
     bonusActions: [],
     reactions: [],
     spells: [],
+    feats: [],
     senses: {
       passive_perception: 10,
       passive_investigation: 10,
@@ -267,12 +348,16 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
     (a) => a.fieldName && /^(Actions\d*|FeaturesTraits\d*)$/i.test(a.fieldName.trim())
   );
   for (const ann of actionBlockFields) {
+    const raw = cleanVal(ann);
     parseStructuredActionText(
-      cleanVal(ann),
+      raw,
       result.actions,
       result.bonusActions!,
       result.reactions!
     );
+    if (ann.fieldName && /^FeaturesTraits/i.test(ann.fieldName.trim())) {
+      parseFeatsFromText(raw, result.feats!);
+    }
   }
 
   // --- Spells across ALL pages (D&D Beyond PDF form fields: spellName0..N, spellHeader0..N) ---
@@ -325,14 +410,16 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
       "";
 
     const detectedDice = extractFirstDice(`${sNotes} ${saveHit}`);
+    const kind = classifySpellKind(cleanName, saveHit, sNotes, detectedDice);
 
     const parsedSpell: ParsedSpell = {
       name: cleanName,
       level: currentLevel,
+      kind,
       castingTime: castTime,
       range: sRange,
       saveOrAttack: saveHit,
-      damageDice: detectedDice,
+      damageDice: kind === "utility" ? "" : detectedDice,
       notes: sNotes.slice(0, 110),
     };
     result.spells!.push(parsedSpell);
@@ -364,6 +451,7 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
       result.spells!.push({
         name: cleanName,
         level: 1,
+        kind: classifySpellKind(cleanName, "", "", extractFirstDice(cleanName)),
         castingTime: "1 Action",
         range: "—",
         saveOrAttack: "",
