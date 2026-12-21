@@ -25,6 +25,8 @@ import {
   readLocalAoETemplateCenter,
   spawnFloatingDamageLabel,
   spawnLocalAoETemplate,
+  subscribeLocalTemplateMove,
+  worldPointToScreenRatio,
 } from "@/lib/aoeSync";
 import {
   AOE_BROADCAST_CHANNEL,
@@ -44,7 +46,13 @@ interface SpellAoEResolverProps {
   playerName?: string;
   isGm?: boolean;
   onApplyTokenVitals: (next: TokenVitals) => void;
-  onTriggerVfxRoll?: (spell: SpellVfxEntry, totalDamage: number, angleDeg: number) => void;
+  onTriggerVfxRoll?: (
+    spell: SpellVfxEntry,
+    totalDamage: number,
+    angleDeg: number,
+    originRatio?: { x: number; y: number },
+    targetRatio?: { x: number; y: number }
+  ) => void;
   onRollDamageFormula?: (spell: SpellVfxEntry, formula: string) => Promise<number> | number;
 }
 
@@ -204,6 +212,45 @@ export default function SpellAoEResolver({
       unsubReply();
     };
   }, [isGm, playerId, transport]);
+
+  // Live drag-select: automatically update targets as the caster drags the AoE template on the map!
+  useEffect(() => {
+    if (transport !== "owlbear" || !templateId || !templateMeta) return;
+    let active = true;
+    const unsub = subscribeLocalTemplateMove(templateId, (newCenter) => {
+      void detectTokensInAoE(
+        newCenter,
+        templateMeta.radiusPx,
+        templateMeta.shape,
+        templateMeta.widthPx,
+        angleDeg
+      ).then((found) => {
+        if (!active) return;
+        setTemplateMeta((prev) => (prev ? { ...prev, center: newCenter } : prev));
+        setSession((cur) => {
+          if (!cur || cur.phase !== "place") return cur;
+          return {
+            ...cur,
+            targets: found.map((v) => ({
+              tokenId: v.tokenId,
+              name: v.name,
+              ownerPlayerId: v.linkedPlayerId,
+              isEnemy: v.isEnemy,
+              saveBonus: spell.saveAbility === "DEX" ? v.initBonus ?? 0 : 0,
+              status: "pending",
+              modifier: inferDamageModifier(v, inferSpellDamageType(spell)),
+            })),
+            updatedAt: Date.now(),
+          };
+        });
+        setStatusMsg(`Dragging template — ${found.length} target(s) inside.`);
+      });
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [angleDeg, spell, templateId, templateMeta, transport]);
 
   const buildPendingTargets = (list: TokenVitals[]): AoeTargetState[] =>
     list.map((v) => ({
@@ -419,7 +466,24 @@ export default function SpellAoEResolver({
         await spawnFloatingDamageLabel(row.tokenId, dmg, false);
       }
     }
-    onTriggerVfxRoll?.(spell, session.rolledDamage, angleDeg);
+    let originRatio: { x: number; y: number } | undefined;
+    let targetRatio: { x: number; y: number } | undefined;
+    if (transport === "owlbear" && templateMeta) {
+      const targetWorld = await readLocalAoETemplateCenter(templateId, templateMeta.center);
+      targetRatio = await worldPointToScreenRatio(targetWorld);
+      const casterVitals = partyVitals.find((v) => v.linkedPlayerId === playerId && !v.isEnemy);
+      if (casterVitals) {
+        try {
+          const cItems = await OBR.scene.items.getItems([casterVitals.tokenId]);
+          if (cItems.length > 0) {
+            originRatio = await worldPointToScreenRatio(cItems[0].position);
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+    onTriggerVfxRoll?.(spell, session.rolledDamage, angleDeg, originRatio, targetRatio);
     await clearLocalAoETemplate(templateId);
     setTemplateId(null);
     setTemplateMeta(null);

@@ -27,7 +27,7 @@ export default function VfxPage() {
         } else {
           setEvt(null);
         }
-      }, 1500);
+      }, 1900);
       return () => clearTimeout(t);
     };
     let cleanup: (() => void) | undefined;
@@ -56,7 +56,13 @@ export default function VfxPage() {
 
   return (
     <div className="pointer-events-none fixed inset-0 overflow-hidden bg-transparent">
-      <SpellVfxOverlay spell={spell} playKey={evt.id} angleDeg={evt.angleDeg ?? 0} />
+      <SpellVfxOverlay
+        spell={spell}
+        playKey={evt.id}
+        angleDeg={evt.angleDeg ?? 0}
+        originRatio={evt.originRatio}
+        targetRatio={evt.targetRatio}
+      />
     </div>
   );
 }

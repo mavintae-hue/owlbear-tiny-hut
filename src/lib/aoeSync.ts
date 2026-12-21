@@ -19,7 +19,54 @@ export interface SpellVfxEvent {
   aoeShape?: SpellVfxEntry["aoeShape"];
   accentColor?: string;
   angleDeg?: number;
+  originRatio?: { x: number; y: number };
+  targetRatio?: { x: number; y: number };
   timestamp: number;
+}
+
+export async function worldPointToScreenRatio(
+  pt: { x: number; y: number }
+): Promise<{ x: number; y: number } | undefined> {
+  if (!OBR.isAvailable || !OBR.isReady) return undefined;
+  try {
+    const [screenPt, vw, vh] = await Promise.all([
+      OBR.viewport.transformPoint(pt),
+      OBR.viewport.getWidth(),
+      OBR.viewport.getHeight(),
+    ]);
+    if (vw <= 0 || vh <= 0) return undefined;
+    return {
+      x: Math.max(0.05, Math.min(0.95, screenPt.x / vw)),
+      y: Math.max(0.05, Math.min(0.95, screenPt.y / vh)),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+export function subscribeLocalTemplateMove(
+  itemId: string,
+  onMove: (center: { x: number; y: number }) => void
+): () => void {
+  if (!OBR.isAvailable || !OBR.isReady) return () => {};
+  let lastX = NaN;
+  let lastY = NaN;
+  try {
+    return OBR.scene.local.onChange((items) => {
+      const found = items.find((i) => i.id === itemId);
+      if (!found?.position) return;
+      if (
+        Math.abs(found.position.x - lastX) > 4 ||
+        Math.abs(found.position.y - lastY) > 4
+      ) {
+        lastX = found.position.x;
+        lastY = found.position.y;
+        onMove({ x: found.position.x, y: found.position.y });
+      }
+    });
+  } catch {
+    return () => {};
+  }
 }
 
 export async function broadcastSpellVfxEvent(evt: SpellVfxEvent): Promise<void> {
@@ -309,9 +356,16 @@ export async function spawnLocalAoETemplate(
         .build();
     }
 
-    await OBR.scene.local.addItems([item]);
+    const prevItem = item;
+    // Allow immediate selection & dragging of the placed template on the battlemap
+    await OBR.scene.local.addItems([prevItem]);
+    try {
+      await OBR.player.select([prevItem.id]);
+    } catch {
+      // ignore if local item selection not permitted
+    }
     return {
-      itemId: item.id,
+      itemId: prevItem.id,
       shape: spell.aoeShape,
       center,
       radiusPx: lengthPx,

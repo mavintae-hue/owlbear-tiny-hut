@@ -1536,7 +1536,7 @@ export default function TinyHutApp() {
                       playerName={identity.playerName}
                       isGm={isGm}
                       onApplyTokenVitals={(nextV) => void handleUpdateTokenVitals(nextV)}
-                      onTriggerVfxRoll={(spell, _dmg, angleDeg) => {
+                      onTriggerVfxRoll={(spell, _dmg, angleDeg, originRatio, targetRatio) => {
                         const key = `aoe-${spell.id}-${Date.now()}`;
                         const evt: SpellVfxEvent = {
                           id: key,
@@ -1545,6 +1545,8 @@ export default function TinyHutApp() {
                           aoeShape: spell.aoeShape,
                           accentColor: spell.accentColor,
                           angleDeg,
+                          originRatio,
+                          targetRatio,
                           timestamp: Date.now(),
                         };
                         if (identity.transport === "owlbear") {
