@@ -27,7 +27,13 @@ import QuickRollerPanel from "./QuickRollerPanel";
 import SheetPanel from "./SheetPanel";
 import SpellAoEResolver from "./SpellAoEResolver";
 import { broadcastTrapEvent, openTrapModalInObr, TrapEvent } from "@/lib/trapSync";
-import { DAMAGE_TYPE_META, DEFAULT_SETTINGS, STARTER_PRESETS } from "@/lib/constants";
+import {
+  COMBAT_BROADCAST_CHANNEL,
+  COMBAT_STATE_META_KEY,
+  DAMAGE_TYPE_META,
+  DEFAULT_SETTINGS,
+  STARTER_PRESETS,
+} from "@/lib/constants";
 import {
   buildComboRoll,
   buildD20CheckRoll,
@@ -111,6 +117,7 @@ export default function TinyHutApp() {
   const [activeTab, setActiveTab] = useState<TabId>("presets");
   const [quickOpen, setQuickOpen] = useState(false);
   const [combatActive, setCombatActive] = useState<boolean>(() => readLocalCombatState().active);
+  const [trapTargetId, setTrapTargetId] = useState<string>("");
 
   const [rollingNow, setRollingNow] = useState<RollPayload | null>(null);
   const [latestRoll, setLatestRoll] = useState<RollPayload | null>(null);
@@ -251,6 +258,8 @@ export default function TinyHutApp() {
   useEffect(() => {
     let cancelled = false;
     let unsubSceneItems: (() => void) | null = null;
+    let unsubCombatBc: (() => void) | null = null;
+    let unsubCombatMeta: (() => void) | null = null;
 
     const init = async () => {
       const conn = await connectTinyHut({
@@ -270,7 +279,7 @@ export default function TinyHutApp() {
             if (fallbackRevealTimerRef.current) clearTimeout(fallbackRevealTimerRef.current);
             fallbackRevealTimerRef.current = setTimeout(() => {
               if (!cancelled) revealSettledRoll(payload);
-            }, settingsRef.current.enable3D ? 3600 : 450);
+            }, settingsRef.current.enable3D ? 3600 : 2200);
           }
         },
         onRollLanded: (payload) => {
@@ -357,6 +366,33 @@ export default function TinyHutApp() {
         } catch {
           // Scene not ready yet
         }
+
+        // Keep Party tab's Combat Mode button synchronized with /combat-bar End/Start actions
+        try {
+          const roomMeta = await OBR.room.getMetadata();
+          const remoteCombat = (roomMeta as Record<string, unknown>)[
+            COMBAT_STATE_META_KEY
+          ] as { active?: boolean } | undefined;
+          if (!cancelled && typeof remoteCombat?.active === "boolean") {
+            setCombatActive(remoteCombat.active);
+          }
+          unsubCombatMeta = OBR.room.onMetadataChange((meta) => {
+            const nextCombat = (meta as Record<string, unknown>)[
+              COMBAT_STATE_META_KEY
+            ] as { active?: boolean } | undefined;
+            if (!cancelled && typeof nextCombat?.active === "boolean") {
+              setCombatActive(nextCombat.active);
+            }
+          });
+          unsubCombatBc = OBR.broadcast.onMessage(COMBAT_BROADCAST_CHANNEL, (ev) => {
+            const nextCombat = ev.data as { active?: boolean } | undefined;
+            if (!cancelled && typeof nextCombat?.active === "boolean") {
+              setCombatActive(nextCombat.active);
+            }
+          });
+        } catch {
+          // ignore
+        }
       }
 
       setIsReady(true);
@@ -370,6 +406,8 @@ export default function TinyHutApp() {
       if (downedTimerRef.current) clearTimeout(downedTimerRef.current);
       if (fallbackRevealTimerRef.current) clearTimeout(fallbackRevealTimerRef.current);
       unsubSceneItems?.();
+      unsubCombatBc?.();
+      unsubCombatMeta?.();
       connRef.current?.destroy();
       connRef.current = null;
     };
@@ -479,7 +517,7 @@ export default function TinyHutApp() {
       if (fallbackRevealTimerRef.current) clearTimeout(fallbackRevealTimerRef.current);
       fallbackRevealTimerRef.current = setTimeout(() => {
         revealSettledRoll(payload);
-      }, settings.enable3D ? 3600 : 450);
+      }, settings.enable3D ? 3600 : 2200);
     }
 
     if (connRef.current) {
@@ -941,15 +979,15 @@ export default function TinyHutApp() {
                 onClick={() => handleUpdateSettings({ secretMode: !settings.secretMode })}
                 title="Toggle GM Secret Roll (rolls privately on your screen only)"
                 className={[
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors",
+                  "inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1 text-[11px] font-bold transition-colors",
                   settings.secretMode
-                    ? "border-[#A78BFA] bg-[#7C3AED]/28 text-[#DDD6FE]"
+                    ? "border-[#9E1B1B] bg-[#2A1416] text-[#FCA5A5]"
                     : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#D9A441]/50 hover:text-[#F5ECD7]",
                 ].join(" ")}
               >
                 {settings.secretMode ? (
                   <>
-                    <EyeOff className="h-3.5 w-3.5 text-[#DDD6FE]" />
+                    <EyeOff className="h-3.5 w-3.5 text-[#FCA5A5]" />
                     <span>Secret</span>
                   </>
                 ) : (
@@ -1275,7 +1313,7 @@ export default function TinyHutApp() {
                 {isGm && (
                 <div
                   className={[
-                    "mb-3 flex items-center justify-between gap-2 rounded-xl border bg-[#1C1614] px-3 py-2.5",
+                    "mb-3 flex items-center justify-between gap-2 rounded-[2px] border bg-[#1C1614] px-3 py-2.5",
                     combatActive ? "border-[#D9A441]" : "border-[#3E2F25]",
                   ].join(" ")}
                 >
@@ -1360,7 +1398,7 @@ export default function TinyHutApp() {
                       }
                     }}
                     className={[
-                      "shrink-0 cursor-pointer rounded-md px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
+                      "shrink-0 cursor-pointer rounded-[2px] px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
                       combatActive
                         ? "border border-[#C82828] bg-[#9E1B1B]/30 text-[#FCA5A5] hover:bg-[#9E1B1B]/45"
                         : "bg-[#D9A441] text-[#120E0D] hover:bg-[#E7B657]",
@@ -1400,50 +1438,80 @@ export default function TinyHutApp() {
                 {/* Phase 3c: Darkest Dungeon Trap Trigger */}
                 {(identity.role === "GM" || identity.transport === "local") && (
                   <div
-                    className="mt-3 flex items-center justify-between gap-2 rounded-lg px-3 py-2"
+                    className="mt-3 space-y-2 rounded-[2px] px-3 py-2.5"
                     style={{
                       background: "#120E0D",
                       border: "1px solid #9E1B1B",
                     }}
                   >
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#F5ECD7]">
-                        Trap Freeze-Frame
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#F5ECD7]">
+                          Trap Freeze-Frame
+                        </div>
+                        <div className="truncate text-[11px] text-[#B5A48B]">
+                          Launch Darkest Dungeon timing minigame
+                        </div>
                       </div>
-                      <div className="text-[11px] text-[#B5A48B] truncate">
-                        Launch Darkest Dungeon timing minigame
-                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const heroes = partyVitals.filter((v) => !v.isEnemy);
+                          const target =
+                            heroes.find((v) => v.tokenId === trapTargetId) ??
+                            heroes[0] ??
+                            partyVitals[0];
+                          const resolvedDex =
+                            typeof target?.initBonus === "number"
+                              ? target.initBonus
+                              : target?.tokenId === settings.linkedTokenId && character
+                              ? Math.floor(((character.abilityScores.DEX ?? 10) - 10) / 2)
+                              : 0;
+                          const evt: TrapEvent = {
+                            id: `trap_${Date.now()}`,
+                            trapName: "Poisoned Dart Pressure Plate",
+                            targetName: target?.name ?? character?.name ?? "Adventurer",
+                            targetPlayerId: target?.linkedPlayerId,
+                            tokenId: target?.tokenId,
+                            dexBonus: resolvedDex,
+                            dc: 14,
+                            damageAmount: 14,
+                            phase: "active",
+                            timestamp: Date.now(),
+                          };
+                          await broadcastTrapEvent(evt);
+                          if (identity.transport === "owlbear") {
+                            await openTrapModalInObr(evt);
+                          } else {
+                            window.open("/trap", "_blank", "noopener,noreferrer");
+                          }
+                        }}
+                        className="shrink-0 cursor-pointer rounded-[2px] border border-[#C82828] px-2.5 py-1.5 text-xs font-bold uppercase"
+                        style={{ background: "#9E1B1B", color: "#F5ECD7" }}
+                      >
+                        Spring Trap
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const target = partyVitals[0];
-                        const evt: TrapEvent = {
-                          id: `trap_${Date.now()}`,
-                          trapName: "Poisoned Dart Pressure Plate",
-                          targetName: target?.name ?? character?.name ?? "Adventurer",
-                          targetPlayerId: target?.linkedPlayerId,
-                          tokenId: target?.tokenId,
-                          dexBonus: character
-                            ? Math.floor(((character.abilityScores.DEX ?? 10) - 10) / 2)
-                            : 2,
-                          dc: 14,
-                          damageAmount: 14,
-                          phase: "active",
-                          timestamp: Date.now(),
-                        };
-                        await broadcastTrapEvent(evt);
-                        if (identity.transport === "owlbear") {
-                          await openTrapModalInObr(evt);
-                        } else {
-                          window.open("/trap", "_blank", "noopener,noreferrer");
+                    {partyVitals.some((v) => !v.isEnemy) && (
+                      <select
+                        aria-label="Select trap target"
+                        value={
+                          trapTargetId ||
+                          partyVitals.find((v) => !v.isEnemy)?.tokenId ||
+                          ""
                         }
-                      }}
-                      className="shrink-0 rounded px-2.5 py-1.5 text-xs font-bold uppercase cursor-pointer"
-                      style={{ background: "#9E1B1B", color: "#F5ECD7" }}
-                    >
-                      Spring Trap
-                    </button>
+                        onChange={(e) => setTrapTargetId(e.target.value)}
+                        className="w-full rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] font-semibold text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
+                      >
+                        {partyVitals
+                          .filter((v) => !v.isEnemy)
+                          .map((h) => (
+                            <option key={h.tokenId} value={h.tokenId}>
+                              Target: {h.name} (DEX/Init {formatSigned(h.initBonus ?? 0)})
+                            </option>
+                          ))}
+                      </select>
+                    )}
                   </div>
                 )}
               </div>
@@ -1467,12 +1535,12 @@ export default function TinyHutApp() {
 
       {/* Compact Floating Quick Roll Popover Drawer */}
       {quickOpen && (
-        <div className="fixed inset-x-3 bottom-14 z-30 mx-auto max-w-md rounded-2xl border-2 border-[#D9A441]/70 bg-[#120E0D]/98 p-3.5 shadow-2xl backdrop-blur-md">
+        <div className="fixed inset-x-3 bottom-14 z-30 mx-auto max-w-md rounded-[2px] border-2 border-[#D9A441]/75 bg-[#120E0D]/98 p-3.5 shadow-2xl">
           <button
             type="button"
             onClick={() => setQuickOpen(false)}
             aria-label="Close Quick Roll"
-            className="absolute right-3 top-3 rounded-md p-1 text-[#B5A48B] hover:bg-[#1C1614] hover:text-[#F5ECD7]"
+            className="absolute right-3 top-3 rounded-[2px] p-1 text-[#B5A48B] hover:bg-[#1C1614] hover:text-[#F5ECD7]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -1510,12 +1578,12 @@ export default function TinyHutApp() {
                 type="button"
                 onClick={() => handleUpdateSettings({ globalHitMode: m })}
                 className={[
-                  "rounded-md border py-1 text-[11px] font-bold transition-colors",
+                  "rounded-[2px] border py-1 text-[11px] font-bold transition-colors",
                   settings.globalHitMode === m
                     ? m === "adv"
-                      ? "border-[#16A34A] bg-[#16A34A]/22 text-[#86EFAC]"
+                      ? "border-[#4D6B45] bg-[#2C3E2A]/60 text-[#B8D4AD]"
                       : m === "disadv"
-                      ? "border-[#C82828] bg-[#9E1B1B]/30 text-[#FCA5A5]"
+                      ? "border-[#9E1B1B] bg-[#9E1B1B]/30 text-[#FCA5A5]"
                       : "border-[#D9A441] bg-[#9E1B1B]/35 text-[#F5ECD7]"
                     : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:text-[#F5ECD7]",
                 ].join(" ")}
@@ -1527,7 +1595,7 @@ export default function TinyHutApp() {
 
           <div className="flex shrink-0 items-center gap-2 text-[11px] text-[#B5A48B]">
             {activeBuffCount > 0 && (
-              <span className="rounded-full bg-[#D9A441]/20 px-2 py-0.5 font-bold text-[#FACC15]">
+              <span className="rounded-[2px] border border-[#D9A441]/50 bg-[#D9A441]/15 px-2 py-0.5 font-bold tabular-nums text-[#D9A441]">
                 {activeBuffCount} buff{activeBuffCount > 1 ? "s" : ""}
               </span>
             )}
@@ -1539,10 +1607,10 @@ export default function TinyHutApp() {
               aria-label="Open Quick Roll dice pool"
               title="Quick Mixed Dice Roll"
               className={[
-                "inline-flex h-8 w-8 items-center justify-center rounded-full border shadow-md transition-all",
+                "inline-flex h-8 w-8 items-center justify-center rounded-[2px] border shadow-md transition-all",
                 quickOpen
-                  ? "border-[#FACC15] bg-[#D9A441] text-[#120E0D]"
-                  : "border-[#D9A441]/70 bg-gradient-to-b from-[#B91C1C] to-[#8C1414] text-[#F5ECD7] hover:scale-105",
+                  ? "border-[#D9A441] bg-[#D9A441] text-[#120E0D]"
+                  : "border-[#D9A441]/75 bg-gradient-to-b from-[#9E1B1B] to-[#6E1212] text-[#F5ECD7] hover:brightness-110",
               ].join(" ")}
             >
               <Dices className="h-4 w-4" />

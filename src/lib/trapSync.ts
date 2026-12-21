@@ -69,12 +69,26 @@ export async function openTrapModalInObr(evt: TrapEvent): Promise<void> {
   if (evt.tokenId) {
     void panCameraToToken(evt.tokenId);
   }
+  let vw = 1280;
+  let vh = 720;
+  try {
+    const [hostW, hostH] = await Promise.all([
+      OBR.viewport.getWidth(),
+      OBR.viewport.getHeight(),
+    ]);
+    if (hostW > 0) vw = hostW;
+    if (hostH > 0) vh = hostH;
+  } catch {
+    // fallback
+  }
   try {
     const encoded = encodeJsonForUrl(evt);
     await OBR.modal.open({
       id: TRAP_MODAL_ID,
       url: `/trap?t=${encoded}`,
-      fullScreen: true,
+      fullScreen: false,
+      width: Math.min(520, Math.max(320, vw - 120)),
+      height: Math.min(440, Math.max(320, vh - 120)),
       hideBackdrop: true,
       hidePaper: true,
       disablePointerEvents: false,

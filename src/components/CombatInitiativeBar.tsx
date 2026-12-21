@@ -60,6 +60,8 @@ export default function CombatInitiativeBar() {
   const [newMonsterAc, setNewMonsterAc] = useState<number>(13);
   const [rollingInitMap, setRollingInitMap] = useState<Record<string, number> | null>(null);
   const rollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const trackViewportRef = useRef<HTMLDivElement | null>(null);
+  const [trackWidth, setTrackWidth] = useState<number>(560);
 
   useEffect(() => {
     return () => {
@@ -67,10 +69,22 @@ export default function CombatInitiativeBar() {
     };
   }, []);
 
+  useEffect(() => {
+    const el = trackViewportRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width;
+      if (typeof w === "number" && w > 0) setTrackWidth(w);
+    });
+    ro.observe(el);
+    setTrackWidth(el.clientWidth || 560);
+    return () => ro.disconnect();
+  }, [state.combatants.length, collapsed]);
+
   // Dynamically expand/shrink OBR popover height when monster modifier drawer toggles
   useEffect(() => {
     if (transport !== "owlbear" || !OBR.isAvailable || !OBR.isReady) return;
-    const targetH = collapsed ? 44 : monsterModalOpen ? 370 : 148;
+    const targetH = collapsed ? 44 : monsterModalOpen ? 350 : 118;
     void OBR.popover.setHeight(COMBAT_INIT_POPOVER_ID, targetH).catch(() => {
       // ignore
     });
@@ -91,6 +105,8 @@ export default function CombatInitiativeBar() {
 
     const syncFromSceneItems = (items: Awaited<ReturnType<typeof OBR.scene.items.getItems>>) => {
       setState((prev) => {
+        // Never resurrect combat after "End Combat" just because Pretty Sordid tokens exist on the map
+        if (!prev.active) return prev;
         const ps = extractPrettySordidCombatants(items, prev.combatants);
         if (ps) {
           // Preserve GM-added custom monsters (no map tokenId) alongside Pretty Sordid tokens
@@ -120,12 +136,13 @@ export default function CombatInitiativeBar() {
         const updated = prev.combatants.map((c) => {
           const v = c.tokenId ? byId.get(c.tokenId) : undefined;
           if (!v) return c;
+          const nextHideHp = c.isEnemy || Boolean(v.hiddenFromPlayers);
           if (
             v.hp === c.hp &&
             v.maxHp === c.maxHp &&
             v.tempHp === c.tempHp &&
             v.ac === c.ac &&
-            Boolean(v.hiddenFromPlayers) === c.hideHpNumbers
+            nextHideHp === c.hideHpNumbers
           ) {
             return c;
           }
@@ -136,7 +153,7 @@ export default function CombatInitiativeBar() {
             maxHp: v.maxHp,
             tempHp: v.tempHp,
             ac: v.ac,
-            hideHpNumbers: Boolean(v.hiddenFromPlayers),
+            hideHpNumbers: nextHideHp,
           };
         });
         if (!changed) return prev;
@@ -371,7 +388,7 @@ export default function CombatInitiativeBar() {
         <button
           type="button"
           onClick={() => setCollapsed(false)}
-          className="flex cursor-pointer items-center gap-2 rounded-md border border-[#D9A441] bg-[#120E0D]/95 px-3 py-1.5 text-xs font-semibold tracking-wide text-[#F5ECD7] shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+          className="flex cursor-pointer items-center gap-2 rounded-[2px] border border-[#D9A441] bg-[#120E0D]/95 px-3 py-1.5 text-xs font-semibold tracking-wide text-[#F5ECD7] shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
         >
           <Swords className="h-3.5 w-3.5 text-[#D9A441]" />
           <span className="tabular-nums">RND {state.round}</span>
@@ -381,17 +398,26 @@ export default function CombatInitiativeBar() {
     );
   }
 
-  const CARD_W = 68;
-  const CARD_H = 94;
-  const ACTIVE_W = 86;
-  const ACTIVE_H = 114;
-  const CARD_GAP = 8;
+  const CARD_W = 62;
+  const CARD_H = 78;
+  const ACTIVE_W = 78;
+  const ACTIVE_H = 92;
+  const CARD_GAP = 6;
   const clampedTurnIdx =
     state.combatants.length > 0
       ? Math.max(0, Math.min(state.combatants.length - 1, state.turnIndex))
       : 0;
   const useCarousel = state.combatants.length > 7;
+  const totalTrackPx =
+    state.combatants.length > 0
+      ? (state.combatants.length - 1) * (CARD_W + CARD_GAP) + ACTIVE_W
+      : 0;
   const activeCenterPx = clampedTurnIdx * (CARD_W + CARD_GAP) + ACTIVE_W / 2;
+  const maxScrollPx = Math.max(0, totalTrackPx - trackWidth + 16);
+  const clampedScrollPx = Math.max(
+    0,
+    Math.min(maxScrollPx, activeCenterPx - trackWidth / 2)
+  );
 
   const enemies = state.combatants.filter((c) => c.isEnemy);
   const localLinkedTokenId =
@@ -411,16 +437,16 @@ export default function CombatInitiativeBar() {
       <div
         className={[
           "flex items-center gap-2 py-1 text-[#F5ECD7]",
-          useCarousel ? "w-full max-w-[900px]" : "w-fit max-w-[900px]",
+          useCarousel && maxScrollPx > 0 ? "w-full max-w-[900px]" : "w-fit max-w-[900px]",
         ].join(" ")}
       >
-        {/* Left Compact Medallion Cluster: Circular Round Crest + Round Auto-Init & Collapse Orbs */}
-        <div className="flex shrink-0 flex-col items-center gap-1.5">
+        {/* Left Compact Crest Cluster: Sharp Iron Round Plaque + Dice/Collapse Controls */}
+        <div className="flex shrink-0 flex-col items-center gap-1">
           <div
-            className="flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 border-[#D9A441] bg-gradient-to-b from-[#261E1A] to-[#120E0D] text-center tabular-nums"
+            className="flex h-11 w-12 flex-col items-center justify-center rounded-[2px] border-2 border-[#D9A441] bg-gradient-to-b from-[#261E1A] to-[#120E0D] text-center tabular-nums"
             style={{
               boxShadow:
-                "0 6px 16px rgba(0,0,0,0.75), inset 0 1px 0 rgba(250,204,21,0.3)",
+                "0 4px 10px rgba(0,0,0,0.85), inset 0 1px 0 rgba(217,164,65,0.28)",
             }}
             title={`Combat Round ${state.round}`}
           >
@@ -441,10 +467,10 @@ export default function CombatInitiativeBar() {
                 aria-label="Configure & Roll Monster Initiatives"
                 aria-expanded={monsterModalOpen}
                 className={[
-                  "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border shadow-lg transition-all hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
+                  "flex h-6 w-6 cursor-pointer items-center justify-center rounded-[2px] border shadow transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
                   monsterModalOpen
-                    ? "border-[#FACC15] bg-[#D9A441] text-[#120E0D]"
-                    : "border-[#D9A441]/75 bg-[#120E0D]/92 text-[#D9A441] hover:bg-[#261E1A]",
+                    ? "border-[#D9A441] bg-[#D9A441] text-[#120E0D]"
+                    : "border-[#D9A441]/75 bg-[#120E0D]/95 text-[#D9A441] hover:bg-[#261E1A]",
                 ].join(" ")}
               >
                 <Dices className={["h-3.5 w-3.5", rollingInitMap ? "animate-spin" : ""].join(" ")} />
@@ -458,15 +484,16 @@ export default function CombatInitiativeBar() {
               }}
               title="Collapse tracker"
               aria-label="Collapse initiative tracker"
-              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#3E2F25] bg-[#120E0D]/92 text-[#B5A48B] shadow-lg transition-all hover:scale-105 hover:border-[#D9A441]/60 hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-[2px] border border-[#3E2F25] bg-[#120E0D]/95 text-[#B5A48B] shadow transition-all hover:border-[#D9A441]/60 hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
             >
               <ChevronUp className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Portrait Track: Tight Shrink-Wrap when <= 7, Center-Locked Sliding Carousel when > 7 */}
+        {/* Portrait Track: Tight Shrink-Wrap when <= 7, Clamped Sliding Carousel when > 7 */}
         <div
+          ref={trackViewportRef}
           className={
             useCarousel
               ? "relative min-w-0 flex-1 overflow-hidden"
@@ -475,31 +502,31 @@ export default function CombatInitiativeBar() {
           style={
             useCarousel
               ? {
-                  height: 126,
+                  height: 108,
                   maskImage:
-                    "linear-gradient(to right, transparent 0%, black 22px, black calc(100% - 22px), transparent 100%)",
+                    "linear-gradient(to right, black 0%, black calc(100% - 20px), transparent 100%)",
                   WebkitMaskImage:
-                    "linear-gradient(to right, transparent 0%, black 22px, black calc(100% - 22px), transparent 100%)",
+                    "linear-gradient(to right, black 0%, black calc(100% - 20px), transparent 100%)",
                 }
-              : { height: 126 }
+              : { height: 108 }
           }
         >
           {state.combatants.length === 0 ? (
-            <div className="flex h-full items-center justify-center rounded-full border border-[#3E2F25] bg-[#120E0D]/88 px-4 text-xs text-[#B5A48B] shadow-lg">
+            <div className="flex h-full items-center justify-center rounded-[2px] border border-[#3E2F25] bg-[#120E0D]/90 px-4 text-xs text-[#B5A48B] shadow-lg">
               Add combatants via Pretty Sordid or Tiny Hut → Party
             </div>
           ) : (
             <div
               className={
                 useCarousel
-                  ? "absolute top-1/2 left-1/2 flex items-center will-change-transform"
-                  : "flex items-center"
+                  ? "absolute inset-y-0 left-1 flex items-center pt-2 will-change-transform"
+                  : "flex items-center pt-2"
               }
               style={
                 useCarousel
                   ? {
                       gap: CARD_GAP,
-                      transform: `translate3d(${-activeCenterPx}px, -50%, 0)`,
+                      transform: `translate3d(${-clampedScrollPx}px, 0, 0)`,
                       transition: "transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
                     }
                   : { gap: CARD_GAP }
@@ -515,20 +542,20 @@ export default function CombatInitiativeBar() {
                     ? Math.max(12, Math.min(100, (c.tempHp / c.maxHp) * 100))
                     : 0;
                 const barColor = isDowned
-                  ? "#C93B3B"
+                  ? "#9E1B1B"
                   : pct <= 25
-                  ? "#C93B3B"
+                  ? "#9E1B1B"
                   : pct <= 50
-                  ? "#D9822B"
-                  : "#2E9E63";
-                const hideNumbers = c.isEnemy && c.hideHpNumbers && !isGm;
+                  ? "#B87A2E"
+                  : "#4D6B45";
+                const hideNumbers = c.isEnemy && !isGm;
                 const frameBorder = isActive
-                  ? "#E6C880"
+                  ? "#D9A441"
                   : isDowned
-                  ? "#C93B3B"
+                  ? "#9E1B1B"
                   : c.isEnemy
-                  ? "rgba(201, 59, 59, 0.72)"
-                  : "rgba(96, 148, 206, 0.62)";
+                  ? "rgba(158, 27, 27, 0.85)"
+                  : "rgba(107, 82, 62, 0.85)";
 
                 return (
                   <div
@@ -543,7 +570,7 @@ export default function CombatInitiativeBar() {
                       }
                     }}
                     title={`${c.name} — Init ${c.initiative} · AC ${c.ac} (Click to pan camera)`}
-                    className="relative shrink-0 cursor-pointer overflow-visible rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                    className="relative shrink-0 cursor-pointer overflow-visible rounded-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
                     style={{
                       width: isActive ? ACTIVE_W : CARD_W,
                       height: isActive ? ACTIVE_H : CARD_H,
@@ -568,15 +595,15 @@ export default function CombatInitiativeBar() {
 
                     {/* Full-Bleed Rectangular Portrait Frame */}
                     <div
-                      className="relative w-full h-full rounded-md overflow-hidden"
+                      className="relative w-full h-full rounded-[2px] overflow-hidden"
                       style={{
                         background: c.isEnemy
-                          ? "linear-gradient(180deg, #3D1719 0%, #170B0D 100%)"
-                          : "linear-gradient(180deg, #1A2F4A 0%, #0E1622 100%)",
+                          ? "linear-gradient(180deg, #321315 0%, #120E0D 100%)"
+                          : "linear-gradient(180deg, #261E1A 0%, #120E0D 100%)",
                         border: isActive ? `2px solid ${frameBorder}` : `1.5px solid ${frameBorder}`,
                         boxShadow: isActive
-                          ? "0 0 18px rgba(230, 200, 128, 0.48), 0 6px 16px rgba(0,0,0,0.7)"
-                          : "0 4px 10px rgba(0,0,0,0.45)",
+                          ? "0 0 14px rgba(217, 164, 65, 0.45), 0 4px 12px rgba(0,0,0,0.85)"
+                          : "0 3px 8px rgba(0,0,0,0.65)",
                       }}
                     >
                       {/* Full Portrait Artwork */}
@@ -751,21 +778,22 @@ export default function CombatInitiativeBar() {
                           <div
                             role="progressbar"
                             aria-label={`${c.name} HP`}
-                            aria-valuenow={c.hp}
+                            aria-valuenow={hideNumbers ? undefined : c.hp}
                             aria-valuemin={0}
-                            aria-valuemax={c.maxHp}
-                            className="relative h-4 w-full overflow-hidden rounded-sm border border-white/15 bg-[#120E0D]/90"
+                            aria-valuemax={hideNumbers ? undefined : c.maxHp}
+                            aria-valuetext={hideNumbers ? enemyStatus : `${c.hp}/${c.maxHp}`}
+                            className="relative h-3.5 w-full overflow-hidden rounded-[1px] border border-[#3E2F25] bg-[#120E0D]/95"
                           >
                             {/* HP Fill */}
                             <div
                               className="h-full transition-all duration-300"
                               style={{ width: `${pct}%`, background: barColor }}
                             />
-                            {/* Temp HP Cyan Top Stripe */}
+                            {/* Temp HP Muted Steel Top Stripe */}
                             {tempPct > 0 && !hideNumbers && (
                               <div
-                                className="absolute top-0 left-0 h-[3px]"
-                                style={{ width: `${tempPct}%`, background: "#38BDF8" }}
+                                className="absolute top-0 left-0 h-[2px]"
+                                style={{ width: `${tempPct}%`, background: "#D9A441" }}
                               />
                             )}
                             {/* Centered HP Value Over Bar */}
@@ -789,9 +817,9 @@ export default function CombatInitiativeBar() {
           )}
         </div>
 
-        {/* Right Compact Medallion Cluster: GM sees Prev/Next/End; Player sees Next only on their turn */}
+        {/* Right Compact Crest Cluster: GM sees Prev/Next/End; Player sees Next only on their turn */}
         {(isGm || isMyTurn) && (
-          <div className="flex shrink-0 flex-col items-center gap-1.5">
+          <div className="flex shrink-0 flex-col items-center gap-1">
             <div className="flex items-center gap-1">
               {isGm && (
                 <button
@@ -799,7 +827,7 @@ export default function CombatInitiativeBar() {
                   onClick={() => void updateState(advanceCombatTurn(state, -1))}
                   title="Previous Turn"
                   aria-label="Previous Turn"
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#3E2F25] bg-[#120E0D]/92 text-[#F5ECD7] shadow-lg transition-all hover:scale-105 hover:border-[#D9A441]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[2px] border border-[#3E2F25] bg-[#120E0D]/95 text-[#F5ECD7] shadow transition-all hover:border-[#D9A441]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -809,7 +837,7 @@ export default function CombatInitiativeBar() {
                 onClick={() => void updateState(advanceCombatTurn(state, 1))}
                 title={isGm ? "Next Turn" : "End My Turn"}
                 aria-label={isGm ? "Next Turn" : "End My Turn"}
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 border-[#FEF08A]/70 bg-gradient-to-b from-[#E6C880] to-[#B88E42] text-[#120E0D] shadow-lg transition-all hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[2px] border-2 border-[#D9A441] bg-gradient-to-b from-[#D9A441] to-[#9E7328] text-[#120E0D] shadow transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
               >
                 <ChevronRight className="h-5 w-5 stroke-[2.5]" />
               </button>
@@ -822,7 +850,7 @@ export default function CombatInitiativeBar() {
                   void closeCombatPopoversInObr();
                 }}
                 title="End Combat"
-                className="cursor-pointer rounded-full border border-[#C82828]/80 bg-[#120E0D]/92 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FCA5A5] shadow-lg transition-colors hover:bg-[#9E1B1B]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                className="cursor-pointer rounded-[2px] border border-[#9E1B1B] bg-[#120E0D]/95 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FCA5A5] shadow transition-colors hover:bg-[#9E1B1B]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
               >
                 End
               </button>
@@ -833,7 +861,7 @@ export default function CombatInitiativeBar() {
 
       {/* GM Monster Initiative Modifier List & Animated Roll Drawer */}
       {isGm && monsterModalOpen && (
-        <div className="mt-1.5 w-full max-w-[540px] rounded-xl border border-[#D9A441]/70 bg-[#120E0D]/96 p-3 text-xs text-[#F5ECD7] shadow-2xl backdrop-blur-md">
+        <div className="mt-1.5 w-full max-w-[540px] rounded-[2px] border border-[#D9A441]/70 bg-[#120E0D]/96 p-3 text-xs text-[#F5ECD7] shadow-2xl">
           <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#3E2F25] pb-1.5">
             <div className="flex items-center gap-1.5 font-display text-xs font-bold text-[#D9A441]">
               <Dices className="h-3.5 w-3.5" />

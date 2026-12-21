@@ -66,14 +66,12 @@ export default function RollLogPopup() {
     };
   }, []);
 
-  if (entries.length === 0) return null;
-
   return (
     <div className="flex h-full w-full flex-col justify-end p-1.5 select-none">
-      <div className="flex max-h-full flex-col overflow-hidden rounded-xl border border-[#D9A441]/60 bg-[#120E0D]/95 text-[#F5ECD7] shadow-2xl backdrop-blur-md">
-        {/* Compact D&D Grimoire Log Header */}
+      <div className="flex max-h-full flex-col overflow-hidden rounded-[2px] border border-[#D9A441]/70 bg-[#120E0D]/96 text-[#F5ECD7] shadow-2xl">
+        {/* Compact Darkest Dungeon Grimoire Log Header */}
         <div className="flex items-center justify-between border-b border-[#3E2F25] bg-[#1C1614] px-3 py-1.5">
-          <div className="flex items-center gap-1.5 font-display text-[11px] font-bold tracking-wider text-[#D9A441]">
+          <div className="flex items-center gap-1.5 font-display text-[11px] font-bold tracking-wider uppercase text-[#D9A441]">
             <ScrollText className="h-3.5 w-3.5" />
             <span>Roll Log</span>
           </div>
@@ -87,32 +85,37 @@ export default function RollLogPopup() {
               }
             }}
             aria-label="Close roll log"
-            className="cursor-pointer rounded p-0.5 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+            className="cursor-pointer rounded-[2px] p-0.5 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* Scrollable Latest Rolls */}
+        {/* Scrollable Latest Rolls (dark empty fallback prevents blank white iframe) */}
         <div className="flex flex-col gap-1.5 overflow-y-auto p-2">
-          {entries.map((roll) => (
+          {entries.length === 0 ? (
+            <div className="rounded-[2px] border border-[#3E2F25] bg-[#1C1614]/80 px-3 py-4 text-center text-[11px] text-[#B5A48B]">
+              Awaiting settled dice rolls…
+            </div>
+          ) : (
+            entries.map((roll) => (
             <div
               key={roll.id}
               className={[
-                "rounded-lg border px-2.5 py-1.5 text-xs tabular-nums",
+                "rounded-[2px] border px-2.5 py-1.5 text-xs tabular-nums transition-colors duration-200",
                 roll.isSecret
-                  ? "border-[#7C3AED]/70 bg-[#7C3AED]/15"
+                  ? "border-[#9E1B1B]/80 bg-[#2A1416]/90"
                   : roll.isNat20
-                  ? "border-[#D9A441] bg-[#D9A441]/15"
+                  ? "border-[#D9A441] bg-[#2C2314]/90"
                   : roll.isNat1
-                  ? "border-[#C82828] bg-[#9E1B1B]/25"
-                  : "border-[#3E2F25] bg-[#1C1614]/90",
+                  ? "border-[#C82828] bg-[#9E1B1B]/30"
+                  : "border-[#3E2F25] bg-[#1C1614]/95",
               ].join(" ")}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span
-                    className="h-2 w-2 shrink-0 rounded-full"
+                    className="h-2 w-2 shrink-0 rounded-[1px]"
                     style={{ backgroundColor: roll.playerColor }}
                   />
                   <span className="truncate font-bold text-[#F5ECD7]">
@@ -125,7 +128,7 @@ export default function RollLogPopup() {
                 <div className="flex shrink-0 items-center gap-1.5">
                   {roll.hitResult && roll.damageTotal !== undefined ? (
                     <>
-                      <span className="rounded bg-[#D9A441]/20 px-1.5 py-0.5 text-[11px] font-bold text-[#D9A441]">
+                      <span className="rounded-[2px] bg-[#D9A441]/20 px-1.5 py-0.5 text-[11px] font-bold text-[#D9A441]">
                         Hit {roll.hitResult.total}
                       </span>
                       <span className="text-sm font-black text-[#F5ECD7]">
@@ -137,10 +140,10 @@ export default function RollLogPopup() {
                       className={[
                         "text-sm font-black",
                         roll.isNat20
-                          ? "text-[#FACC15]"
+                          ? "text-[#D9A441]"
                           : roll.isNat1
                           ? "text-[#FCA5A5]"
-                          : "text-[#D9A441]",
+                          : "text-[#F5ECD7]",
                       ].join(" ")}
                     >
                       {roll.grandTotal}
@@ -166,7 +169,7 @@ export default function RollLogPopup() {
                     return (
                       <span
                         key={i}
-                        className="rounded px-1.5 py-0.5 font-semibold"
+                        className="rounded-[2px] px-1.5 py-0.5 font-semibold"
                         style={{
                           backgroundColor: meta?.bg ?? "rgba(255,255,255,0.08)",
                           color: meta?.color ?? "#F5ECD7",
@@ -179,7 +182,7 @@ export default function RollLogPopup() {
                 </div>
               )}
             </div>
-          ))}
+          )))}
         </div>
       </div>
     </div>

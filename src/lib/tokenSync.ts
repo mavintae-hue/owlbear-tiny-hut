@@ -99,6 +99,8 @@ export function extractVitalsFromItems(items: Item[]): TokenVitals[] {
     const resolvedMaxHp = Math.max(1, Math.round(bMaxHp ?? raw?.maxHp ?? bHp ?? 10));
     const resolvedHp = Math.max(0, Math.round(bHp ?? raw?.hp ?? resolvedMaxHp));
 
+    const isEnemy = Boolean(raw?.isEnemy ?? bHide ?? false);
+
     list.push({
       tokenId: item.id,
       name: raw?.name || textLabel || item.name || "Character",
@@ -109,9 +111,12 @@ export function extractVitalsFromItems(items: Item[]): TokenVitals[] {
       ac: Math.max(0, Math.round(bAc ?? raw?.ac ?? 10)),
       initBonus: typeof raw?.initBonus === "number" ? raw.initBonus : undefined,
       barTheme: raw?.barTheme ?? "dynamic",
-      isEnemy: Boolean(raw?.isEnemy ?? bHide ?? false),
-      hiddenFromPlayers: Boolean(bHide ?? raw?.hiddenFromPlayers ?? false),
+      isEnemy,
+      hiddenFromPlayers: Boolean(bHide ?? raw?.hiddenFromPlayers ?? isEnemy),
       linkedPlayerId: raw?.linkedPlayerId,
+      resistances: Array.isArray(raw?.resistances) ? raw.resistances : undefined,
+      immunities: Array.isArray(raw?.immunities) ? raw.immunities : undefined,
+      vulnerabilities: Array.isArray(raw?.vulnerabilities) ? raw.vulnerabilities : undefined,
       updatedAt: raw?.updatedAt ?? Date.now(),
     });
   }
@@ -197,17 +202,16 @@ export function upsertObrTokenVitals(vitals: TokenVitals): Promise<void> {
       }
     });
 
-    // 2. Clean up any legacy Tiny Hut map overlay shapes (Stat Bubbles renders bars natively)
+    // 2. Clean up any legacy Tiny Hut map overlay shapes using a targeted filter predicate
     try {
-      const allItems = await OBR.scene.items.getItems();
-      const oldOverlayIds = allItems
-        .filter((it) => {
+      const oldOverlayIds = (
+        await OBR.scene.items.getItems((it) => {
           const meta = (it.metadata as Record<string, unknown> | undefined)?.[
             TOKEN_OVERLAY_META_KEY
           ] as { parentId?: string } | undefined;
           return meta?.parentId === clean.tokenId;
         })
-        .map((it) => it.id);
+      ).map((it) => it.id);
 
       if (oldOverlayIds.length > 0) {
         await OBR.scene.items.deleteItems(oldOverlayIds);
@@ -233,15 +237,14 @@ export function unlinkObrTokenVitals(tokenId: string): Promise<void> {
     });
 
     try {
-      const allItems = await OBR.scene.items.getItems();
-      const oldIds = allItems
-        .filter((it) => {
+      const oldIds = (
+        await OBR.scene.items.getItems((it) => {
           const meta = (it.metadata as Record<string, unknown> | undefined)?.[
             TOKEN_OVERLAY_META_KEY
           ] as { parentId?: string } | undefined;
           return meta?.parentId === tokenId;
         })
-        .map((it) => it.id);
+      ).map((it) => it.id);
       if (oldIds.length > 0) {
         await OBR.scene.items.deleteItems(oldIds);
       }
@@ -290,7 +293,8 @@ export async function linkSelectedObrToken(defaults: {
     ac: defaults.ac ?? existing?.ac ?? 14,
     barTheme: defaults.barTheme ?? existing?.barTheme ?? "dynamic",
     isEnemy: defaults.isEnemy ?? existing?.isEnemy ?? false,
-    hiddenFromPlayers: existing?.hiddenFromPlayers ?? false,
+    hiddenFromPlayers:
+      existing?.hiddenFromPlayers ?? Boolean(defaults.isEnemy ?? existing?.isEnemy ?? false),
     linkedPlayerId: defaults.linkedPlayerId ?? existing?.linkedPlayerId,
     updatedAt: Date.now(),
   };

@@ -450,13 +450,6 @@ export function pushPopupRollLogHistory(payload: RollPayload): RollPayload[] {
 export async function openRollLogPopoverInObr(payload: RollPayload): Promise<void> {
   pushPopupRollLogHistory(payload);
   if (!OBR.isAvailable || !OBR.isReady) return;
-  try {
-    await OBR.broadcast.sendMessage(ROLL_LOG_BROADCAST_CHANNEL, payload, {
-      destination: "LOCAL",
-    });
-  } catch {
-    // ignore
-  }
 
   let vw = 1280;
   let vh = 720;
@@ -486,6 +479,15 @@ export async function openRollLogPopoverInObr(payload: RollPayload): Promise<voi
       hidePaper: true,
       disableClickAway: true,
       marginThreshold: 0,
+    });
+  } catch {
+    // ignore
+  }
+
+  // Broadcast AFTER opening so newly mounted popovers receive the latest roll immediately
+  try {
+    await OBR.broadcast.sendMessage(ROLL_LOG_BROADCAST_CHANNEL, payload, {
+      destination: "LOCAL",
     });
   } catch {
     // ignore
@@ -536,7 +538,10 @@ export function waitForRollLanded(
   fallbackMs = 3600
 ): Promise<void> {
   if (!enable3D) {
-    return new Promise((resolve) => setTimeout(resolve, 420));
+    // In Owlbear room play, keep a safe settle floor so a GM with local 3D disabled
+    // never spoils totals while players are still watching 3D dice roll.
+    const delayMs = transport === "owlbear" ? 2200 : 420;
+    return new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 
   if (transport === "owlbear" && OBR.isAvailable && OBR.isReady) {

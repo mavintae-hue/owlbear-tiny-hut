@@ -73,7 +73,7 @@ export default function PartyPanel({
   const renderCard = (v: TokenVitals) => {
     const delta = deltas[v.tokenId] ?? 5;
     const ratio = Math.max(0, Math.min(100, Math.round((v.hp / Math.max(1, v.maxHp)) * 100)));
-    const barColor = ratio > 50 ? "#16A34A" : ratio > 25 ? "#D9A441" : "#C82828";
+    const barColor = ratio > 50 ? "#4D6B45" : ratio > 25 ? "#B87A2E" : "#9E1B1B";
     const isMine = myLinkedTokenId === v.tokenId;
     const canEdit = isGm || isMine;
     const hideEnemyDetails = v.isEnemy && !isGm;
@@ -82,11 +82,11 @@ export default function PartyPanel({
       <article
         key={v.tokenId}
         className={[
-          "flex flex-col gap-2 rounded-xl border p-3 transition-colors",
+          "flex flex-col gap-2 rounded-[2px] border p-3 transition-colors",
           isMine
-            ? "border-[#D9A441]/75 bg-[#1C1614]"
+            ? "border-[#D9A441]/80 bg-[#1C1614]"
             : v.isEnemy
-            ? "border-[#9E1B1B]/60 bg-[#1C1614]"
+            ? "border-[#9E1B1B]/75 bg-[#1C1614]"
             : "border-[#3E2F25] bg-[#1C1614]",
         ].join(" ")}
       >
@@ -97,10 +97,10 @@ export default function PartyPanel({
               <img
                 src={v.imageUrl}
                 alt=""
-                className="h-8 w-8 shrink-0 rounded-full border border-[#D9A441]/40 object-cover"
+                className="h-8 w-8 shrink-0 rounded-[2px] border border-[#D9A441]/50 object-cover"
               />
             ) : (
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#3E2F25] bg-[#120E0D] text-xs font-black text-[#D9A441]">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[#3E2F25] bg-[#120E0D] text-xs font-black text-[#D9A441]">
                 {v.isEnemy ? (
                   <Skull className="h-4 w-4 text-[#C82828]" />
                 ) : (
@@ -112,17 +112,17 @@ export default function PartyPanel({
               <div className="flex items-center gap-1.5">
                 <h3 className="truncate text-sm font-bold text-[#F5ECD7]">{v.name}</h3>
                 {v.hp <= 0 && (
-                  <span className="animate-pulse motion-reduce:animate-none rounded bg-[#C82828] px-1.5 py-0.5 text-[10px] font-black tracking-wide text-white">
+                  <span className="animate-pulse motion-reduce:animate-none rounded-[2px] bg-[#9E1B1B] px-1.5 py-0.5 text-[10px] font-black tracking-wide text-[#F5ECD7]">
                     DOWNED
                   </span>
                 )}
                 {isMine && (
-                  <span className="rounded bg-[#D9A441]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#D9A441]">
+                  <span className="rounded-[2px] border border-[#D9A441]/50 bg-[#D9A441]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#D9A441]">
                     You
                   </span>
                 )}
                 {v.hiddenFromPlayers && isGm && (
-                  <span className="rounded bg-[#7C3AED]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#DDD6FE]">
+                  <span className="rounded-[2px] border border-[#6B523E] bg-[#261E1A] px-1.5 py-0.5 text-[10px] font-bold text-[#B5A48B]">
                     Hidden
                   </span>
                 )}
@@ -134,7 +134,7 @@ export default function PartyPanel({
                   <>
                     HP <strong className="text-[#F5ECD7]">{v.hp}</strong>/{v.maxHp}
                     {v.tempHp > 0 && (
-                      <span className="ml-1.5 font-bold text-[#38BDF8]">+{v.tempHp} Temp</span>
+                      <span className="ml-1.5 font-bold text-[#D9A441]">+{v.tempHp} Temp</span>
                     )}
                   </>
                 )}
@@ -148,7 +148,7 @@ export default function PartyPanel({
               canEdit ? (
                 <label
                   title="Armor Class (synced with Stat Bubbles)"
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D9A441]/45 bg-[#120E0D] px-2 py-1 text-xs font-bold tabular-nums text-[#D9A441] focus-within:border-[#D9A441] focus-within:ring-1 focus-within:ring-[#D9A441]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#D9A441]/55 bg-[#120E0D] px-2 py-1 text-xs font-bold tabular-nums text-[#D9A441] focus-within:border-[#D9A441] focus-within:ring-1 focus-within:ring-[#D9A441]"
                 >
                   <Shield className="h-3 w-3 text-[#D9A441]" />
                   <input
@@ -169,7 +169,7 @@ export default function PartyPanel({
               ) : (
                 <span
                   title="Armor Class"
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-xs font-bold tabular-nums text-[#D9A441]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-xs font-bold tabular-nums text-[#D9A441]"
                 >
                   <Shield className="h-3 w-3 text-[#D9A441]" />
                   <span>{v.ac}</span>
@@ -191,7 +191,7 @@ export default function PartyPanel({
                 className="rounded p-1 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#F5ECD7]"
               >
                 {v.hiddenFromPlayers ? (
-                  <EyeOff className="h-3.5 w-3.5 text-[#DDD6FE]" />
+                  <EyeOff className="h-3.5 w-3.5 text-[#D9A441]" />
                 ) : (
                   <Eye className="h-3.5 w-3.5" />
                 )}
@@ -211,22 +211,23 @@ export default function PartyPanel({
           </div>
         </div>
 
-        {/* Visual HP + Temp HP bar */}
+        {/* Visual HP + Temp HP bar (omit exact aria-valuenow/max when enemy HP is hidden) */}
         <div
           role="progressbar"
           aria-label={`${v.name} HP`}
-          aria-valuenow={v.hp}
+          aria-valuenow={hideEnemyDetails ? undefined : v.hp}
           aria-valuemin={0}
-          aria-valuemax={v.maxHp}
-          className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#120E0D] ring-1 ring-[#3E2F25]"
+          aria-valuemax={hideEnemyDetails ? undefined : v.maxHp}
+          aria-valuetext={hideEnemyDetails ? getEnemyHpStatus(v.hp, v.maxHp) : `${v.hp}/${v.maxHp}`}
+          className="relative h-2.5 w-full overflow-hidden rounded-[1px] bg-[#120E0D] ring-1 ring-[#3E2F25]"
         >
           <div
             className="h-full transition-all duration-300"
             style={{ width: `${ratio}%`, backgroundColor: barColor }}
           />
-          {v.tempHp > 0 && (
+          {!hideEnemyDetails && v.tempHp > 0 && (
             <div
-              className="absolute inset-y-0 left-0 h-1 bg-[#38BDF8]"
+              className="absolute inset-y-0 left-0 h-1 bg-[#D9A441]"
               style={{
                 width: `${Math.min(
                   100,
@@ -243,7 +244,7 @@ export default function PartyPanel({
           <button
             type="button"
             onClick={() => onUpdateVitals(applyDamageWithTempHp(v, delta).next)}
-            className="inline-flex items-center gap-1 rounded-md border border-[#C82828]/55 bg-[#9E1B1B]/25 px-2 py-1 text-[11px] font-bold text-[#FCA5A5] hover:bg-[#9E1B1B]/42"
+            className="inline-flex items-center gap-1 rounded-[2px] border border-[#9E1B1B]/80 bg-[#9E1B1B]/28 px-2 py-1 text-[11px] font-bold text-[#FCA5A5] hover:bg-[#9E1B1B]/45"
           >
             <Minus className="h-3 w-3" />
             <span>Dmg</span>
@@ -260,19 +261,19 @@ export default function PartyPanel({
               }))
             }
             aria-label={`HP delta for ${v.name}`}
-            className="w-11 rounded-md border border-[#3E2F25] bg-[#120E0D] py-1 text-center text-xs font-bold tabular-nums text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
+            className="w-11 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] py-1 text-center text-xs font-bold tabular-nums text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
           />
 
           <button
             type="button"
             onClick={() => onUpdateVitals(applyHealing(v, delta))}
-            className="inline-flex items-center gap-1 rounded-md border border-[#16A34A]/50 bg-[#16A34A]/20 px-2 py-1 text-[11px] font-bold text-[#86EFAC] hover:bg-[#16A34A]/32"
+            className="inline-flex items-center gap-1 rounded-[2px] border border-[#4D6B45] bg-[#2C3E2A]/60 px-2 py-1 text-[11px] font-bold text-[#B8D4AD] hover:bg-[#3A5237]/75"
           >
             <Plus className="h-3 w-3" />
             <span>Heal</span>
           </button>
 
-          <label className="ml-auto inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#38BDF8] focus-within:border-[#D9A441]">
+          <label className="ml-auto inline-flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#D9A441] focus-within:border-[#D9A441]">
             <Sparkles className="h-3 w-3" />
             <span>Temp</span>
             <input
@@ -285,12 +286,12 @@ export default function PartyPanel({
                   tempHp: Math.max(0, parseInt(e.target.value, 10) || 0),
                 })
               }
-              className="w-9 bg-transparent text-right font-bold tabular-nums text-[#38BDF8] focus:outline-none"
+              className="w-9 bg-transparent text-right font-bold tabular-nums text-[#D9A441] focus:outline-none"
             />
           </label>
 
-          <label className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B] focus-within:border-[#D9A441]">
-            <Heart className="h-2.5 w-2.5 text-[#C82828]" />
+          <label className="inline-flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B] focus-within:border-[#D9A441]">
+            <Heart className="h-2.5 w-2.5 text-[#9E1B1B]" />
             <span>Max</span>
             <input
               type="number"
@@ -364,7 +365,7 @@ export default function PartyPanel({
             <button
               type="button"
               onClick={() => setShowAddForm((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D]"
+              className="inline-flex items-center gap-1 rounded-[2px] bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D]"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Add member</span>
@@ -383,7 +384,7 @@ export default function PartyPanel({
       {showAddForm && (
         <form
           onSubmit={handleAddLocal}
-          className="grid grid-cols-2 gap-2 rounded-xl border border-[#D9A441]/55 bg-[#1C1614] p-3"
+          className="grid grid-cols-2 gap-2 rounded-[2px] border border-[#D9A441]/55 bg-[#1C1614] p-3"
         >
           <input
             type="text"
@@ -391,26 +392,26 @@ export default function PartyPanel({
             placeholder="Character name"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            className="col-span-2 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs text-[#F5ECD7]"
+            className="col-span-2 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs text-[#F5ECD7]"
           />
-          <label className="flex items-center justify-between rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-xs text-[#B5A48B]">
+          <label className="flex items-center justify-between rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-xs text-[#B5A48B]">
             <span>Max HP</span>
             <input
               type="number"
               min={1}
               value={newMaxHp}
               onChange={(e) => setNewMaxHp(parseInt(e.target.value, 10) || 1)}
-              className="w-12 bg-transparent text-right font-bold text-[#F5ECD7]"
+              className="w-12 bg-transparent text-right font-bold tabular-nums text-[#F5ECD7]"
             />
           </label>
-          <label className="flex items-center justify-between rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-xs text-[#B5A48B]">
+          <label className="flex items-center justify-between rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-xs text-[#B5A48B]">
             <span>AC</span>
             <input
               type="number"
               min={0}
               value={newAc}
               onChange={(e) => setNewAc(parseInt(e.target.value, 10) || 0)}
-              className="w-12 bg-transparent text-right font-bold text-[#D9A441]"
+              className="w-12 bg-transparent text-right font-bold tabular-nums text-[#D9A441]"
             />
           </label>
           <label className="flex items-center gap-1.5 text-xs text-[#B5A48B]">
@@ -424,7 +425,7 @@ export default function PartyPanel({
           </label>
           <button
             type="submit"
-            className="rounded-md bg-[#D9A441] py-1.5 text-xs font-bold text-[#120E0D]"
+            className="rounded-[2px] bg-[#D9A441] py-1.5 text-xs font-bold text-[#120E0D]"
           >
             Add
           </button>
@@ -432,7 +433,7 @@ export default function PartyPanel({
       )}
 
       {visibleList.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[#3E2F25] bg-[#1C1614]/70 px-4 py-8 text-center">
+        <div className="flex flex-col items-center gap-2 rounded-[2px] border border-dashed border-[#3E2F25] bg-[#1C1614]/70 px-4 py-8 text-center">
           <Users className="h-7 w-7 text-[#D9A441]" />
           <p className="font-display text-sm font-bold text-[#F5ECD7]">No linked tokens yet</p>
           <p className="max-w-xs text-xs text-[#B5A48B]">

@@ -52,7 +52,7 @@ export default function BackgroundClient() {
     let unsubTrap: (() => void) | null = null;
     let closeTimer: ReturnType<typeof setTimeout> | null = null;
     let downedCloseTimer: ReturnType<typeof setTimeout> | null = null;
-    let fallbackLogTimer: ReturnType<typeof setTimeout> | null = null;
+    const fallbackLogTimers = new Map<string, ReturnType<typeof setTimeout>>();
     let lastCutInAt = 0;
     let cancelled = false;
 
@@ -64,6 +64,11 @@ export default function BackgroundClient() {
     const showPostLandPopupLog = async (payload: RollPayload, isGmFlag: boolean) => {
       if (loggedRollIds.has(payload.id)) return;
       loggedRollIds.add(payload.id);
+      const pendingTimer = fallbackLogTimers.get(payload.id);
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        fallbackLogTimers.delete(payload.id);
+      }
       pendingLogPayloads.delete(payload.id);
       // Record to Room Roll Log strictly AFTER 3D dice stop so results are never spoiled early!
       if (isGmFlag && !payload.isSecret) {
@@ -111,11 +116,14 @@ export default function BackgroundClient() {
             await openArenaModalInObr(effectivePayload);
           }
 
-          if (fallbackLogTimer) clearTimeout(fallbackLogTimer);
-          fallbackLogTimer = setTimeout(() => {
+          const prevTimer = fallbackLogTimers.get(effectivePayload.id);
+          if (prevTimer) clearTimeout(prevTimer);
+          const timer = setTimeout(() => {
+            fallbackLogTimers.delete(effectivePayload.id);
             const p = pendingLogPayloads.get(effectivePayload.id);
             if (p) void showPostLandPopupLog(p, isGm);
           }, 3600);
+          fallbackLogTimers.set(effectivePayload.id, timer);
 
           if (closeTimer) clearTimeout(closeTimer);
           closeTimer = setTimeout(() => {
@@ -223,7 +231,10 @@ export default function BackgroundClient() {
       cancelled = true;
       if (closeTimer) clearTimeout(closeTimer);
       if (downedCloseTimer) clearTimeout(downedCloseTimer);
-      if (fallbackLogTimer) clearTimeout(fallbackLogTimer);
+      for (const timer of fallbackLogTimers.values()) {
+        clearTimeout(timer);
+      }
+      fallbackLogTimers.clear();
       unsubPublic?.();
       unsubSecret?.();
       unsubParty?.();

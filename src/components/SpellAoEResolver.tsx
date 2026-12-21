@@ -32,6 +32,46 @@ interface SpellAoEResolverProps {
 
 const AOE_SPELLS = JB2A_SPELLS.filter((s) => s.aoeShape !== "single" || s.saveAbility);
 
+const KNOWN_DAMAGE_TYPES = [
+  "fire",
+  "cold",
+  "frost",
+  "lightning",
+  "thunder",
+  "acid",
+  "poison",
+  "necrotic",
+  "radiant",
+  "psychic",
+  "force",
+];
+
+function inferSpellDamageType(spell: SpellVfxEntry): string | undefined {
+  const haystack = `${spell.name} ${spell.keywords.join(" ")}`.toLowerCase();
+  const match = KNOWN_DAMAGE_TYPES.find((t) => haystack.includes(t));
+  if (match === "frost") return "cold";
+  return match;
+}
+
+function inferDamageModifier(
+  vitals: TokenVitals,
+  damageType?: string
+): DamageModifier {
+  if (!damageType) return "none";
+  const norm = damageType.toLowerCase();
+  const has = (list?: string[]) =>
+    Boolean(list?.some((entry) => entry.toLowerCase().includes(norm)));
+  if (has(vitals.immunities)) return "immune";
+  if (has(vitals.vulnerabilities)) return "vulnerable";
+  if (has(vitals.resistances)) return "resist";
+  return "none";
+}
+
+function getSaveBonusFallback(vitals: TokenVitals): number {
+  if (typeof vitals.initBonus === "number") return vitals.initBonus;
+  return 0;
+}
+
 export default function SpellAoEResolver({
   defaultSaveDc,
   partyVitals,
@@ -40,14 +80,29 @@ export default function SpellAoEResolver({
   onTriggerVfxRoll,
 }: SpellAoEResolverProps) {
   const [selectedId, setSelectedId] = useState<string>("fireball");
-  const [saveDc, setSaveDc] = useState<number>(defaultSaveDc || 15);
+  const [saveDcOverride, setSaveDcOverride] = useState<number | null>(null);
   const [rawDamage, setRawDamage] = useState<number>(28);
   const [halfOnSave, setHalfOnSave] = useState<boolean>(true);
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [targets, setTargets] = useState<TargetRow[]>([]);
   const [statusMsg, setStatusMsg] = useState<string>("");
 
+  const saveDc = saveDcOverride ?? (defaultSaveDc || 15);
+
   const spell = AOE_SPELLS.find((s) => s.id === selectedId) ?? AOE_SPELLS[0];
+
+  const rollTargetRow = (v: TokenVitals): TargetRow => {
+    const d20 = Math.floor(Math.random() * 20) + 1;
+    const bonus = spell.saveAbility === "DEX" ? getSaveBonusFallback(v) : 0;
+    const total = d20 + bonus;
+    const inferred = inferDamageModifier(v, inferSpellDamageType(spell));
+    return {
+      vitals: v,
+      saveRoll: total,
+      saved: total >= saveDc,
+      modifier: inferred,
+    };
+  };
 
   const handlePlaceTemplate = async () => {
     await clearLocalAoETemplate(templateId);
@@ -57,17 +112,7 @@ export default function SpellAoEResolver({
         setTemplateId(placed.itemId);
         const found = await detectTokensInAoE(placed.center, placed.radiusPx);
         const list = found.length > 0 ? found : partyVitals;
-        setTargets(
-          list.map((v) => {
-            const roll = Math.floor(Math.random() * 20) + 1;
-            return {
-              vitals: v,
-              saveRoll: roll,
-              saved: roll >= saveDc,
-              modifier: "none",
-            };
-          })
-        );
+        setTargets(list.map(rollTargetRow));
         setStatusMsg(
           found.length > 0
             ? `Detected ${found.length} token(s) inside ${spell.aoeFeet} ft ${spell.aoeShape}`
@@ -79,17 +124,7 @@ export default function SpellAoEResolver({
 
     // Local fallback when outside Owlbear Rodeo
     const fallbackList = partyVitals.length > 0 ? partyVitals : [];
-    setTargets(
-      fallbackList.map((v) => {
-        const roll = Math.floor(Math.random() * 20) + 1;
-        return {
-          vitals: v,
-          saveRoll: roll,
-          saved: roll >= saveDc,
-          modifier: "none",
-        };
-      })
-    );
+    setTargets(fallbackList.map(rollTargetRow));
     setStatusMsg(`Loaded ${fallbackList.length} target(s) for ${spell.name} (DC ${saveDc})`);
   };
 
@@ -112,7 +147,7 @@ export default function SpellAoEResolver({
   };
 
   return (
-    <div className="space-y-2.5 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3 text-[#F5ECD7]">
+    <div className="space-y-2.5 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-3 text-[#F5ECD7]">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-bold">
           <Sparkles className="h-3.5 w-3.5 text-[#D9A441]" />
@@ -125,7 +160,7 @@ export default function SpellAoEResolver({
               void clearLocalAoETemplate(templateId);
               setTemplateId(null);
             }}
-            className="flex cursor-pointer items-center gap-1 rounded-md bg-[#9E1B1B]/25 px-2 py-0.5 text-[11px] font-semibold text-[#FCA5A5] hover:bg-[#9E1B1B]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+            className="flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#9E1B1B]/60 bg-[#9E1B1B]/25 px-2 py-0.5 text-[11px] font-semibold text-[#FCA5A5] hover:bg-[#9E1B1B]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
           >
             <Trash2 className="h-3 w-3" />
             Clear AoE
@@ -139,7 +174,7 @@ export default function SpellAoEResolver({
           aria-label="Select AoE spell"
           value={selectedId}
           onChange={(e) => setSelectedId(e.target.value)}
-          className="w-full rounded-md border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 font-semibold text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
+          className="w-full rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 font-semibold text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
         >
           {AOE_SPELLS.map((s) => (
             <option key={s.id} value={s.id}>
@@ -149,16 +184,16 @@ export default function SpellAoEResolver({
         </select>
 
         <div className="grid grid-cols-2 gap-1.5">
-          <label className="flex items-center justify-between gap-2 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 focus-within:border-[#D9A441]">
+          <label className="flex items-center justify-between gap-2 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 focus-within:border-[#D9A441]">
             <span className="text-[11px] font-bold text-[#B5A48B]">Save DC</span>
             <input
               type="number"
               value={saveDc}
-              onChange={(e) => setSaveDc(Number(e.target.value) || 10)}
+              onChange={(e) => setSaveDcOverride(Number(e.target.value) || 10)}
               className="w-14 bg-transparent text-right font-bold tabular-nums text-[#F5ECD7] focus:outline-none"
             />
           </label>
-          <label className="flex items-center justify-between gap-2 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 focus-within:border-[#D9A441]">
+          <label className="flex items-center justify-between gap-2 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 focus-within:border-[#D9A441]">
             <span className="text-[11px] font-bold text-[#B5A48B]">Damage</span>
             <input
               type="number"
@@ -183,7 +218,7 @@ export default function SpellAoEResolver({
         <button
           type="button"
           onClick={() => void handlePlaceTemplate()}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#D9A441] bg-[#261E1A] px-2.5 py-1 text-xs font-bold text-[#D9A441] hover:bg-[#D9A441]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[#D9A441] bg-[#261E1A] px-2.5 py-1 text-xs font-bold text-[#D9A441] hover:bg-[#D9A441]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
         >
           <Crosshair className="h-3.5 w-3.5" />
           Target AoE
@@ -202,7 +237,7 @@ export default function SpellAoEResolver({
             return (
               <div
                 key={row.vitals.tokenId}
-                className="flex items-center justify-between gap-1.5 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-xs tabular-nums"
+                className="flex items-center justify-between gap-1.5 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-xs tabular-nums"
               >
                 <span className="min-w-0 flex-1 truncate font-semibold text-[#F5ECD7]">
                   {row.vitals.name}
@@ -216,10 +251,10 @@ export default function SpellAoEResolver({
                     )
                   }
                   className={[
-                    "shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
+                    "shrink-0 cursor-pointer rounded-[2px] border px-1.5 py-0.5 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
                     row.saved
-                      ? "bg-[#16A34A]/20 text-[#86EFAC]"
-                      : "bg-[#9E1B1B]/30 text-[#FCA5A5]",
+                      ? "border-[#5D7A52]/70 bg-[#2C3E2A]/60 text-[#B8D4AD]"
+                      : "border-[#9E1B1B]/80 bg-[#9E1B1B]/30 text-[#FCA5A5]",
                   ].join(" ")}
                 >
                   {row.saved ? `SAVE (${row.saveRoll})` : `FAIL (${row.saveRoll})`}
@@ -234,7 +269,7 @@ export default function SpellAoEResolver({
                       )
                     )
                   }
-                  className="shrink-0 rounded border border-[#3E2F25] bg-[#1C1614] px-1.5 py-0.5 text-[11px] text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
+                  className="shrink-0 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-1.5 py-0.5 text-[11px] text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
                 >
                   <option value="none">Normal</option>
                   <option value="resist">Resist ½</option>
@@ -256,10 +291,10 @@ export default function SpellAoEResolver({
           <button
             type="button"
             onClick={() => void handleApplyAll()}
-            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md bg-[#D9A441] py-2 text-xs font-bold uppercase tracking-wider text-[#120E0D] hover:bg-[#E7B657] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-[#D9A441] bg-[#D9A441] py-2 text-xs font-bold uppercase tracking-wider text-[#120E0D] hover:bg-[#E7B657] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
           >
             <Flame className="h-3.5 w-3.5" />
-            Apply Damage + VFX
+            {onTriggerVfxRoll ? "Apply Damage + VFX" : "Apply Damage"}
           </button>
         </div>
       )}

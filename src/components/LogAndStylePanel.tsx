@@ -86,7 +86,7 @@ export default function LogAndStylePanel({
   return (
     <section aria-label="Roll Log and Dice Settings" className="flex flex-col gap-4">
       {/* LIVE ROLL LOG */}
-      <div className="rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
+      <div className="rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-3">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="flex items-center gap-1.5 font-display text-sm font-bold tracking-wide text-[#F5ECD7]">
             <ScrollText className="h-4 w-4 text-[#D9A441]" />
@@ -115,9 +115,9 @@ export default function LogAndStylePanel({
               <li
                 key={log.id}
                 className={[
-                  "rounded-lg border p-2.5",
+                  "rounded-[2px] border p-2.5",
                   log.isSecret
-                    ? "border-[#7C3AED]/60 bg-[#7C3AED]/12"
+                    ? "border-[#9E1B1B]/80 bg-[#2A1416]/90"
                     : log.isNat20
                     ? "border-[#D9A441]/75 bg-[#D9A441]/12"
                     : log.isNat1
@@ -139,7 +139,7 @@ export default function LogAndStylePanel({
                         {formatClock(log.timestamp)}
                       </span>
                       {log.isSecret && (
-                        <span className="inline-flex items-center gap-0.5 rounded bg-[#7C3AED]/25 px-1.5 py-0.5 text-[9px] font-bold text-[#DDD6FE]">
+                        <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[#9E1B1B]/70 bg-[#2A1416] px-1.5 py-0.5 text-[9px] font-bold text-[#FCA5A5]">
                           <EyeOff className="h-2.5 w-2.5" /> Secret
                         </span>
                       )}
@@ -226,7 +226,7 @@ export default function LogAndStylePanel({
       </div>
 
       {/* 3D DICE STYLE & TABLE RULES */}
-      <div className="flex flex-col gap-3 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
+      <div className="flex flex-col gap-3 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-3">
         <h3 className="flex items-center gap-1.5 font-display text-xs font-bold tracking-wide text-[#F5ECD7]">
           <Palette className="h-3.5 w-3.5 text-[#D9A441]" />
           <span>3D Dice Style &amp; Rules</span>
@@ -342,7 +342,7 @@ export default function LogAndStylePanel({
           <button
             type="button"
             onClick={onExportJson}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs font-semibold text-[#F5ECD7] hover:border-[#D9A441]"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs font-semibold text-[#F5ECD7] hover:border-[#D9A441]"
           >
             <Download className="h-3.5 w-3.5 text-[#D9A441]" />
             <span>Export JSON</span>
@@ -357,7 +357,7 @@ export default function LogAndStylePanel({
           <button
             type="button"
             onClick={() => importRef.current?.click()}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs font-semibold text-[#F5ECD7] hover:border-[#D9A441]"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs font-semibold text-[#F5ECD7] hover:border-[#D9A441]"
           >
             <Upload className="h-3.5 w-3.5 text-[#D9A441]" />
             <span>Import JSON</span>
@@ -367,19 +367,19 @@ export default function LogAndStylePanel({
       </div>
 
       {transport !== "owlbear" && (
-        <div className="rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
+        <div className="rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-3">
           <p className="font-display text-xs font-bold text-[#F5ECD7]">Add to Owlbear Rodeo</p>
           <p className="mt-0.5 text-[11px] text-[#B5A48B]">
             Paste this manifest URL under Profile → Extensions → Add Custom Extension.
           </p>
           <div className="mt-2 flex items-center gap-1.5">
-            <code className="min-w-0 flex-1 truncate rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-[11px] text-[#F5ECD7]">
+            <code className="min-w-0 flex-1 truncate rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-[11px] text-[#F5ECD7]">
               {manifestUrl}
             </code>
             <button
               type="button"
               onClick={handleCopyManifest}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-[2px] bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D]"
             >
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               <span>{copied ? "Copied" : "Copy"}</span>

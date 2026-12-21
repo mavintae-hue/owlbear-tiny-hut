@@ -752,23 +752,23 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
 
               <div className="flex min-w-0 flex-1 flex-col items-start justify-center -skew-x-12">
                 <span
-                  className="inline-block border-[3px] border-black bg-[#FACC15] px-3 py-0.5 text-xs font-black uppercase tracking-[0.22em] text-black"
+                  className="inline-block border-[3px] border-black bg-[#D9A441] px-3 py-0.5 text-xs font-black uppercase tracking-[0.22em] text-black"
                   style={{ boxShadow: "4px 4px 0 #000000" }}
                 >
                   ROLL FOR INITIATIVE
                 </span>
                 <h2
-                  className="font-display mt-1 text-3xl font-black uppercase italic leading-none tracking-wider text-white sm:text-5xl"
+                  className="font-display mt-1 inline-block border-[3px] border-black bg-[#09090B]/90 px-3 py-0.5 text-3xl font-black uppercase italic leading-none tracking-wider text-[#F5ECD7] sm:text-5xl"
                   style={{
-                    WebkitTextStroke: "2.5px #000000",
-                    textShadow: "5px 5px 0 #000000, -2px -2px 0 #000000",
+                    textShadow: "4px 4px 0 #000000",
+                    boxShadow: "6px 6px 0 #000000",
                   }}
                 >
                   BATTLE START!
                 </h2>
                 <div
-                  className="mt-1.5 inline-block max-w-full truncate border-[3px] border-black bg-black px-3 py-0.5 text-xs font-extrabold uppercase tracking-[0.18em] text-[#FACC15] sm:text-sm"
-                  style={{ boxShadow: "4px 4px 0 #DC2626" }}
+                  className="mt-1.5 inline-block max-w-full truncate border-[3px] border-black bg-black px-3 py-0.5 text-xs font-extrabold uppercase tracking-[0.18em] text-[#D9A441] sm:text-sm"
+                  style={{ boxShadow: "4px 4px 0 #9E1B1B" }}
                 >
                   {cutinLabel}
                 </div>
@@ -806,7 +806,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     >
       <div
         className={[
-          "relative flex max-h-full w-full max-w-4xl flex-col items-center gap-3 overflow-hidden rounded-2xl border border-[#D9A441]/60 bg-[#120E0D]/95 px-4 py-4 shadow-2xl backdrop-blur-md transition-all duration-500 ease-in-out",
+          "relative flex max-h-full w-full max-w-4xl flex-col items-center gap-3 overflow-hidden rounded-[2px] border border-[#D9A441]/70 bg-[#120E0D]/96 px-4 py-4 shadow-2xl transition-all duration-500 ease-in-out",
           stage === "flyup" ? "-translate-y-24 scale-75 opacity-0" : "translate-y-0 scale-100 opacity-100",
         ].join(" ")}
       >
@@ -820,13 +820,13 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
             }
           }}
           aria-label="Close initiative ceremony"
-          className="absolute top-2.5 right-2.5 cursor-pointer rounded-full border border-[#3E2F25] bg-[#1C1614] p-1.5 text-[#F5ECD7] shadow hover:border-[#D9A441] hover:bg-[#261E1A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+          className="absolute top-2.5 right-2.5 cursor-pointer rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-1.5 text-[#F5ECD7] shadow hover:border-[#D9A441] hover:bg-[#261E1A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
         >
           <X className="h-4 w-4" />
         </button>
         {/* Ceremony Phase Header */}
         <div className="flex flex-col items-center gap-1.5 text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D9A441]/70 bg-[#120E0D]/95 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#D9A441] shadow-lg">
+          <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#D9A441]/70 bg-[#120E0D]/95 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#D9A441] shadow-lg">
             <Swords className="h-3.5 w-3.5" />
             {stage === "rolling"
               ? "Step 1 · Players Roll Initiative"
@@ -838,7 +838,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
               ? "Enemies Entering Battle…"
               : "Round 1 · Turn Order Locked!"}
           </span>
-          <p className="rounded-full bg-[#1C1614]/90 px-3 py-0.5 text-xs font-medium text-[#F5ECD7]">
+          <p className="rounded-[2px] bg-[#1C1614]/90 px-3 py-0.5 text-xs font-medium text-[#F5ECD7]">
             {stage === "rolling"
               ? pendingHeroes.length > 0
                 ? `Waiting on ${pendingHeroes.map((h) => h.name).join(", ")} (${pendingHeroes.length} left)`
@@ -862,7 +862,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
                 {rolledCards.map((h, i) => (
                   <span
                     key={h.id}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#D9A441]/45 bg-[#1C1614] px-2.5 py-0.5 text-[11px] font-semibold text-[#F5ECD7] tabular-nums"
+                    className="inline-flex items-center gap-1 rounded-[2px] border border-[#D9A441]/45 bg-[#1C1614] px-2.5 py-0.5 text-[11px] font-semibold text-[#F5ECD7] tabular-nums"
                   >
                     <span className="font-black text-[#D9A441]">#{i + 1}</span>
                     <span className="max-w-[96px] truncate">{h.name}</span>
@@ -875,7 +875,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
             )}
 
             {/* Scrollable Monster Selection & Modifier List */}
-            <div className="flex max-h-[168px] flex-col gap-1.5 overflow-y-auto rounded-xl border border-[#3E2F25] bg-[#1C1614]/90 p-2">
+            <div className="flex max-h-[168px] flex-col gap-1.5 overflow-y-auto rounded-[2px] border border-[#3E2F25] bg-[#1C1614]/90 p-2">
               {allEnemies.length === 0 ? (
                 <p className="py-3 text-center text-xs text-[#B5A48B]">
                   No monsters queued yet — add monsters below or start Round 1 with heroes only.
@@ -887,7 +887,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
                     <div
                       key={m.id}
                       className={[
-                        "flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-opacity",
+                        "flex items-center justify-between gap-2 rounded-[2px] border px-2.5 py-1.5 text-xs transition-opacity",
                         isSelected
                           ? "border-[#C82828]/60 bg-[#261616]/90 text-[#F5ECD7]"
                           : "border-[#3E2F25] bg-[#120E0D]/70 text-[#B5A48B] opacity-55",
@@ -942,7 +942,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
             </div>
 
             {/* Quick-Add Custom Monster Row */}
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#3E2F25] bg-[#1C1614]/85 p-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-[2px] border border-[#3E2F25] bg-[#1C1614]/85 p-2 text-xs">
               <input
                 type="text"
                 placeholder="Add monster name…"
@@ -1009,7 +1009,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
                 ref={rollCtaRef}
                 type="button"
                 onClick={handleGmConfirmAndRollMonsters}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-[#FEF08A] bg-gradient-to-b from-[#E6C880] to-[#B88E42] px-6 py-2 text-sm font-black uppercase tracking-wider text-[#120E0D] shadow-2xl transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] border-2 border-[#D9A441] bg-gradient-to-b from-[#D9A441] to-[#9E7328] px-6 py-2 text-sm font-black uppercase tracking-wider text-[#120E0D] shadow-2xl transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
               >
                 <Dices className="h-4 w-4" />
                 <span>
@@ -1032,7 +1032,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
               <div
                 key={c.id}
                 className={[
-                  "relative flex h-[116px] w-[84px] flex-col overflow-hidden rounded-lg border-2 transition-all duration-300",
+                  "relative flex h-[116px] w-[84px] flex-col overflow-hidden rounded-[2px] border-2 transition-all duration-300",
                   isJustInserted ? "scale-110 ring-2 ring-[#FACC15]" : "",
                   rolled
                     ? c.isEnemy
@@ -1113,7 +1113,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
             {myUnrolledHeroes.length > 0 && (
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {myUnrolledHeroes.length === 1 && (
-                  <label className="inline-flex items-center gap-1 rounded-full border border-[#D9A441]/60 bg-[#1C1614] px-3 py-1.5 text-xs font-semibold text-[#B5A48B]">
+                  <label className="inline-flex items-center gap-1 rounded-[2px] border border-[#D9A441]/60 bg-[#1C1614] px-3 py-1.5 text-xs font-semibold text-[#B5A48B]">
                     <span>Init</span>
                     <input
                       type="number"
@@ -1134,13 +1134,21 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
                   ref={rollCtaRef}
                   type="button"
                   onClick={() => handleRollHeroes(myUnrolledHeroes)}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-[#FEF08A] bg-gradient-to-b from-[#E6C880] to-[#B88E42] px-6 py-2 text-sm font-black uppercase tracking-wider text-[#120E0D] shadow-2xl transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-[2px] border-2 border-[#D9A441] bg-gradient-to-b from-[#D9A441] to-[#9E7328] px-6 py-2 text-sm font-black uppercase tracking-wider text-[#120E0D] shadow-2xl transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
                 >
                   <Dices className="h-4 w-4" />
                   <span>
-                    {myUnrolledHeroes.length === 1
-                      ? `Roll Initiative (${myUnrolledHeroes[0].name} · d20 ${formatSigned(getEffectiveHeroBonus(myUnrolledHeroes[0]))})`
-                      : `Roll Initiative (${myUnrolledHeroes.map((h) => h.name).join(", ")})`}
+                    {myUnrolledHeroes.length === 1 ? (
+                      <>
+                        Roll Initiative ({myUnrolledHeroes[0].name} ·{" "}
+                        <span className="tabular-nums">
+                          d20 {formatSigned(getEffectiveHeroBonus(myUnrolledHeroes[0]))}
+                        </span>
+                        )
+                      </>
+                    ) : (
+                      `Roll Initiative (${myUnrolledHeroes.map((h) => h.name).join(", ")})`
+                    )}
                   </span>
                 </button>
               </div>
@@ -1154,7 +1162,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
                     ref={hIdx === 0 ? rollCtaRef : undefined}
                     type="button"
                     onClick={() => handleRollHeroes([hero])}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#D9A441] bg-[#261E1A] px-3.5 py-1.5 text-xs font-bold text-[#F5ECD7] shadow hover:bg-[#382C26] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[#D9A441] bg-[#261E1A] px-3.5 py-1.5 text-xs font-bold text-[#F5ECD7] shadow hover:bg-[#382C26] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
                   >
                     <Dices className="h-3.5 w-3.5 text-[#D9A441]" />
                     <span>Roll for {hero.name}</span>
@@ -1168,7 +1176,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
                 ref={myUnrolledHeroes.length === 0 ? rollCtaRef : undefined}
                 type="button"
                 onClick={() => void handleGmForceRollPlayers()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#D9A441]/70 bg-[#120E0D]/92 px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#D9A441] shadow-lg hover:bg-[#261E1A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-[#D9A441]/70 bg-[#120E0D]/92 px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#D9A441] shadow-lg hover:bg-[#261E1A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
               >
                 <Zap className="h-3.5 w-3.5" />
                 <span>

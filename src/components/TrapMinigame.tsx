@@ -8,6 +8,13 @@ import { TRAP_BROADCAST_CHANNEL } from "@/lib/constants";
 import { decodeJsonFromUrl, waitForObrReady } from "@/lib/obrSync";
 import { playNat1Sound, playNat20Sound } from "@/lib/sfx";
 import {
+  applyDamageWithTempHp,
+  extractVitalsFromItems,
+  readLocalPartyVitals,
+  saveLocalPartyVitals,
+  upsertObrTokenVitals,
+} from "@/lib/tokenSync";
+import {
   broadcastTrapEvent,
   closeTrapModalInObr,
   computeSweetSpotWidthPct,
@@ -38,11 +45,13 @@ export default function TrapMinigame() {
   });
 
   const [myPlayerId, setMyPlayerId] = useState<string>("local");
+  const [isGm, setIsGm] = useState<boolean>(true);
   const dirRef = useRef<number>(1);
   const needleRef = useRef<number>(12);
   const needleElRef = useRef<HTMLDivElement | null>(null);
   const strikeBtnRef = useRef<HTMLButtonElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const syncNeedleDom = useCallback((pos: number) => {
     needleRef.current = pos;
@@ -59,8 +68,12 @@ export default function TrapMinigame() {
       const ready = await waitForObrReady(3000);
       if (cancelled || !ready) return;
       try {
-        const pid = await OBR.player.getId();
+        const [pid, role] = await Promise.all([
+          OBR.player.getId(),
+          OBR.player.getRole(),
+        ]);
         setMyPlayerId(pid);
+        setIsGm(role === "GM");
       } catch {
         // ignore
       }
@@ -71,12 +84,20 @@ export default function TrapMinigame() {
         if (typeof incoming.finalNeedlePos === "number") {
           syncNeedleDom(incoming.finalNeedlePos);
         }
+        // Auto-close spectators as well once the trap resolves
+        if (incoming.phase === "disarmed" || incoming.phase === "triggered") {
+          if (autoCloseRef.current) clearTimeout(autoCloseRef.current);
+          autoCloseRef.current = setTimeout(() => {
+            void closeTrapModalInObr();
+          }, 2800);
+        }
       });
     };
 
     void init();
     return () => {
       cancelled = true;
+      if (autoCloseRef.current) clearTimeout(autoCloseRef.current);
       unsub?.();
     };
   }, [syncNeedleDom]);
@@ -108,10 +129,10 @@ export default function TrapMinigame() {
   }, [trap, syncNeedleDom]);
 
   const sweetWidth = trap ? computeSweetSpotWidthPct(trap.dexBonus, trap.dc) : 22;
+  // Unlinked traps are GM-only in OBR mode so every spectator cannot click at once
   const isActor =
-    !trap?.targetPlayerId ||
-    trap.targetPlayerId === myPlayerId ||
-    myPlayerId === "local";
+    myPlayerId === "local" ||
+    (trap?.targetPlayerId ? trap.targetPlayerId === myPlayerId : isGm);
 
   const handleStrike = useCallback(async () => {
     if (!trap || trap.phase !== "active" || !isActor) return;
@@ -128,11 +149,33 @@ export default function TrapMinigame() {
     } else {
       playNat1Sound();
       if (trap.tokenId) {
-        void spawnFloatingDamageLabel(trap.tokenId, trap.damageAmount, false);
+        if (OBR.isAvailable && OBR.isReady) {
+          try {
+            const items = await OBR.scene.items.getItems([trap.tokenId]);
+            const vitals = extractVitalsFromItems(items)[0];
+            if (vitals) {
+              const { next } = applyDamageWithTempHp(vitals, trap.damageAmount);
+              await upsertObrTokenVitals(next);
+            }
+          } catch {
+            // ignore
+          }
+          void spawnFloatingDamageLabel(trap.tokenId, trap.damageAmount, false);
+        } else {
+          const list = readLocalPartyVitals();
+          const idx = list.findIndex((v) => v.tokenId === trap.tokenId);
+          if (idx >= 0) {
+            const { next } = applyDamageWithTempHp(list[idx], trap.damageAmount);
+            const updated = [...list];
+            updated[idx] = next;
+            saveLocalPartyVitals(updated);
+          }
+        }
       }
     }
     await broadcastTrapEvent(resolved);
-    setTimeout(() => {
+    if (autoCloseRef.current) clearTimeout(autoCloseRef.current);
+    autoCloseRef.current = setTimeout(() => {
       void closeTrapModalInObr();
     }, 2800);
   }, [isActor, sweetWidth, trap]);
@@ -177,21 +220,22 @@ export default function TrapMinigame() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="trap-modal-title"
-        className="relative w-full max-w-md select-none p-5"
+        className="relative w-full max-w-md select-none p-5 transition-[transform,box-shadow] duration-300 ease-out"
         style={{
           background: "#120E0D",
           border: "3px solid #000000",
+          transform: isFailed ? "scale(1.02)" : isDisarmed ? "scale(0.99)" : "scale(1)",
           boxShadow: isFailed
             ? "0 0 0 2px #9E1B1B, 10px 10px 0px #000000"
             : "0 0 0 2px #D9A441, 10px 10px 0px #000000",
           color: "#F5ECD7",
         }}
       >
-        <button
+          <button
           ref={closeBtnRef}
           type="button"
           onClick={() => void closeTrapModalInObr()}
-          className="absolute top-3 right-3 cursor-pointer rounded p-1 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+          className="absolute top-3 right-3 cursor-pointer rounded-[2px] p-1 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
           aria-label="Close trap overlay"
         >
           <X className="h-4 w-4" />
@@ -287,7 +331,7 @@ export default function TrapMinigame() {
             </button>
           ) : (
             <div
-              className="w-full py-2.5 text-center text-sm font-black uppercase tracking-widest"
+              className="w-full py-2.5 text-center text-sm font-black uppercase tracking-widest transition-all duration-300 ease-out"
               style={{
                 background: isDisarmed ? "rgba(60,163,112,0.2)" : "rgba(201,59,59,0.28)",
                 border: `2px solid ${isDisarmed ? "#3CA370" : "#C93B3B"}`,

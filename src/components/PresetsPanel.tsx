@@ -98,11 +98,11 @@ const CATEGORY_BADGE: Record<ActionCategory, { label: string; cls: string }> = {
   },
   spell: {
     label: "Spell",
-    cls: "border-[#A78BFA]/45 bg-[#7C3AED]/20 text-[#DDD6FE]",
+    cls: "border-[#9E1B1B]/70 bg-[#2A1416] text-[#F5ECD7]",
   },
   reaction: {
     label: "Reaction",
-    cls: "border-[#38BDF8]/45 bg-[#0284C7]/20 text-[#7DD3FC]",
+    cls: "border-[#D9A441]/55 bg-[#261E1A] text-[#D9A441]",
   },
 };
 
@@ -229,7 +229,7 @@ export default function PresetsPanel({
               type="button"
               onClick={() => setCategoryFilter(cat.id)}
               className={[
-                "rounded-md border px-2 py-1 text-[11px] font-bold transition-colors",
+                "rounded-[2px] border px-2 py-1 text-[11px] font-bold tabular-nums transition-colors",
                 categoryFilter === cat.id
                   ? "border-[#D9A441] bg-[#9E1B1B]/45 text-[#F5ECD7]"
                   : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#6B523E] hover:text-[#F5ECD7]",
@@ -252,9 +252,9 @@ export default function PresetsPanel({
               title={b.hint}
               onClick={() => onToggleBuff(b.key)}
               className={[
-                "rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold transition-colors",
+                "rounded-[2px] border px-2.5 py-0.5 text-[10.5px] font-bold transition-colors",
                 active
-                  ? "border-[#D9A441] bg-[#D9A441]/22 text-[#FACC15]"
+                  ? "border-[#D9A441] bg-[#D9A441]/22 text-[#D9A441]"
                   : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#6B523E] hover:text-[#F5ECD7]",
               ].join(" ")}
             >
@@ -266,9 +266,9 @@ export default function PresetsPanel({
         {/* Rage Toggle + Selectable +1 / +2 / +3 / +4 Bonus */}
         <div
           className={[
-            "inline-flex items-center overflow-hidden rounded-full border transition-colors",
+            "inline-flex items-center overflow-hidden rounded-[2px] border transition-colors",
             buffs.rage
-              ? "border-[#C82828] bg-[#9E1B1B]/35"
+              ? "border-[#9E1B1B] bg-[#9E1B1B]/35"
               : "border-[#3E2F25] bg-[#1C1614]",
           ].join(" ")}
         >
@@ -315,9 +315,9 @@ export default function PresetsPanel({
           }
           onClick={() => onToggleBuff("inspiration")}
           className={[
-            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold transition-all",
+            "inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-0.5 text-[10.5px] font-bold transition-all",
             buffs.inspiration
-              ? "border-[#FACC15] bg-gradient-to-r from-[#D9A441]/30 to-[#9E1B1B]/25 text-[#FEF08A] shadow-sm"
+              ? "border-[#D9A441] bg-gradient-to-r from-[#D9A441]/25 to-[#9E1B1B]/25 text-[#F5ECD7] shadow-sm"
               : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#D9A441]/60 hover:text-[#F5ECD7]",
           ].join(" ")}
         >
@@ -330,7 +330,7 @@ export default function PresetsPanel({
       {editing && (
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col gap-3 rounded-xl border border-[#D9A441]/60 bg-[#1C1614] p-3.5 shadow-lg"
+          className="flex flex-col gap-3 rounded-[2px] border border-[#D9A441]/60 bg-[#1C1614] p-3.5 shadow-lg"
         >
           <div className="flex items-center justify-between">
             <h3 className="font-display text-xs font-bold tracking-wide text-[#D9A441]">
@@ -625,7 +625,7 @@ export default function PresetsPanel({
             return (
               <article
                 key={preset.id}
-                className="flex flex-col gap-2.5 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3 shadow-sm transition-colors hover:border-[#6B523E]"
+                className="flex flex-col gap-2.5 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-3 shadow-sm transition-colors hover:border-[#6B523E]"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -643,12 +643,12 @@ export default function PresetsPanel({
                         {badge.label}
                       </span>
                       {preset.spellLevel && (
-                        <span className="rounded bg-[#7C3AED]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#DDD6FE]">
+                        <span className="rounded-[2px] border border-[#D9A441]/45 bg-[#261E1A] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#D9A441]">
                           Lv {activeCastLevel}
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 text-[11px] text-[#B5A48B]">
+                    <p className="mt-0.5 text-[11px] tabular-nums text-[#B5A48B]">
                       {preset.range}
                       {preset.notes ? ` · ${preset.notes}` : ""}
                     </p>
@@ -689,9 +689,9 @@ export default function PresetsPanel({
                           setCastLevels((prev) => ({ ...prev, [preset.id]: lvl }))
                         }
                         className={[
-                          "rounded px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors",
+                          "rounded-[2px] px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors",
                           activeCastLevel === lvl
-                            ? "bg-[#7C3AED] text-white"
+                            ? "border border-[#D9A441] bg-[#9E1B1B]/65 text-[#F5ECD7]"
                             : "border border-[#3E2F25] bg-[#120E0D] text-[#B5A48B] hover:text-[#F5ECD7]",
                         ].join(" ")}
                       >
@@ -715,7 +715,7 @@ export default function PresetsPanel({
                     return (
                       <span
                         key={grp.id}
-                        className="rounded-md px-2 py-0.5 font-semibold"
+                        className="rounded-[2px] px-2 py-0.5 font-semibold"
                         style={{ backgroundColor: meta.bg, color: meta.color }}
                       >
                         {`${grp.count + bonusDice}d${grp.sides} ${getDamageLabel(grp)}`}
@@ -723,7 +723,7 @@ export default function PresetsPanel({
                     );
                   })}
                   {preset.flatModifier !== 0 && (
-                    <span className="rounded-md bg-white/8 px-2 py-0.5 font-semibold text-[#F5ECD7]">
+                    <span className="rounded-[2px] bg-white/8 px-2 py-0.5 font-semibold text-[#F5ECD7]">
                       {formatSigned(preset.flatModifier)}
                     </span>
                   )}
@@ -732,7 +732,7 @@ export default function PresetsPanel({
                 {/* Action roll bar */}
                 <div className="flex flex-wrap items-center gap-1.5 border-t border-[#3E2F25]/80 pt-2">
                   {preset.hasHit && (
-                    <div className="inline-flex overflow-hidden rounded-lg border border-[#3E2F25] bg-[#120E0D]">
+                    <div className="inline-flex overflow-hidden rounded-[2px] border border-[#3E2F25] bg-[#120E0D]">
                       <button
                         type="button"
                         onClick={() => onRollHit(preset, globalHitMode)}
@@ -744,7 +744,7 @@ export default function PresetsPanel({
                         type="button"
                         onClick={() => onRollHit(preset, "adv")}
                         title="Roll Hit with Advantage"
-                        className="border-l border-[#3E2F25] px-2 py-1.5 text-[11px] font-bold text-[#4ADE80] transition-colors hover:bg-[#16A34A]/20"
+                        className="border-l border-[#3E2F25] px-2 py-1.5 text-[11px] font-bold text-[#B8D4AD] transition-colors hover:bg-[#2C3E2A]/60"
                       >
                         Adv
                       </button>
@@ -752,7 +752,7 @@ export default function PresetsPanel({
                         type="button"
                         onClick={() => onRollHit(preset, "disadv")}
                         title="Roll Hit with Disadvantage"
-                        className="border-l border-[#3E2F25] px-2 py-1.5 text-[11px] font-bold text-[#FCA5A5] transition-colors hover:bg-[#C82828]/20"
+                        className="border-l border-[#3E2F25] px-2 py-1.5 text-[11px] font-bold text-[#FCA5A5] transition-colors hover:bg-[#9E1B1B]/30"
                       >
                         Dis
                       </button>
@@ -762,9 +762,9 @@ export default function PresetsPanel({
                   <button
                     type="button"
                     onClick={() => onRollDamage(preset, false, activeCastLevel)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs font-bold text-[#F5ECD7] transition-colors hover:border-[#D9A441]/70 hover:text-[#D9A441]"
+                    className="inline-flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs font-bold text-[#F5ECD7] transition-colors hover:border-[#D9A441]/70 hover:text-[#D9A441]"
                   >
-                    <Flame className="h-3.5 w-3.5 text-[#FB923C]" />
+                    <Flame className="h-3.5 w-3.5 text-[#D9A441]" />
                     <span>Dmg</span>
                   </button>
 
@@ -776,7 +776,7 @@ export default function PresetsPanel({
                         ? "Crunchy Crit (Max base + Roll)"
                         : "Critical Hit (Double all dice)"
                     }
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#C82828]/60 bg-[#9E1B1B]/28 px-2.5 py-1.5 text-xs font-bold text-[#FCA5A5] transition-colors hover:bg-[#9E1B1B]/45"
+                    className="inline-flex items-center gap-1 rounded-[2px] border border-[#9E1B1B]/80 bg-[#9E1B1B]/28 px-2.5 py-1.5 text-xs font-bold text-[#FCA5A5] transition-colors hover:bg-[#9E1B1B]/45"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     <span>Crit</span>
@@ -787,7 +787,7 @@ export default function PresetsPanel({
                       type="button"
                       onClick={() => onRollCombo(preset, globalHitMode, activeCastLevel)}
                       title="Roll Hit + Damage together (auto-crits on Nat 20)"
-                      className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D] transition-colors hover:bg-[#E7B657]"
+                      className="ml-auto inline-flex items-center gap-1 rounded-[2px] border border-[#D9A441] bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D] transition-colors hover:bg-[#E7B657]"
                     >
                       <Zap className="h-3.5 w-3.5" />
                       <span>Roll All</span>
