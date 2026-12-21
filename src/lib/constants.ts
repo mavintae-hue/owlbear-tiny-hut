@@ -32,6 +32,8 @@ export const TRAP_BROADCAST_CHANNEL = `${PLUGIN_ID}/trap_event`;
 export const TRAP_MODAL_ID = `${PLUGIN_ID}/trap_modal`;
 export const AOE_BROADCAST_CHANNEL = `${PLUGIN_ID}/aoe_session`;
 export const AOE_SAVE_REPLY_CHANNEL = `${PLUGIN_ID}/aoe_save_reply`;
+export const SPELL_VFX_CHANNEL = `${PLUGIN_ID}/spell_vfx`;
+export const SPELL_VFX_MODAL_ID = `${PLUGIN_ID}/spell_vfx_modal`;
 
 // Third-party Owlbear Rodeo extension interoperability keys (Seamus Finlayson)
 export const STAT_BUBBLES_META_KEY = "com.owlbear-rodeo-bubbles-extension/metadata";

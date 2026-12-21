@@ -147,7 +147,7 @@ export default function DiceArenaView({
     isOwnRoll && typeof window !== "undefined" ? loadSavedBanner() : null;
   const cutinPortrait =
     isOwnRoll && typeof window !== "undefined" ? loadSavedPortrait() : null;
-  const matchedVfx = showResult ? matchSpellVfx(payload.actionName) : null;
+  const matchedVfx = showResult && !payload.skipVfx ? matchSpellVfx(payload.actionName) : null;
   const combatHudActive =
     typeof window !== "undefined" && readLocalCombatState().active;
   const topOffsetClass = combatHudActive ? "top-[168px]" : "top-10";

@@ -15,12 +15,14 @@ import {
   AoeSaveReply,
   AoeSessionState,
   AoeTargetState,
+  AoETemplateResult,
   broadcastAoeSaveReply,
   broadcastAoeSession,
   clearLocalAoETemplate,
   computeFinalDamage,
   DamageModifier,
   detectTokensInAoE,
+  readLocalAoETemplateCenter,
   spawnFloatingDamageLabel,
   spawnLocalAoETemplate,
 } from "@/lib/aoeSync";
@@ -42,7 +44,7 @@ interface SpellAoEResolverProps {
   playerName?: string;
   isGm?: boolean;
   onApplyTokenVitals: (next: TokenVitals) => void;
-  onTriggerVfxRoll?: (spell: SpellVfxEntry, totalDamage: number) => void;
+  onTriggerVfxRoll?: (spell: SpellVfxEntry, totalDamage: number, angleDeg: number) => void;
   onRollDamageFormula?: (spell: SpellVfxEntry, formula: string) => Promise<number> | number;
 }
 
@@ -149,6 +151,7 @@ export default function SpellAoEResolver({
   const [angleDeg, setAngleDeg] = useState<number>(0);
   const [halfOnSave, setHalfOnSave] = useState<boolean>(true);
   const [templateId, setTemplateId] = useState<string | null>(null);
+  const [templateMeta, setTemplateMeta] = useState<AoETemplateResult | null>(null);
   const [session, setSession] = useState<AoeSessionState | null>(null);
   const [statusMsg, setStatusMsg] = useState<string>("");
   const [isRollingDmg, setIsRollingDmg] = useState<boolean>(false);
@@ -213,13 +216,15 @@ export default function SpellAoEResolver({
       modifier: inferDamageModifier(v, inferSpellDamageType(spell)),
     }));
 
-  const handlePlaceTemplate = async (nextAngle = angleDeg) => {
+  const handlePlaceTemplate = async (nextAngle = angleDeg, reuseCenter = false) => {
+    const prevCenter = reuseCenter ? templateMeta?.center : undefined;
     await clearLocalAoETemplate(templateId);
     let detected: TokenVitals[] = partyVitals;
     if (transport === "owlbear") {
-      const placed = await spawnLocalAoETemplate(spell, nextAngle);
+      const placed = await spawnLocalAoETemplate(spell, nextAngle, prevCenter);
       if (placed) {
         setTemplateId(placed.itemId);
+        setTemplateMeta(placed);
         const found = await detectTokensInAoE(
           placed.center,
           placed.radiusPx,
@@ -232,8 +237,8 @@ export default function SpellAoEResolver({
           found.length > 0
             ? `Detected ${found.length} token(s) in ${spell.aoeFeet}ft ${spell.aoeShape}${
                 needsDirection ? ` (${COMPASS_LABELS[nextAngle] ?? `${nextAngle}°`})` : ""
-              }.`
-            : `Template placed locally (showing tracked tokens).`
+              }. Move template if needed, then click Scan.`
+            : `Template placed locally (select a token first to aim at it, or move & click Scan).`
         );
       }
     } else {
@@ -259,10 +264,42 @@ export default function SpellAoEResolver({
     setSession(nextSession);
   };
 
+  const handleScanMovedTemplate = async () => {
+    if (!templateMeta) {
+      await handlePlaceTemplate(angleDeg, false);
+      return;
+    }
+    const currentCenter = await readLocalAoETemplateCenter(
+      templateId,
+      templateMeta.center
+    );
+    const found = await detectTokensInAoE(
+      currentCenter,
+      templateMeta.radiusPx,
+      templateMeta.shape,
+      templateMeta.widthPx,
+      angleDeg
+    );
+    setTemplateMeta({ ...templateMeta, center: currentCenter });
+    setSession((cur) => {
+      if (!cur) return cur;
+      return {
+        ...cur,
+        targets: buildPendingTargets(found),
+        updatedAt: Date.now(),
+      };
+    });
+    setStatusMsg(
+      found.length > 0
+        ? `Rescanned template: ${found.length} token(s) inside.`
+        : `Rescanned template: 0 tokens inside.`
+    );
+  };
+
   const handleRotate = async () => {
     const nextAngle = (angleDeg + 45) % 360;
     setAngleDeg(nextAngle);
-    await handlePlaceTemplate(nextAngle);
+    await handlePlaceTemplate(nextAngle, true);
   };
 
   const handleRequestSaves = async () => {
@@ -364,26 +401,36 @@ export default function SpellAoEResolver({
     if (!session || typeof session.rolledDamage !== "number") return;
     playSpellSound();
     const byId = new Map(partyVitals.map((v) => [v.tokenId, v]));
+    let appliedCount = 0;
+    let skippedCount = 0;
     for (const row of session.targets) {
-      const vitals = byId.get(row.tokenId);
-      if (!vitals) continue;
       const saved = row.status === "saved";
       const dmg = computeFinalDamage(session.rolledDamage, saved, halfOnSave, row.modifier);
-      if (dmg > 0) {
+      if (dmg <= 0) continue;
+      const vitals = byId.get(row.tokenId);
+      if (vitals) {
         const { next } = applyDamageWithTempHp(vitals, dmg);
         onApplyTokenVitals(next);
-        if (transport === "owlbear") {
-          await spawnFloatingDamageLabel(row.tokenId, dmg, false);
-        }
+        appliedCount++;
+      } else {
+        skippedCount++;
+      }
+      if (transport === "owlbear") {
+        await spawnFloatingDamageLabel(row.tokenId, dmg, false);
       }
     }
-    onTriggerVfxRoll?.(spell, session.rolledDamage);
+    onTriggerVfxRoll?.(spell, session.rolledDamage, angleDeg);
     await clearLocalAoETemplate(templateId);
     setTemplateId(null);
+    setTemplateMeta(null);
     const resolved: AoeSessionState = { ...session, phase: "resolved", updatedAt: Date.now() };
     setSession(resolved);
     await broadcastAoeSession(resolved);
-    setStatusMsg(`Applied ${spell.name} (${session.rolledDamage} raw dmg) & triggered VFX!`);
+    setStatusMsg(
+      skippedCount > 0
+        ? `Applied HP damage to ${appliedCount} token(s); ${skippedCount} unlinked token(s) got floating label only.`
+        : `Applied ${spell.name} (${session.rolledDamage} raw dmg) to ${appliedCount} token(s) & played VFX!`
+    );
   };
 
   const pendingCount = session?.targets.filter((t) => t.status === "pending").length ?? 0;
@@ -396,17 +443,27 @@ export default function SpellAoEResolver({
           <span>AoE Spell &amp; Save Flow</span>
         </div>
         {templateId && (
-          <button
-            type="button"
-            onClick={() => {
-              void clearLocalAoETemplate(templateId);
-              setTemplateId(null);
-            }}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#8B1E2B] bg-[#5C161D]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#5C161D] hover:bg-[#5C161D] hover:text-white"
-          >
-            <Trash2 className="h-3 w-3" />
-            Clear
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void handleScanMovedTemplate()}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#2C2825] px-1.5 py-0.5 text-[10px] font-bold text-[#D9A441] hover:bg-[#3A342F]"
+            >
+              Scan
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void clearLocalAoETemplate(templateId);
+                setTemplateId(null);
+                setTemplateMeta(null);
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#8B1E2B] bg-[#5C161D]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#5C161D] hover:bg-[#5C161D] hover:text-white"
+            >
+              <Trash2 className="h-3 w-3" />
+              Clear
+            </button>
+          </div>
         )}
       </div>
 

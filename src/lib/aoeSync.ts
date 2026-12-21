@@ -4,10 +4,61 @@ import OBR, { buildCurve, buildLabel, buildShape } from "@owlbear-rodeo/sdk";
 import {
   AOE_BROADCAST_CHANNEL,
   AOE_SAVE_REPLY_CHANNEL,
+  SPELL_VFX_CHANNEL,
+  SPELL_VFX_MODAL_ID,
   TOKEN_VITALS_META_KEY,
 } from "./constants";
 import { SpellVfxEntry } from "./jb2aIndex";
+import { encodeJsonForUrl } from "./obrSync";
 import { TokenVitals } from "./types";
+
+export interface SpellVfxEvent {
+  id: string;
+  spellId: string;
+  spellName: string;
+  aoeShape?: SpellVfxEntry["aoeShape"];
+  accentColor?: string;
+  angleDeg?: number;
+  timestamp: number;
+}
+
+export async function broadcastSpellVfxEvent(evt: SpellVfxEvent): Promise<void> {
+  if (OBR.isAvailable && OBR.isReady) {
+    try {
+      await OBR.broadcast.sendMessage(SPELL_VFX_CHANNEL, evt, {
+        destination: "ALL",
+      });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function openSpellVfxModalInObr(evt: SpellVfxEvent): Promise<void> {
+  if (!OBR.isAvailable || !OBR.isReady) return;
+  try {
+    const encoded = encodeJsonForUrl(evt);
+    await OBR.modal.open({
+      id: SPELL_VFX_MODAL_ID,
+      url: `/vfx?v=${encoded}`,
+      fullScreen: true,
+      hideBackdrop: true,
+      hidePaper: true,
+      disablePointerEvents: true,
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function closeSpellVfxModalInObr(): Promise<void> {
+  if (!OBR.isAvailable || !OBR.isReady) return;
+  try {
+    await OBR.modal.close(SPELL_VFX_MODAL_ID);
+  } catch {
+    // ignore
+  }
+}
 
 export type DamageModifier = "none" | "resist" | "immune" | "vulnerable";
 
@@ -130,21 +181,48 @@ function rotatePoint(
   return { x: x * c - y * s, y: x * s + y * c };
 }
 
+export async function readLocalAoETemplateCenter(
+  itemId: string | null,
+  fallbackCenter: { x: number; y: number }
+): Promise<{ x: number; y: number }> {
+  if (!itemId || !OBR.isAvailable || !OBR.isReady) return fallbackCenter;
+  try {
+    const items = await OBR.scene.local.getItems([itemId]);
+    if (items.length > 0 && items[0].position) {
+      return { x: items[0].position.x, y: items[0].position.y };
+    }
+  } catch {
+    // ignore
+  }
+  return fallbackCenter;
+}
+
 export async function spawnLocalAoETemplate(
   spell: SpellVfxEntry,
-  angleDeg = 0
+  angleDeg = 0,
+  overrideCenter?: { x: number; y: number }
 ): Promise<AoETemplateResult | null> {
   if (!OBR.isAvailable || !OBR.isReady) return null;
   try {
-    const [dpi, vpWidth, vpHeight] = await Promise.all([
+    const [dpi, vpWidth, vpHeight, selectedIds] = await Promise.all([
       OBR.scene.grid.getDpi(),
       OBR.viewport.getWidth(),
       OBR.viewport.getHeight(),
+      OBR.player.getSelection().catch(() => [] as string[]),
     ]);
-    const center = await OBR.viewport.inverseTransformPoint({
-      x: vpWidth / 2,
-      y: vpHeight / 2,
-    });
+    let center = overrideCenter;
+    if (!center && selectedIds && selectedIds.length > 0) {
+      const selItems = await OBR.scene.items.getItems([selectedIds[0]]).catch(() => []);
+      if (selItems.length > 0) {
+        center = { x: selItems[0].position.x, y: selItems[0].position.y };
+      }
+    }
+    if (!center) {
+      center = await OBR.viewport.inverseTransformPoint({
+        x: vpWidth / 2,
+        y: vpHeight / 2,
+      });
+    }
     const squares = Math.max(1, spell.aoeFeet / 5);
     const lengthPx = squares * dpi;
     const rad = (angleDeg * Math.PI) / 180;

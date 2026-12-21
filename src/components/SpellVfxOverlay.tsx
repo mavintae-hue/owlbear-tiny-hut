@@ -6,29 +6,33 @@ import { getJb2aUrl, SpellVfxEntry } from "@/lib/jb2aIndex";
 interface SpellVfxOverlayProps {
   spell: SpellVfxEntry | null;
   playKey: string;
+  angleDeg?: number;
 }
 
 /**
  * Guaranteed Spell VFX Overlay:
- * 1) Renders an instant zero-dependency procedural Canvas burst matching spell shape
- *    (sphere shockwave, directional cone sweep, crackling line, cube shatter, or single-target rune ring).
- * 2) Opportunistically layers JB2A .webm when available, with fast timeout fallback so offline /
- *    blocked CDNs never leave the table staring at a blank screen.
+ * 1) Always plays a crisp, zero-dependency procedural Canvas burst matching spell shape & angleDeg
+ *    (sphere shockwave, directional cone sweep, crackling line, cube shatter, or buff rune ring).
+ * 2) Opportunistically layers JB2A .webm ONLY if it buffers within 300ms (prevents late double-flash).
  * Attribution: JB2A (CC BY-NC-SA 4.0)
  */
-export default function SpellVfxOverlay({ spell, playKey }: SpellVfxOverlayProps) {
+export default function SpellVfxOverlay({
+  spell,
+  playKey,
+  angleDeg = 0,
+}: SpellVfxOverlayProps) {
   const [videoState, setVideoState] = useState<"loading" | "ready" | "failed">("loading");
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    if (!spell) return;
+    if (!spell || !spell.path) return;
     const timer = setTimeout(() => {
       setVideoState((cur) => (cur === "loading" ? "failed" : cur));
-    }, 1200);
+    }, 300);
     return () => clearTimeout(timer);
   }, [spell, playKey]);
 
-  // Procedural Canvas VFX (always runs cleanly at 60fps, respects prefers-reduced-motion)
+  // Procedural Canvas VFX (always runs immediately at 60fps, respects prefers-reduced-motion)
   useEffect(() => {
     if (!spell) return;
     const canvas = canvasRef.current;
@@ -49,6 +53,7 @@ export default function SpellVfxOverlay({ spell, playKey }: SpellVfxOverlayProps
 
     const cx = w / 2;
     const cy = h / 2;
+    const rad = (angleDeg * Math.PI) / 180;
     const color = spell.accentColor || "#D9A441";
     const maxR = Math.min(w, h) * 0.34;
     const duration = 1250;
@@ -74,41 +79,50 @@ export default function SpellVfxOverlay({ spell, playKey }: SpellVfxOverlayProps
       ctx.globalAlpha = alpha;
 
       if (spell.aoeShape === "cone") {
-        // Directional flame/frost fan sweep
+        // Directional flame/frost fan sweep rotated around (cx, cy)
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rad);
+        const originX = -maxR * 0.45;
         const fanLen = maxR * 1.45 * easeOut;
-        const grad = ctx.createRadialGradient(cx - maxR * 0.55, cy, 8, cx - maxR * 0.55, cy, fanLen);
+        const grad = ctx.createRadialGradient(originX, 0, 8, originX, 0, fanLen);
         grad.addColorStop(0, "#FFFFFF");
         grad.addColorStop(0.28, color);
         grad.addColorStop(1, "transparent");
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.moveTo(cx - maxR * 0.55, cy);
-        ctx.arc(cx - maxR * 0.55, cy, fanLen, -0.46, 0.46);
+        ctx.moveTo(originX, 0);
+        ctx.arc(originX, 0, fanLen, -0.46, 0.46);
         ctx.closePath();
         ctx.fill();
         ctx.strokeStyle = "#F9F7F2";
         ctx.lineWidth = 2;
         ctx.stroke();
+        ctx.restore();
       } else if (spell.aoeShape === "line") {
-        // Crackling energy beam across viewport
-        const beamLen = w * 0.72 * easeOut;
-        const x0 = cx - w * 0.36;
+        // Crackling energy beam rotated around (cx, cy)
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rad);
+        const beamLen = Math.min(w, h) * 0.85 * easeOut;
+        const x0 = -Math.min(w, h) * 0.42;
         ctx.strokeStyle = color;
         ctx.lineWidth = 14 * (1 - t * 0.5);
         ctx.shadowColor = color;
         ctx.shadowBlur = 18;
         ctx.beginPath();
-        ctx.moveTo(x0, cy);
+        ctx.moveTo(x0, 0);
         const segs = 14;
         for (let i = 1; i <= segs; i++) {
           const px = x0 + (beamLen * i) / segs;
-          const jitter = i === segs ? 0 : (Math.sin(now * 0.04 + i * 2.1) * 18);
-          ctx.lineTo(px, cy + jitter);
+          const jitter = i === segs ? 0 : Math.sin(now * 0.04 + i * 2.1) * 18;
+          ctx.lineTo(px, jitter);
         }
         ctx.stroke();
         ctx.strokeStyle = "#FFFFFF";
         ctx.lineWidth = 3;
         ctx.stroke();
+        ctx.restore();
       } else if (spell.aoeShape === "cube") {
         // Expanding thunder/force square shockwave
         const side = maxR * 1.55 * easeOut;
@@ -175,7 +189,7 @@ export default function SpellVfxOverlay({ spell, playKey }: SpellVfxOverlayProps
       cancelAnimationFrame(raf);
       if (clearTimer) clearTimeout(clearTimer);
     };
-  }, [spell, playKey]);
+  }, [spell, playKey, angleDeg]);
 
   if (!spell) return null;
 
@@ -185,7 +199,7 @@ export default function SpellVfxOverlay({ spell, playKey }: SpellVfxOverlayProps
       className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center overflow-hidden"
     >
       <canvas ref={canvasRef} className="fixed inset-0 h-full w-full" />
-      {videoState !== "failed" && (
+      {spell.path && videoState !== "failed" && (
         <video
           src={getJb2aUrl(spell)}
           autoPlay
@@ -193,6 +207,11 @@ export default function SpellVfxOverlay({ spell, playKey }: SpellVfxOverlayProps
           playsInline
           onCanPlay={() => setVideoState("ready")}
           onError={() => setVideoState("failed")}
+          style={
+            spell.aoeShape === "cone" || spell.aoeShape === "line"
+              ? { transform: `rotate(${angleDeg}deg)` }
+              : undefined
+          }
           className={[
             "relative max-h-[72vh] max-w-[72vw] object-contain drop-shadow-2xl transition-opacity duration-200",
             videoState === "ready" ? "opacity-90" : "opacity-0",

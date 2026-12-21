@@ -27,6 +27,11 @@ import QuickRollerPanel from "./QuickRollerPanel";
 import SheetPanel from "./SheetPanel";
 import SpellAoEResolver from "./SpellAoEResolver";
 import SpellVfxOverlay from "./SpellVfxOverlay";
+import {
+  AoeSessionState,
+  broadcastSpellVfxEvent,
+  SpellVfxEvent,
+} from "@/lib/aoeSync";
 import { matchSpellVfx, SpellVfxEntry } from "@/lib/jb2aIndex";
 import {
   broadcastTrapEvent,
@@ -37,6 +42,7 @@ import {
   TrapGameType,
 } from "@/lib/trapSync";
 import {
+  AOE_BROADCAST_CHANNEL,
   COMBAT_BROADCAST_CHANNEL,
   COMBAT_STATE_META_KEY,
   DAMAGE_TYPE_META,
@@ -139,8 +145,9 @@ export default function TinyHutApp() {
   const [standaloneOverlay, setStandaloneOverlay] = useState<RollPayload | null>(null);
   const [standaloneDowned, setStandaloneDowned] = useState<DownedEvent | null>(null);
   const [standaloneCeremony, setStandaloneCeremony] = useState<boolean>(false);
-  const [activeVfx, setActiveVfx] = useState<{ spell: SpellVfxEntry; key: string } | null>(null);
+  const [activeVfx, setActiveVfx] = useState<{ spell: SpellVfxEntry; key: string; angleDeg?: number } | null>(null);
   const [aoeInitialSpellId, setAoeInitialSpellId] = useState<string | null>(null);
+  const [remoteAoeActive, setRemoteAoeActive] = useState<boolean>(false);
 
   const connRef = useRef<TinyHutConnection | null>(null);
   const overlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -277,6 +284,7 @@ export default function TinyHutApp() {
     let unsubSceneItems: (() => void) | null = null;
     let unsubCombatBc: (() => void) | null = null;
     let unsubCombatMeta: (() => void) | null = null;
+    let unsubAoeBc: (() => void) | null = null;
 
     const init = async () => {
       const conn = await connectTinyHut({
@@ -407,6 +415,12 @@ export default function TinyHutApp() {
               setCombatActive(nextCombat.active);
             }
           });
+          unsubAoeBc = OBR.broadcast.onMessage(AOE_BROADCAST_CHANNEL, (ev) => {
+            const sess = ev.data as AoeSessionState | undefined;
+            if (!cancelled && sess?.id) {
+              setRemoteAoeActive(sess.phase !== "resolved");
+            }
+          });
         } catch {
           // ignore
         }
@@ -425,6 +439,7 @@ export default function TinyHutApp() {
       unsubSceneItems?.();
       unsubCombatBc?.();
       unsubCombatMeta?.();
+      unsubAoeBc?.();
       connRef.current?.destroy();
       connRef.current = null;
     };
@@ -939,11 +954,12 @@ export default function TinyHutApp() {
           onRollLanded={handleStandaloneLanded}
         />
       )}
-      {activeVfx && (
+      {identity.transport === "local" && activeVfx && (
         <SpellVfxOverlay
           key={activeVfx.key}
           spell={activeVfx.spell}
           playKey={activeVfx.key}
+          angleDeg={activeVfx.angleDeg ?? 0}
         />
       )}
 
@@ -1334,8 +1350,21 @@ export default function TinyHutApp() {
                       keywords: [sp.name.toLowerCase()],
                     };
                     const key = `util-${Date.now()}`;
-                    setActiveVfx({ spell: fallback, key });
-                    setTimeout(() => setActiveVfx((cur) => (cur?.key === key ? null : cur)), 1600);
+                    const evt: SpellVfxEvent = {
+                      id: key,
+                      spellId: fallback.id,
+                      spellName: fallback.name,
+                      aoeShape: fallback.aoeShape,
+                      accentColor: fallback.accentColor,
+                      angleDeg: 0,
+                      timestamp: Date.now(),
+                    };
+                    if (identity.transport === "owlbear") {
+                      void broadcastSpellVfxEvent(evt);
+                    } else {
+                      setActiveVfx({ spell: fallback, key });
+                      setTimeout(() => setActiveVfx((cur) => (cur?.key === key ? null : cur)), 1600);
+                    }
                   }}
                   onRollPresetDirect={(preset) => {
                     if (preset.hasHit) {
@@ -1494,8 +1523,8 @@ export default function TinyHutApp() {
                   }
                 />
 
-                {/* Phase 3b: AoE Spell Targeting + Save DC Flow */}
-                {(isGm || Boolean(aoeInitialSpellId)) && (
+                {/* Phase 3b: AoE Spell Targeting + Save DC Flow (visible to GM, active caster, and targeted players!) */}
+                {(isGm || Boolean(aoeInitialSpellId) || remoteAoeActive) && (
                   <div className="mt-3">
                     <SpellAoEResolver
                       key={aoeInitialSpellId ?? "aoe-default"}
@@ -1507,13 +1536,26 @@ export default function TinyHutApp() {
                       playerName={identity.playerName}
                       isGm={isGm}
                       onApplyTokenVitals={(nextV) => void handleUpdateTokenVitals(nextV)}
-                      onTriggerVfxRoll={(spell) => {
+                      onTriggerVfxRoll={(spell, _dmg, angleDeg) => {
                         const key = `aoe-${spell.id}-${Date.now()}`;
-                        setActiveVfx({ spell, key });
-                        setTimeout(
-                          () => setActiveVfx((cur) => (cur?.key === key ? null : cur)),
-                          1700
-                        );
+                        const evt: SpellVfxEvent = {
+                          id: key,
+                          spellId: spell.id,
+                          spellName: spell.name,
+                          aoeShape: spell.aoeShape,
+                          accentColor: spell.accentColor,
+                          angleDeg,
+                          timestamp: Date.now(),
+                        };
+                        if (identity.transport === "owlbear") {
+                          void broadcastSpellVfxEvent(evt);
+                        } else {
+                          setActiveVfx({ spell, key, angleDeg });
+                          setTimeout(
+                            () => setActiveVfx((cur) => (cur?.key === key ? null : cur)),
+                            1700
+                          );
+                        }
                       }}
                       onRollDamageFormula={async (spell, formula) => {
                         const { groups, flatModifier } = parseFormulaToPresetGroups(formula);
@@ -1529,14 +1571,17 @@ export default function TinyHutApp() {
                           notes: `${spell.saveAbility ?? "DEX"} Save`,
                           spellLevel: spell.level > 0 ? spell.level : undefined,
                         };
-                        const roll = buildDamageRoll(
-                          tempPreset,
-                          false,
-                          settings.critRule,
-                          getRollerIdentity(),
-                          settings.buffs,
-                          spell.level > 0 ? spell.level : undefined
-                        );
+                        const roll = {
+                          ...buildDamageRoll(
+                            tempPreset,
+                            false,
+                            settings.critRule,
+                            getRollerIdentity(),
+                            settings.buffs,
+                            spell.level > 0 ? spell.level : undefined
+                          ),
+                          skipVfx: true,
+                        };
                         await executeRoll(roll);
                         await waitForRollLanded(roll.id, identity.transport, settings.enable3D);
                         return roll.damageTotal ?? roll.grandTotal;

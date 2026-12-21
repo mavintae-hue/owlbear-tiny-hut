@@ -11,6 +11,7 @@ import {
   ROLL_BROADCAST_CHANNEL,
   ROLL_LANDED_CHANNEL,
   SECRET_ROLL_CHANNEL,
+  SPELL_VFX_CHANNEL,
   TOKEN_CONTEXT_MENU_ID,
   TRAP_BROADCAST_CHANNEL,
 } from "@/lib/constants";
@@ -23,7 +24,11 @@ import {
   readLocalCombatState,
   saveLocalCombatState,
 } from "@/lib/combatSync";
-import { AoeSessionState } from "@/lib/aoeSync";
+import {
+  AoeSessionState,
+  openSpellVfxModalInObr,
+  SpellVfxEvent,
+} from "@/lib/aoeSync";
 import { openTrapModalInObr, saveLocalTrap, TrapEvent } from "@/lib/trapSync";
 import {
   claimRollDisplayLock,
@@ -53,6 +58,7 @@ export default function BackgroundClient() {
     let unsubCombat: (() => void) | null = null;
     let unsubTrap: (() => void) | null = null;
     let unsubAoe: (() => void) | null = null;
+    let unsubVfx: (() => void) | null = null;
     let closeTimer: ReturnType<typeof setTimeout> | null = null;
     let downedCloseTimer: ReturnType<typeof setTimeout> | null = null;
     const fallbackLogTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -227,6 +233,13 @@ export default function BackgroundClient() {
         }
       });
 
+      // Room-wide full-screen Spell VFX on the Owlbear battlemap
+      unsubVfx = OBR.broadcast.onMessage(SPELL_VFX_CHANNEL, (ev) => {
+        const vfx = ev.data as SpellVfxEvent | undefined;
+        if (!vfx?.id || !vfx.spellId) return;
+        void openSpellVfxModalInObr(vfx);
+      });
+
       // Notify targeted players even when their Tiny Hut popover is closed
       unsubAoe = OBR.broadcast.onMessage(AOE_BROADCAST_CHANNEL, (ev) => {
         const session = ev.data as AoeSessionState | undefined;
@@ -269,6 +282,7 @@ export default function BackgroundClient() {
       unsubCombat?.();
       unsubTrap?.();
       unsubAoe?.();
+      unsubVfx?.();
     };
   }, []);
 

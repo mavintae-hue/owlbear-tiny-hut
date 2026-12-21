@@ -143,6 +143,7 @@ export interface RollPayload {
   isNat1: boolean;
   splashMessage?: string;
   deathSaveOutcome?: "revive" | "success" | "fail" | "crit_fail";
+  skipVfx?: boolean;
   timestamp: number;
 }
 
