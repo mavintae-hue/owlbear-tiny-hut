@@ -62,6 +62,7 @@ export default function SpellVfxOverlay({ spell, playKey }: SpellVfxOverlayProps
     });
 
     let raf = 0;
+    let clearTimer: ReturnType<typeof setTimeout> | null = null;
 
     const draw = (now: number) => {
       const t = reduceMotion ? 0.45 : Math.min(1, (now - start) / duration);
@@ -165,12 +166,15 @@ export default function SpellVfxOverlay({ spell, playKey }: SpellVfxOverlayProps
       if (!reduceMotion && t < 1) {
         raf = requestAnimationFrame(draw);
       } else if (reduceMotion) {
-        setTimeout(() => ctx.clearRect(0, 0, w, h), 900);
+        clearTimer = setTimeout(() => ctx.clearRect(0, 0, w, h), 900);
       }
     };
 
     raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (clearTimer) clearTimeout(clearTimer);
+    };
   }, [spell, playKey]);
 
   if (!spell) return null;

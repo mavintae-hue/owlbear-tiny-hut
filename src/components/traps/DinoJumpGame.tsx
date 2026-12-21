@@ -12,6 +12,11 @@ export default function DinoJumpGame({ dc, skillBonus, onResolve }: DinoJumpGame
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const resolvedRef = useRef(false);
   const jumpRef = useRef(false);
+  const onResolveRef = useRef(onResolve);
+
+  useEffect(() => {
+    onResolveRef.current = onResolve;
+  }, [onResolve]);
   const targetSec = Math.max(5, Math.min(12, 6 + Math.round((dc - 10) / 3) - Math.floor(Math.max(0, skillBonus) / 4)));
   const [timeLeft, setTimeLeft] = useState(targetSec);
 
@@ -69,7 +74,7 @@ export default function DinoJumpGame({ dc, skillBonus, onResolve }: DinoJumpGame
 
       if (elapsed >= targetSec) {
         resolvedRef.current = true;
-        onResolve(true);
+        onResolveRef.current(true);
         return;
       }
 
@@ -97,7 +102,7 @@ export default function DinoJumpGame({ dc, skillBonus, onResolve }: DinoJumpGame
         const hitY = pBot > groundY - ob.h + 4 && pTop < groundY;
         if (hitX && hitY) {
           resolvedRef.current = true;
-          onResolve(false);
+          onResolveRef.current(false);
           return;
         }
       }
@@ -135,7 +140,7 @@ export default function DinoJumpGame({ dc, skillBonus, onResolve }: DinoJumpGame
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [dc, onResolve, skillBonus, targetSec]);
+  }, [dc, skillBonus, targetSec]);
 
   return (
     <div className="space-y-2">

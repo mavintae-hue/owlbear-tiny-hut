@@ -62,6 +62,7 @@ import {
   openArenaModalInObr,
   recordSettledLocalRoll,
   TinyHutConnection,
+  waitForRollLanded,
 } from "@/lib/obrSync";
 import {
   buildExportBundle,
@@ -1537,6 +1538,7 @@ export default function TinyHutApp() {
                           spell.level > 0 ? spell.level : undefined
                         );
                         await executeRoll(roll);
+                        await waitForRollLanded(roll.id, identity.transport, settings.enable3D);
                         return roll.damageTotal ?? roll.grandTotal;
                       }}
                     />
