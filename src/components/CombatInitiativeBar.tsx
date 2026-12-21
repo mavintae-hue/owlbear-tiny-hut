@@ -61,7 +61,12 @@ export default function CombatInitiativeBar() {
   const [rollingInitMap, setRollingInitMap] = useState<Record<string, number> | null>(null);
   const rollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const trackViewportRef = useRef<HTMLDivElement | null>(null);
+  const stateRef = useRef<CombatState>(state);
   const [trackWidth, setTrackWidth] = useState<number>(560);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   useEffect(() => {
     return () => {
@@ -366,14 +371,15 @@ export default function CombatInitiativeBar() {
       recordSettledLocalRoll(monsterPayload);
     }
 
-    const updated = state.combatants.map((c) =>
+    const latestState = stateRef.current;
+    const updated = latestState.combatants.map((c) =>
       finalRolls.has(c.id)
         ? { ...c, initiative: finalRolls.get(c.id)!, hasRolled: true }
         : c
     );
     await updateState(
       {
-        ...state,
+        ...latestState,
         combatants: sortCombatants(updated),
         turnIndex: 0,
         updatedAt: Date.now(),

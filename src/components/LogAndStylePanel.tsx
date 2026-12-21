@@ -84,330 +84,349 @@ export default function LogAndStylePanel({
   };
 
   return (
-    <section aria-label="Roll Log and Dice Settings" className="flex flex-col gap-4">
-      {/* LIVE ROLL LOG */}
-      <div className="rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-3">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="flex items-center gap-1.5 font-display text-sm font-bold tracking-wide text-[#F5ECD7]">
-            <ScrollText className="h-4 w-4 text-[#D9A441]" />
+    <section
+      aria-label="Roll Log and Dice Settings"
+      className="fvtt-sheet-bg flex flex-col overflow-hidden rounded-[2px] border border-[#B89F6B]/70 shadow-xl"
+    >
+      {/* Crimson Header */}
+      <header className="fvtt-header-bg flex items-center justify-between gap-2 px-3.5 py-3 text-[#F9F7F2]">
+        <div>
+          <h2 className="flex items-center gap-1.5 font-display text-base font-bold tracking-wide text-[#F9F7F2]">
+            <ScrollText className="h-4 w-4 text-[#B89F6B]" />
             <span>Room Roll Log</span>
           </h2>
-          {canClearLogs && logs.length > 0 && (
-            <button
-              type="button"
-              onClick={onClearLogs}
-              className="inline-flex items-center gap-1 text-[11px] text-[#B5A48B] hover:text-[#C82828]"
-            >
-              <Trash2 className="h-3 w-3" />
-              <span>Clear</span>
-            </button>
-          )}
-        </div>
-        <div className="dnd-rule mb-2.5" />
-
-        {logs.length === 0 ? (
-          <p className="py-6 text-center text-xs text-[#B5A48B]">
-            No rolls yet. Throw a preset or mixed dice pool to see live results here.
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#D8C5A0]">
+            Dice Style, Rules &amp; Backup
           </p>
-        ) : (
-          <ul className="flex max-h-[260px] flex-col gap-2 overflow-y-auto pr-1">
-            {logs.slice(0, 20).map((log) => (
-              <li
-                key={log.id}
-                className={[
-                  "rounded-[2px] border p-2.5",
-                  log.isSecret
-                    ? "border-[#9E1B1B]/80 bg-[#2A1416]/90"
-                    : log.isNat20
-                    ? "border-[#D9A441]/75 bg-[#D9A441]/12"
-                    : log.isNat1
-                    ? "border-[#C82828]/70 bg-[#9E1B1B]/18"
-                    : "border-[#3E2F25] bg-[#120E0D]",
-                ].join(" ")}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: log.playerColor }}
-                      />
-                      <span className="truncate text-xs font-bold text-[#F5ECD7]">
-                        {log.playerName}
-                      </span>
-                      <span className="text-[10px] tabular-nums text-[#B5A48B]">
-                        {formatClock(log.timestamp)}
-                      </span>
-                      {log.isSecret && (
-                        <span className="inline-flex items-center gap-0.5 rounded-[2px] border border-[#9E1B1B]/70 bg-[#2A1416] px-1.5 py-0.5 text-[9px] font-bold text-[#FCA5A5]">
-                          <EyeOff className="h-2.5 w-2.5" /> Secret
+        </div>
+        {canClearLogs && logs.length > 0 && (
+          <button
+            type="button"
+            onClick={onClearLogs}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#B89F6B]/60 bg-[#1A1816]/85 px-2 py-1 text-[10.5px] font-bold uppercase text-[#FCA5A5] hover:bg-[#8B1E2B] hover:text-white"
+          >
+            <Trash2 className="h-3 w-3" />
+            <span>Clear</span>
+          </button>
+        )}
+      </header>
+
+      <div className="flex flex-col gap-3 p-2.5">
+        {/* LIVE ROLL LOG */}
+        <div className="fvtt-card rounded-[2px] p-2.5">
+          {logs.length === 0 ? (
+            <p className="py-5 text-center text-xs text-[#5F5649]">
+              No rolls yet. Throw a preset or mixed dice pool to see live results here.
+            </p>
+          ) : (
+            <ul className="flex max-h-[260px] flex-col gap-1.5 overflow-y-auto pr-1">
+              {logs.slice(0, 20).map((log) => (
+                <li
+                  key={log.id}
+                  className={[
+                    "rounded-[2px] border p-2",
+                    log.isSecret
+                      ? "border-[#8B1E2B] bg-[#5C161D]/10"
+                      : log.isNat20
+                      ? "border-[#B89F6B] bg-[#D9A441]/18"
+                      : log.isNat1
+                      ? "border-[#8B1E2B] bg-[#8B1E2B]/14"
+                      : "border-[#E0D8C8] bg-[#EFEADE]",
+                  ].join(" ")}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: log.playerColor }}
+                        />
+                        <span className="truncate text-xs font-bold text-[#1E1B18]">
+                          {log.playerName}
+                        </span>
+                        <span className="text-[10px] tabular-nums text-[#7A6F5E]">
+                          {formatClock(log.timestamp)}
+                        </span>
+                        {log.isSecret && (
+                          <span className="inline-flex items-center gap-0.5 rounded-[2px] bg-[#5C161D] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#F9F7F2]">
+                            <EyeOff className="h-2.5 w-2.5" /> Secret
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] font-medium text-[#5F5649]">
+                        {log.actionName}
+                      </p>
+                    </div>
+
+                    <div className="shrink-0 text-right tabular-nums">
+                      {log.hitResult && log.damageTotal !== undefined ? (
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded-[2px] bg-[#2C2825] px-1.5 py-0.5 text-[11px] font-bold text-[#D8C5A0]">
+                            Hit {log.hitResult.total}
+                          </span>
+                          <span className="text-base font-black text-[#1E1B18]">
+                            {log.damageTotal}
+                          </span>
+                        </div>
+                      ) : (
+                        <span
+                          className={[
+                            "text-lg font-black",
+                            log.isNat20
+                              ? "text-[#8A6D3B]"
+                              : log.isNat1
+                              ? "text-[#8B1E2B]"
+                              : "text-[#1E1B18]",
+                          ].join(" ")}
+                        >
+                          {log.grandTotal}
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 truncate text-[11px] text-[#B5A48B]">
-                      {log.actionName}
-                    </p>
                   </div>
 
-                  <div className="shrink-0 text-right tabular-nums">
-                    {log.hitResult && log.damageTotal !== undefined ? (
-                      <div className="flex items-center gap-2">
-                        <span className="rounded bg-[#D9A441]/18 px-1.5 py-0.5 text-xs font-bold text-[#D9A441]">
-                          Hit {log.hitResult.total}
+                  {log.hitResult && (
+                    <p className="mt-1 text-[10.5px] tabular-nums text-[#5F5649]">
+                      d20: [{log.hitResult.rawRolls.join(", ")}]
+                      {log.hitResult.bonusDice?.map((b, i) => (
+                        <span key={i} className="font-semibold text-[#8A6D3B]">
+                          {" "}
+                          + {b.label}({b.roll})
                         </span>
-                        <span className="text-base font-black text-[#F5ECD7]">
-                          {log.damageTotal}
-                        </span>
-                      </div>
-                    ) : (
+                      ))}{" "}
+                      {log.hitResult.modifier !== 0
+                        ? formatSigned(log.hitResult.modifier)
+                        : ""}{" "}
+                      = <strong className="text-[#1E1B18]">{log.hitResult.total}</strong>
+                      {log.splashMessage ? ` — ${log.splashMessage}` : ""}
+                    </p>
+                  )}
+
+                  {log.damageGroups && log.damageGroups.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] tabular-nums">
+                      {log.damageGroups.map((g, idx) => {
+                        const meta = g.damageType ? DAMAGE_TYPE_META[g.damageType] : null;
+                        return (
+                          <span
+                            key={idx}
+                            className="rounded-[2px] border border-[#1E1B18]/15 bg-[#2C2825] px-1.5 py-0.5 font-semibold"
+                            style={{ color: meta?.color ?? "#F9F7F2" }}
+                          >
+                            {g.label}: {g.subtotal} [{g.rolls.join(",")}
+                            {g.crunchyBonus > 0 ? `+${g.crunchyBonus}` : ""}]
+                          </span>
+                        );
+                      })}
+                      {typeof log.damageFlatModifier === "number" &&
+                        log.damageFlatModifier !== 0 && (
+                          <span className="rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] px-1.5 py-0.5 font-semibold text-[#1E1B18]">
+                            Mod {formatSigned(log.damageFlatModifier)}
+                          </span>
+                        )}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* 3D DICE STYLE & TABLE RULES */}
+        <div className="fvtt-card flex flex-col gap-3 rounded-[2px] p-3">
+          <h3 className="flex items-center gap-1.5 border-b border-[#C9BFA9] pb-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#5C161D]">
+            <Palette className="h-3.5 w-3.5" />
+            <span>3D Dice Style &amp; Rules</span>
+          </h3>
+
+          <div>
+            <span className="mb-1.5 block text-[10.5px] font-bold uppercase tracking-wide text-[#5F5649]">
+              Dice color
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {DICE_COLORS.map((c) => {
+                const selected = settings.diceColor === c.hex;
+                return (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    title={c.name}
+                    aria-label={c.name}
+                    aria-pressed={selected}
+                    onClick={() => onUpdateSettings({ diceColor: c.hex })}
+                    className={[
+                      "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 text-xs font-black text-white transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5C161D]",
+                      selected
+                        ? "border-[#5C161D] ring-2 ring-[#B89F6B]"
+                        : "border-[#1E1B18]/30",
+                    ].join(" ")}
+                    style={{ backgroundColor: c.hex }}
+                  >
+                    {selected && (
                       <span
-                        className={[
-                          "text-lg font-black",
-                          log.isNat20
-                            ? "text-[#FACC15]"
-                            : log.isNat1
-                            ? "text-[#FCA5A5]"
-                            : "text-[#F5ECD7]",
-                        ].join(" ")}
+                        aria-hidden="true"
+                        style={{ textShadow: "0 1px 2px rgba(0,0,0,0.9)" }}
                       >
-                        {log.grandTotal}
+                        ✓
                       </span>
                     )}
-                  </div>
-                </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-                {log.hitResult && (
-                  <p className="mt-1 text-[11px] tabular-nums text-[#B5A48B]">
-                    d20: [{log.hitResult.rawRolls.join(", ")}]
-                    {log.hitResult.bonusDice?.map((b, i) => (
-                      <span key={i} className="text-[#FACC15]">
-                        {" "}
-                        + {b.label}({b.roll})
-                      </span>
-                    ))}{" "}
-                    {log.hitResult.modifier !== 0
-                      ? formatSigned(log.hitResult.modifier)
-                      : ""}{" "}
-                    = <strong className="text-[#D9A441]">{log.hitResult.total}</strong>
-                    {log.splashMessage ? ` — ${log.splashMessage}` : ""}
-                  </p>
-                )}
-
-                {log.damageGroups && log.damageGroups.length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] tabular-nums">
-                    {log.damageGroups.map((g, idx) => {
-                      const meta = g.damageType ? DAMAGE_TYPE_META[g.damageType] : null;
-                      return (
-                        <span
-                          key={idx}
-                          className="rounded px-1.5 py-0.5 font-semibold"
-                          style={{
-                            backgroundColor: meta?.bg ?? "rgba(255,255,255,0.08)",
-                            color: meta?.color ?? "#F5ECD7",
-                          }}
-                        >
-                          {g.label}: {g.subtotal} [{g.rolls.join(",")}
-                          {g.crunchyBonus > 0 ? `+${g.crunchyBonus}` : ""}]
-                        </span>
-                      );
-                    })}
-                    {typeof log.damageFlatModifier === "number" &&
-                      log.damageFlatModifier !== 0 && (
-                        <span className="rounded bg-white/10 px-1.5 py-0.5 font-semibold text-[#F5ECD7]">
-                          Mod {formatSigned(log.damageFlatModifier)}
-                        </span>
-                      )}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* 3D DICE STYLE & TABLE RULES */}
-      <div className="flex flex-col gap-3 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-3">
-        <h3 className="flex items-center gap-1.5 font-display text-xs font-bold tracking-wide text-[#F5ECD7]">
-          <Palette className="h-3.5 w-3.5 text-[#D9A441]" />
-          <span>3D Dice Style &amp; Rules</span>
-        </h3>
-
-        <div>
-          <span className="mb-1.5 block text-[11px] text-[#B5A48B]">Dice color</span>
-          <div className="flex flex-wrap gap-1.5">
-            {DICE_COLORS.map((c) => {
-              const selected = settings.diceColor === c.hex;
-              return (
+          <div>
+            <span className="mb-1.5 block text-[10.5px] font-bold uppercase tracking-wide text-[#5F5649]">
+              3D texture
+            </span>
+            <div className="flex flex-wrap gap-1">
+              {DICE_THEMES.map((t) => (
                 <button
-                  key={c.hex}
+                  key={t.id}
                   type="button"
-                  title={c.name}
-                  aria-label={c.name}
-                  aria-pressed={selected}
-                  onClick={() => onUpdateSettings({ diceColor: c.hex })}
+                  onClick={() => onUpdateSettings({ diceTheme: t.id })}
                   className={[
-                    "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 text-xs font-black text-white transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
-                    selected
-                      ? "border-[#D9A441] ring-2 ring-[#D9A441]/40"
-                      : "border-white/20",
+                    "cursor-pointer rounded-[2px] border px-2 py-1 text-[10.5px] font-bold transition-colors",
+                    settings.diceTheme === t.id
+                      ? "border-[#5C161D] bg-[#5C161D] text-[#F9F7F2]"
+                      : "border-[#C9BFA9] bg-[#EFEADE] text-[#5F5649] hover:border-[#B89F6B] hover:text-[#1E1B18]",
                   ].join(" ")}
-                  style={{ backgroundColor: c.hex }}
                 >
-                  {selected && (
-                    <span
-                      aria-hidden="true"
-                      style={{ textShadow: "0 1px 2px rgba(0,0,0,0.9)" }}
-                    >
-                      ✓
-                    </span>
-                  )}
+                  {t.name}
                 </button>
-              );
-            })}
+              ))}
+            </div>
           </div>
-        </div>
 
-        <div>
-          <span className="mb-1.5 block text-[11px] text-[#B5A48B]">3D texture</span>
-          <div className="flex flex-wrap gap-1.5">
-            {DICE_THEMES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onUpdateSettings({ diceTheme: t.id })}
-                className={[
-                  "rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors",
-                  settings.diceTheme === t.id
-                    ? "border-[#D9A441] bg-[#9E1B1B]/35 text-[#F5ECD7]"
-                    : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B] hover:text-[#F5ECD7]",
-                ].join(" ")}
-              >
-                {t.name}
-              </button>
-            ))}
-          </div>
-        </div>
+          {/* Crit Rule + 3D Toggle */}
+          <div className="grid grid-cols-1 gap-2 border-t border-[#C9BFA9] pt-2.5 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <span className="text-[10.5px] font-bold uppercase tracking-wide text-[#5F5649]">
+                Critical hit rule
+              </span>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ critRule: "double" })}
+                  className={[
+                    "cursor-pointer rounded-[2px] border py-1 text-[10.5px] font-bold",
+                    settings.critRule === "double"
+                      ? "border-[#5C161D] bg-[#5C161D] text-[#F9F7F2]"
+                      : "border-[#C9BFA9] bg-[#EFEADE] text-[#5F5649]",
+                  ].join(" ")}
+                >
+                  5e Double
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ critRule: "crunchy" })}
+                  className={[
+                    "cursor-pointer rounded-[2px] border py-1 text-[10.5px] font-bold",
+                    settings.critRule === "crunchy"
+                      ? "border-[#5C161D] bg-[#5C161D] text-[#F9F7F2]"
+                      : "border-[#C9BFA9] bg-[#EFEADE] text-[#5F5649]",
+                  ].join(" ")}
+                >
+                  Crunchy
+                </button>
+              </div>
+            </div>
 
-        {/* Crit Rule + 3D Toggle */}
-        <div className="grid grid-cols-1 gap-2 border-t border-[#3E2F25] pt-2.5 sm:grid-cols-2">
-          <div className="flex flex-col gap-1">
-            <span className="text-[11px] text-[#B5A48B]">Critical hit rule</span>
-            <div className="grid grid-cols-2 gap-1">
+            <div className="flex flex-col gap-1">
+              <span className="text-[10.5px] font-bold uppercase tracking-wide text-[#5F5649]">
+                3D map dice overlay
+              </span>
               <button
                 type="button"
-                onClick={() => onUpdateSettings({ critRule: "double" })}
+                onClick={() => onUpdateSettings({ enable3D: !settings.enable3D })}
                 className={[
-                  "rounded-[2px] border py-1 text-[11px] font-bold",
-                  settings.critRule === "double"
-                    ? "border-[#D9A441] bg-[#9E1B1B]/35 text-[#F5ECD7]"
-                    : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B]",
+                  "cursor-pointer rounded-[2px] border py-1 text-[10.5px] font-bold",
+                  settings.enable3D
+                    ? "border-[#2D5E2E] bg-[#2D5E2E] text-[#F9F7F2]"
+                    : "border-[#C9BFA9] bg-[#EFEADE] text-[#5F5649]",
                 ].join(" ")}
               >
-                5e Double
+                {settings.enable3D ? "3D Dice Enabled" : "Instant Mode (No 3D)"}
               </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 sm:col-span-2">
+              <span className="text-[10.5px] font-semibold text-[#5F5649]">
+                Auto-spend Inspiration &amp; Guidance on roll
+              </span>
               <button
                 type="button"
-                onClick={() => onUpdateSettings({ critRule: "crunchy" })}
+                aria-pressed={Boolean(settings.autoConsumeBuffs)}
+                onClick={() =>
+                  onUpdateSettings({ autoConsumeBuffs: !settings.autoConsumeBuffs })
+                }
                 className={[
-                  "rounded-[2px] border py-1 text-[11px] font-bold",
-                  settings.critRule === "crunchy"
-                    ? "border-[#D9A441] bg-[#9E1B1B]/35 text-[#F5ECD7]"
-                    : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B]",
+                  "cursor-pointer rounded-[2px] border px-2.5 py-1 text-[10.5px] font-bold",
+                  settings.autoConsumeBuffs
+                    ? "border-[#B89F6B] bg-[#2C2825] text-[#D8C5A0]"
+                    : "border-[#C9BFA9] bg-[#EFEADE] text-[#5F5649]",
                 ].join(" ")}
               >
-                Crunchy
+                {settings.autoConsumeBuffs ? "Auto-Spend ON" : "Manual"}
               </button>
             </div>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <span className="text-[11px] text-[#B5A48B]">3D map dice overlay</span>
+          {/* JSON Export / Import */}
+          <div className="flex flex-wrap items-center gap-2 border-t border-[#C9BFA9] pt-2.5">
             <button
               type="button"
-              onClick={() => onUpdateSettings({ enable3D: !settings.enable3D })}
-              className={[
-                "rounded-[2px] border py-1 text-[11px] font-bold",
-                settings.enable3D
-                  ? "border-[#4D6B45] bg-[#2C3E2A]/60 text-[#B8D4AD]"
-                  : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B]",
-              ].join(" ")}
+              onClick={onExportJson}
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-[#1E1B18] bg-[#2C2825] px-2.5 py-1.5 text-xs font-bold text-[#F9F7F2] hover:bg-[#5C161D]"
             >
-              {settings.enable3D ? "3D Dice Enabled" : "Instant Mode (No 3D)"}
+              <Download className="h-3.5 w-3.5 text-[#B89F6B]" />
+              <span>Export JSON</span>
             </button>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 sm:col-span-2">
-            <span className="text-[11px] text-[#B5A48B]">
-              Auto-spend Inspiration &amp; Guidance on roll
-            </span>
+            <input
+              ref={importRef}
+              type="file"
+              accept="application/json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
             <button
               type="button"
-              aria-pressed={Boolean(settings.autoConsumeBuffs)}
-              onClick={() =>
-                onUpdateSettings({ autoConsumeBuffs: !settings.autoConsumeBuffs })
-              }
-              className={[
-                "rounded-[2px] border px-2.5 py-1 text-[11px] font-bold",
-                settings.autoConsumeBuffs
-                  ? "border-[#D9A441] bg-[#D9A441]/20 text-[#D9A441]"
-                  : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B]",
-              ].join(" ")}
+              onClick={() => importRef.current?.click()}
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2.5 py-1.5 text-xs font-bold text-[#1E1B18] hover:border-[#5C161D]"
             >
-              {settings.autoConsumeBuffs ? "Auto-Spend ON" : "Manual"}
+              <Upload className="h-3.5 w-3.5 text-[#5C161D]" />
+              <span>Import JSON</span>
             </button>
           </div>
+          {importStatus && (
+            <p className="text-[11px] font-semibold text-[#5C161D]">{importStatus}</p>
+          )}
         </div>
 
-        {/* JSON Export / Import */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-[#3E2F25] pt-2.5">
-          <button
-            type="button"
-            onClick={onExportJson}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs font-semibold text-[#F5ECD7] hover:border-[#D9A441]"
-          >
-            <Download className="h-3.5 w-3.5 text-[#D9A441]" />
-            <span>Export JSON</span>
-          </button>
-          <input
-            ref={importRef}
-            type="file"
-            accept="application/json"
-            onChange={handleImportFile}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => importRef.current?.click()}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs font-semibold text-[#F5ECD7] hover:border-[#D9A441]"
-          >
-            <Upload className="h-3.5 w-3.5 text-[#D9A441]" />
-            <span>Import JSON</span>
-          </button>
-        </div>
-        {importStatus && <p className="text-[11px] text-[#D9A441]">{importStatus}</p>}
+        {transport !== "owlbear" && (
+          <div className="fvtt-card rounded-[2px] p-3">
+            <p className="font-display text-xs font-bold text-[#1E1B18]">
+              Add to Owlbear Rodeo
+            </p>
+            <p className="mt-0.5 text-[11px] text-[#5F5649]">
+              Paste this manifest URL under Profile → Extensions → Add Custom Extension.
+            </p>
+            <div className="mt-2 flex items-center gap-1.5">
+              <code className="min-w-0 flex-1 truncate rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1.5 text-[11px] text-[#1E1B18]">
+                {manifestUrl}
+              </code>
+              <button
+                type="button"
+                onClick={handleCopyManifest}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[2px] bg-[#5C161D] px-2.5 py-1.5 text-xs font-bold text-[#F9F7F2] hover:bg-[#8B1E2B]"
+              >
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copied ? "Copied" : "Copy"}</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
-
-      {transport !== "owlbear" && (
-        <div className="rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-3">
-          <p className="font-display text-xs font-bold text-[#F5ECD7]">Add to Owlbear Rodeo</p>
-          <p className="mt-0.5 text-[11px] text-[#B5A48B]">
-            Paste this manifest URL under Profile → Extensions → Add Custom Extension.
-          </p>
-          <div className="mt-2 flex items-center gap-1.5">
-            <code className="min-w-0 flex-1 truncate rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1.5 text-[11px] text-[#F5ECD7]">
-              {manifestUrl}
-            </code>
-            <button
-              type="button"
-              onClick={handleCopyManifest}
-              className="inline-flex shrink-0 items-center gap-1 rounded-[2px] bg-[#D9A441] px-2.5 py-1.5 text-xs font-bold text-[#120E0D]"
-            >
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copied ? "Copied" : "Copy"}</span>
-            </button>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

@@ -69,6 +69,15 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   const gmMonsterPhaseSentRef = useRef<boolean>(false);
   const monsterSequenceStartedRef = useRef<boolean>(false);
   const lockSequenceStartedRef = useRef<boolean>(false);
+  const flyUpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (flyUpTimerRef.current) clearTimeout(flyUpTimerRef.current);
+      if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     stateRef.current = state;
@@ -155,16 +164,29 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   }, []);
 
   const broadcastAndSave = useCallback(
-    async (next: CombatState, writePrettyCounts = false) => {
+    async (next: CombatState, writePrettyCounts = false, persistRoomMeta = true) => {
       stateRef.current = next;
       setState(next);
-      await publishCombatState(next, transport);
-      if (transport === "owlbear") {
+      if (persistRoomMeta) {
+        await publishCombatState(next, transport);
+      } else {
+        saveLocalCombatState(next);
+        if (transport === "owlbear" && OBR.isAvailable && OBR.isReady) {
+          try {
+            await OBR.broadcast.sendMessage(COMBAT_BROADCAST_CHANNEL, next, {
+              destination: "ALL",
+            });
+          } catch {
+            // ignore
+          }
+        }
+      }
+      if (writePrettyCounts && transport === "owlbear") {
         void syncTurnToPrettySordid(
           next.combatants,
           next.turnIndex,
           next.round,
-          writePrettyCounts
+          true
         );
       }
     },
@@ -179,11 +201,13 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       setStage("locked");
       playInitiativeSound();
 
-      setTimeout(() => {
+      if (flyUpTimerRef.current) clearTimeout(flyUpTimerRef.current);
+      flyUpTimerRef.current = setTimeout(() => {
         setStage("flyup");
       }, 1200);
 
-      setTimeout(async () => {
+      if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+      finishTimerRef.current = setTimeout(async () => {
         const doneState: CombatState = {
           ...finalState,
           round: 1,
@@ -192,7 +216,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
           updatedAt: Date.now(),
         };
         if (isGm || transport === "local") {
-          await broadcastAndSave(doneState, true);
+          await broadcastAndSave(doneState, true, true);
         }
         if (transport === "owlbear") {
           await openCombatPopoversInObr();
@@ -296,7 +320,8 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
           updatedAt: Date.now(),
         };
         setRecentInsertedId(mon.id);
-        await broadcastAndSave(working, true);
+        // Lightweight broadcast during stagger; single persistent room-meta + Pretty Sordid write happens after loop
+        await broadcastAndSave(working, false, false);
         await new Promise((res) => setTimeout(res, 320));
       }
 

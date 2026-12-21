@@ -168,12 +168,12 @@ export default function DiceArenaView({
         <div
           className={`pointer-events-none fixed inset-x-0 ${bottomOffsetClass} flex justify-center px-4`}
         >
-          <div className="inline-flex items-center gap-2.5 rounded-full border border-[#D9A441]/70 bg-[#120E0D]/92 px-4 py-2 shadow-2xl backdrop-blur-md">
+          <div className="inline-flex items-center gap-2.5 rounded-[2px] border-2 border-[#B89F6B] bg-[#1A1816]/95 px-4 py-2 shadow-2xl backdrop-blur-md">
             <Dices className="h-4 w-4 animate-spin motion-reduce:animate-none text-[#D9A441]" />
-            <span className="text-xs font-bold text-[#F5ECD7]">
+            <span className="text-xs font-bold text-[#F9F7F2]">
               {payload.playerName}
             </span>
-            <span className="text-xs text-[#B5A48B]">
+            <span className="text-xs text-[#D8C5A0]">
               rolling {payload.actionName}…
             </span>
           </div>
@@ -187,16 +187,16 @@ export default function DiceArenaView({
         >
           <div
             className={[
-              "rounded-2xl border-2 px-6 py-3 text-center shadow-2xl backdrop-blur-md",
+              "rounded-[2px] border-2 px-6 py-3 text-center shadow-2xl backdrop-blur-md",
               payload.isNat20
-                ? "border-[#D9A441] bg-[#120E0D]/94 text-[#FACC15]"
-                : "border-[#C82828] bg-[#120E0D]/94 text-[#FCA5A5]",
+                ? "border-[#D9A441] bg-[#1A1816]/95 text-[#FACC15]"
+                : "border-[#C82828] bg-[#320B0F]/95 text-[#FCA5A5]",
             ].join(" ")}
           >
             <p className="font-display text-xs font-bold tracking-[0.2em] uppercase">
               {payload.isNat20 ? "Natural 20 — Critical!" : "Natural 1 — Fumble!"}
             </p>
-            <p className="mt-0.5 text-2xl font-extrabold text-[#F5ECD7] sm:text-3xl">
+            <p className="mt-0.5 text-2xl font-extrabold text-[#F9F7F2] sm:text-3xl">
               {payload.splashMessage}
             </p>
           </div>
@@ -210,19 +210,19 @@ export default function DiceArenaView({
         >
           <div
             className={[
-              "flex max-w-lg flex-col gap-1.5 overflow-hidden rounded-2xl border-2 px-5 py-3 shadow-2xl backdrop-blur-md",
+              "flex max-w-lg flex-col gap-1.5 overflow-hidden rounded-[2px] border-2 px-5 py-3 shadow-2xl backdrop-blur-md",
               payload.isSecret
-                ? "border-[#7C3AED] bg-[#120E0D]/94"
+                ? "border-[#8B1E2B] bg-[#2C090D]/95"
                 : payload.isNat20
-                ? "border-[#D9A441] bg-[#120E0D]/94"
+                ? "border-[#D9A441] bg-[#1A1816]/95"
                 : payload.isNat1
-                ? "border-[#C82828] bg-[#120E0D]/94"
-                : "border-[#5A4230] bg-[#120E0D]/92",
+                ? "border-[#C82828] bg-[#320B0F]/95"
+                : "border-[#B89F6B] bg-[#2C2825]/95",
             ].join(" ")}
             style={
               cutinBanner
                 ? {
-                    backgroundImage: `linear-gradient(90deg, rgba(18,14,13,0.95) 0%, rgba(18,14,13,0.72) 100%), url(${cutinBanner})`,
+                    backgroundImage: `linear-gradient(90deg, rgba(26,24,22,0.95) 0%, rgba(26,24,22,0.72) 100%), url(${cutinBanner})`,
                     backgroundSize: "cover",
                     backgroundPosition: "center",
                   }
@@ -236,7 +236,7 @@ export default function DiceArenaView({
                   <img
                     src={cutinPortrait}
                     alt={payload.playerName}
-                    className="h-9 w-9 shrink-0 rounded-md border border-[#D9A441]/70 object-cover"
+                    className="h-9 w-9 shrink-0 rounded-[2px] border border-[#B89F6B] object-cover"
                   />
                 ) : (
                   <span
@@ -245,14 +245,14 @@ export default function DiceArenaView({
                   />
                 )}
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span className="text-xs font-bold text-[#F5ECD7]">
+                  <span className="text-xs font-bold text-[#F9F7F2]">
                     {payload.playerName}
                   </span>
-                  <span className="truncate text-xs text-[#B5A48B]">
+                  <span className="truncate text-xs text-[#D8C5A0]">
                     {payload.actionName}
                   </span>
                   {payload.isSecret && (
-                    <span className="rounded bg-[#7C3AED]/25 px-1.5 py-0.5 text-[11px] font-bold text-[#DDD6FE]">
+                    <span className="rounded-[2px] border border-[#8B1E2B] bg-[#5C161D] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#F9F7F2]">
                       GM Secret
                     </span>
                   )}
@@ -266,12 +266,12 @@ export default function DiceArenaView({
                   </span>
                 )}
                 {payload.damageTotal !== undefined && (
-                  <span className="text-xl font-black text-[#F5ECD7]">
+                  <span className="text-xl font-black text-[#F9F7F2]">
                     {payload.damageTotal}
                   </span>
                 )}
                 {!payload.hitResult && payload.damageTotal === undefined && (
-                  <span className="text-xl font-black text-[#F5ECD7]">
+                  <span className="text-xl font-black text-[#F9F7F2]">
                     {payload.grandTotal}
                   </span>
                 )}
@@ -285,10 +285,10 @@ export default function DiceArenaView({
                   return (
                     <span
                       key={i}
-                      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold"
+                      className="inline-flex items-center gap-1 rounded-[2px] border border-white/10 px-2 py-0.5 font-semibold"
                       style={{
                         backgroundColor: meta?.bg ?? "rgba(255,255,255,0.08)",
-                        color: meta?.color ?? "#F5ECD7",
+                        color: meta?.color ?? "#F9F7F2",
                       }}
                     >
                       <span>{grp.label}</span>
@@ -302,7 +302,7 @@ export default function DiceArenaView({
                 })}
                 {typeof payload.damageFlatModifier === "number" &&
                   payload.damageFlatModifier !== 0 && (
-                    <span className="rounded-md bg-white/10 px-2 py-0.5 font-semibold text-[#F5ECD7]">
+                    <span className="rounded-[2px] bg-white/10 px-2 py-0.5 font-semibold text-[#F9F7F2]">
                       Mod {formatSigned(payload.damageFlatModifier)}
                     </span>
                   )}

@@ -11,7 +11,13 @@ import {
 } from "@/lib/imageUtils";
 import { isSfxMuted, playInitiativeSound, setSfxMuted } from "@/lib/sfx";
 
-export default function AssetUploaderCard() {
+interface AssetUploaderCardProps {
+  onPortraitChange?: (dataUrl: string | null) => void;
+}
+
+export default function AssetUploaderCard({
+  onPortraitChange,
+}: AssetUploaderCardProps) {
   const [portrait, setPortrait] = useState<string | null>(() => loadSavedPortrait());
   const [banner, setBanner] = useState<string | null>(() => loadSavedBanner());
   const [muted, setMuted] = useState<boolean>(() => isSfxMuted());
@@ -33,6 +39,7 @@ export default function AssetUploaderCard() {
       if (kind === "portrait") {
         savePortrait(dataUrl);
         setPortrait(dataUrl);
+        onPortraitChange?.(dataUrl);
       } else {
         saveBanner(dataUrl);
         setBanner(dataUrl);
@@ -49,9 +56,9 @@ export default function AssetUploaderCard() {
   };
 
   return (
-    <div className="space-y-2.5 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="text-xs font-bold uppercase tracking-wider text-[#D9A441]">
+    <div className="fvtt-card space-y-2.5 rounded-[2px] p-3">
+      <div className="flex items-center justify-between gap-2 border-b border-[#C9BFA9] pb-1.5">
+        <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#5C161D]">
           Portrait, Cut-In Banner &amp; SFX
         </div>
         <button
@@ -64,40 +71,46 @@ export default function AssetUploaderCard() {
           }}
           aria-pressed={!muted}
           className={[
-            "inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
+            "inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2 py-0.5 text-[10.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5C161D]",
             muted
-              ? "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B]"
-              : "border-[#D9A441]/60 bg-[#261E1A] text-[#F5ECD7]",
+              ? "border-[#C9BFA9] bg-[#EFEADE] text-[#5F5649]"
+              : "border-[#2D5E2E] bg-[#2D5E2E] text-[#F9F7F2]",
           ].join(" ")}
           title="Toggle dice & combat sound effects"
         >
-          {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5 text-[#D9A441]" />}
+          {muted ? (
+            <VolumeX className="h-3 w-3" />
+          ) : (
+            <Volume2 className="h-3 w-3" />
+          )}
           <span>{muted ? "Muted" : "SFX On"}</span>
         </button>
       </div>
 
       <div className="grid grid-cols-2 gap-2">
         {/* Token Portrait 512x512 */}
-        <div className="flex flex-col gap-1.5 rounded-lg border border-[#3E2F25] bg-[#120E0D] p-2">
-          <div className="flex items-center justify-between text-[11px] font-semibold text-[#F5ECD7]">
+        <div className="flex flex-col gap-1.5 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] p-2">
+          <div className="flex items-center justify-between text-[10.5px] font-bold text-[#1E1B18]">
             <span>Portrait</span>
-            <span className="text-[11px] text-[#B5A48B]">512×512</span>
+            <span className="tabular-nums text-[10px] font-semibold text-[#5F5649]">
+              512×512
+            </span>
           </div>
           {portrait && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={portrait}
               alt="Character portrait preview"
-              className="h-12 w-12 rounded-md border border-[#D9A441]/50 object-cover"
+              className="h-12 w-12 rounded-[2px] border border-[#B89F6B] object-cover"
             />
           )}
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => portraitRef.current?.click()}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-md bg-[#D9A441] px-2 py-1 text-[11px] font-bold text-[#120E0D] hover:bg-[#E7B657] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[#1E1B18] bg-[#2C2825] px-2 py-1 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#5C161D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B89F6B]"
             >
-              <ImagePlus className="h-3 w-3" />
+              <ImagePlus className="h-3 w-3 text-[#B89F6B]" />
               Upload
             </button>
             {portrait && (
@@ -106,8 +119,9 @@ export default function AssetUploaderCard() {
                 onClick={() => {
                   savePortrait(null);
                   setPortrait(null);
+                  onPortraitChange?.(null);
                 }}
-                className="cursor-pointer rounded-md p-1.5 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                className="cursor-pointer rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] p-1 text-[#5F5649] hover:border-[#8B1E2B] hover:text-[#8B1E2B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5C161D]"
                 aria-label="Clear portrait"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -124,26 +138,28 @@ export default function AssetUploaderCard() {
         </div>
 
         {/* Cut-in Banner 1024x320 */}
-        <div className="flex flex-col gap-1.5 rounded-lg border border-[#3E2F25] bg-[#120E0D] p-2">
-          <div className="flex items-center justify-between text-[11px] font-semibold text-[#F5ECD7]">
+        <div className="flex flex-col gap-1.5 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] p-2">
+          <div className="flex items-center justify-between text-[10.5px] font-bold text-[#1E1B18]">
             <span>Cut-In Banner</span>
-            <span className="text-[11px] text-[#B5A48B]">1024×320</span>
+            <span className="tabular-nums text-[10px] font-semibold text-[#5F5649]">
+              1024×320
+            </span>
           </div>
           {banner && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={banner}
               alt="Cut-in banner preview"
-              className="h-12 w-full rounded-md border border-[#D9A441]/50 object-cover"
+              className="h-12 w-full rounded-[2px] border border-[#B89F6B] object-cover"
             />
           )}
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => bannerRef.current?.click()}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-md bg-[#D9A441] px-2 py-1 text-[11px] font-bold text-[#120E0D] hover:bg-[#E7B657] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5ECD7]"
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[#1E1B18] bg-[#2C2825] px-2 py-1 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#5C161D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B89F6B]"
             >
-              <ImagePlus className="h-3 w-3" />
+              <ImagePlus className="h-3 w-3 text-[#B89F6B]" />
               Upload
             </button>
             {banner && (
@@ -153,7 +169,7 @@ export default function AssetUploaderCard() {
                   saveBanner(null);
                   setBanner(null);
                 }}
-                className="cursor-pointer rounded-md p-1.5 text-[#B5A48B] hover:bg-[#261E1A] hover:text-[#F5ECD7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                className="cursor-pointer rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] p-1 text-[#5F5649] hover:border-[#8B1E2B] hover:text-[#8B1E2B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5C161D]"
                 aria-label="Clear banner"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -171,7 +187,7 @@ export default function AssetUploaderCard() {
       </div>
 
       {status && (
-        <div className="text-[11px] font-medium text-[#D9A441]">{status}</div>
+        <div className="text-[10.5px] font-semibold text-[#5C161D]">{status}</div>
       )}
     </div>
   );
