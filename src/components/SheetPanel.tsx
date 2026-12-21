@@ -222,7 +222,7 @@ export default function SheetPanel({
             type="button"
             disabled={isParsing}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#D9A441]/60 bg-gradient-to-b from-[#B91C1C] to-[#8C1414] px-2.5 py-1.5 text-xs font-bold text-[#F5ECD7] hover:from-[#C82828] hover:to-[#9E1B1B] disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-[2px] border border-[#D9A441]/60 bg-gradient-to-b from-[#9E1B1B] to-[#6E1212] px-2.5 py-1.5 text-xs font-bold text-[#F5ECD7] hover:brightness-110 disabled:opacity-50"
           >
             <FileUp className="h-3.5 w-3.5 text-[#D9A441]" />
             <span>{isParsing ? "Reading…" : character ? "Replace PDF" : "Import PDF"}</span>
@@ -232,7 +232,7 @@ export default function SheetPanel({
               type="button"
               onClick={() => onCharacterLoaded(null)}
               title="Clear imported sheet"
-              className="rounded-lg border border-[#3E2F25] bg-[#1C1614] p-1.5 text-[#B5A48B] hover:text-[#C82828]"
+              className="rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-1.5 text-[#B5A48B] hover:text-[#C82828]"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -242,24 +242,24 @@ export default function SheetPanel({
       <div className="dnd-rule" />
 
       {error && (
-        <div className="rounded-lg border border-[#C82828]/60 bg-[#9E1B1B]/20 px-3 py-2 text-xs text-[#FCA5A5]">
+        <div className="rounded-[2px] border border-[#9E1B1B]/80 bg-[#9E1B1B]/20 px-3 py-2 text-xs text-[#FCA5A5]">
           {error}
         </div>
       )}
 
       {importedMsg && (
-        <div className="rounded-lg border border-[#D9A441]/50 bg-[#D9A441]/14 px-3 py-2 text-xs text-[#F5ECD7]">
+        <div className="rounded-[2px] border border-[#D9A441]/55 bg-[#D9A441]/14 px-3 py-2 text-xs text-[#F5ECD7]">
           {importedMsg}
         </div>
       )}
 
       {/* Auto Concentration Check Prompt on Damage */}
       {concentrationDc !== null && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#D9A441] bg-[#D9A441]/15 px-3 py-2">
+        <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[#D9A441] bg-[#D9A441]/15 px-3 py-2">
           <div className="flex items-center gap-2 text-xs">
             <AlertTriangle className="h-4 w-4 shrink-0 text-[#D9A441]" />
             <span>
-              Concentrating? <strong className="text-[#FACC15]">DC {concentrationDc} CON Save</strong>
+              Concentrating? <strong className="tabular-nums text-[#D9A441]">DC {concentrationDc} CON Save</strong>
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -274,7 +274,7 @@ export default function SheetPanel({
                 );
                 setConcentrationDc(null);
               }}
-              className="rounded-md bg-[#D9A441] px-2.5 py-1 text-[11px] font-bold text-[#120E0D]"
+              className="rounded-[2px] bg-[#D9A441] px-2.5 py-1 text-[11px] font-bold tabular-nums text-[#120E0D]"
             >
               Roll CON {formatSigned(conSaveMod)}
             </button>
@@ -290,7 +290,7 @@ export default function SheetPanel({
       )}
 
       {/* Interactive HP, Temp HP & Rest Card */}
-      <div className="flex flex-col gap-2.5 rounded-xl border border-[#3E2F25] bg-[#1C1614] p-3">
+      <div className="flex flex-col gap-2.5 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-3">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-sm font-bold text-[#F5ECD7]">
@@ -310,7 +310,7 @@ export default function SheetPanel({
               type="button"
               onClick={onShortRest}
               title="Short Rest (resets Death Saves)"
-              className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[10px] font-bold text-[#B5A48B] hover:border-[#D9A441] hover:text-[#F5ECD7]"
+              className="inline-flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[10px] font-bold text-[#B5A48B] hover:border-[#D9A441] hover:text-[#F5ECD7]"
             >
               <Sun className="h-3 w-3 text-[#D9A441]" />
               <span>Short</span>
@@ -319,7 +319,7 @@ export default function SheetPanel({
               type="button"
               onClick={onLongRest}
               title="Long Rest (restores Max HP, Spell Slots, Death Saves)"
-              className="inline-flex items-center gap-1 rounded-md border border-[#7C3AED]/50 bg-[#7C3AED]/20 px-2 py-1 text-[10px] font-bold text-[#DDD6FE] hover:bg-[#7C3AED]/35"
+              className="inline-flex items-center gap-1 rounded-[2px] border border-[#D9A441]/60 bg-[#261E1A] px-2 py-1 text-[10px] font-bold text-[#D9A441] hover:bg-[#382C26]"
             >
               <Moon className="h-3 w-3" />
               <span>Long Rest</span>
@@ -330,16 +330,16 @@ export default function SheetPanel({
         {character && (
           <>
             <div className="grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
-              <div className="rounded-lg border border-[#3E2F25] bg-[#120E0D] py-1.5">
+              <div className="rounded-[2px] border border-[#3E2F25] bg-[#120E0D] py-1.5">
                 <span className="inline-flex items-center gap-1 text-[10px] text-[#B5A48B]">
-                  <Heart className="h-3 w-3 text-[#C82828]" /> HP
+                  <Heart className="h-3 w-3 text-[#9E1B1B]" /> HP
                 </span>
                 <p className="font-black text-[#F5ECD7]">
                   {character.hpCurrent}/{character.hpMax}
                 </p>
               </div>
-              <div className="rounded-lg border border-[#3E2F25] bg-[#120E0D] py-1.5 focus-within:border-[#D9A441]">
-                <span className="inline-flex items-center gap-1 text-[10px] text-[#38BDF8]">
+              <div className="rounded-[2px] border border-[#3E2F25] bg-[#120E0D] py-1.5 focus-within:border-[#D9A441]">
+                <span className="inline-flex items-center gap-1 text-[10px] text-[#D9A441]">
                   <Sparkles className="h-3 w-3" /> Temp HP
                 </span>
                 <input
@@ -350,10 +350,10 @@ export default function SheetPanel({
                     onSetMyTempHp(Math.max(0, parseInt(e.target.value, 10) || 0))
                   }
                   aria-label="Temporary HP"
-                  className="w-full bg-transparent text-center font-black text-[#38BDF8] focus:outline-none"
+                  className="w-full bg-transparent text-center font-black tabular-nums text-[#D9A441] focus:outline-none"
                 />
               </div>
-              <div className="rounded-lg border border-[#3E2F25] bg-[#120E0D] py-1.5">
+              <div className="rounded-[2px] border border-[#3E2F25] bg-[#120E0D] py-1.5">
                 <span className="inline-flex items-center gap-1 text-[10px] text-[#B5A48B]">
                   <Shield className="h-3 w-3 text-[#D9A441]" /> AC
                 </span>
@@ -365,7 +365,7 @@ export default function SheetPanel({
               <button
                 type="button"
                 onClick={handleTakeDamage}
-                className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#C82828]/55 bg-[#9E1B1B]/25 py-1.5 text-xs font-bold text-[#FCA5A5] hover:bg-[#9E1B1B]/42"
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-[2px] border border-[#9E1B1B]/80 bg-[#9E1B1B]/28 py-1.5 text-xs font-bold text-[#FCA5A5] hover:bg-[#9E1B1B]/45"
               >
                 <Minus className="h-3.5 w-3.5" />
                 <span>Damage</span>
@@ -377,13 +377,13 @@ export default function SheetPanel({
                 value={hpAmount}
                 onChange={(e) => setHpAmount(Math.max(1, parseInt(e.target.value, 10) || 1))}
                 aria-label="HP change amount"
-                className="w-14 rounded-lg border border-[#3E2F25] bg-[#120E0D] py-1.5 text-center text-xs font-bold tabular-nums text-[#F5ECD7]"
+                className="w-14 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] py-1.5 text-center text-xs font-bold tabular-nums text-[#F5ECD7]"
               />
 
               <button
                 type="button"
                 onClick={() => onAdjustMyHp(Math.max(1, hpAmount), false)}
-                className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#16A34A]/50 bg-[#16A34A]/20 py-1.5 text-xs font-bold text-[#86EFAC] hover:bg-[#16A34A]/32"
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-[2px] border border-[#4D6B45] bg-[#2C3E2A]/60 py-1.5 text-xs font-bold text-[#B8D4AD] hover:bg-[#3A5237]/75"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Heal</span>
@@ -394,7 +394,7 @@ export default function SheetPanel({
                 onClick={() =>
                   onRollCheck("Initiative", character.initiative, globalHitMode, "check")
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-[#D9A441]/50 bg-[#D9A441]/15 px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#D9A441] hover:bg-[#D9A441]/25"
+                className="inline-flex items-center gap-1 rounded-[2px] border border-[#D9A441]/55 bg-[#D9A441]/15 px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#D9A441] hover:bg-[#D9A441]/25"
               >
                 <Zap className="h-3.5 w-3.5" />
                 <span>{formatSigned(character.initiative)}</span>
@@ -405,7 +405,7 @@ export default function SheetPanel({
 
         {/* Death Saves Tracker — ONLY visible when at 0 HP! */}
         {character && character.hpCurrent <= 0 && (
-          <div className="flex flex-col gap-2 rounded-lg border border-[#C82828] bg-[#9E1B1B]/25 p-2.5">
+          <div className="flex flex-col gap-2 rounded-[2px] border border-[#9E1B1B] bg-[#9E1B1B]/25 p-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-display text-xs font-bold tracking-wide text-[#FCA5A5]">
                 <Skull className="h-3.5 w-3.5 animate-pulse motion-reduce:animate-none" />
@@ -414,7 +414,7 @@ export default function SheetPanel({
               <button
                 type="button"
                 onClick={onRollDeathSave}
-                className="inline-flex items-center gap-1 rounded-md bg-[#C82828] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#DC2626]"
+                className="inline-flex items-center gap-1 rounded-[2px] border border-[#C82828] bg-[#9E1B1B] px-2.5 py-1 text-[11px] font-bold text-[#F5ECD7] hover:bg-[#B91C1C]"
               >
                 <Skull className="h-3 w-3" />
                 <span>Roll Death Save</span>

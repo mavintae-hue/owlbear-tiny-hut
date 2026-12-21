@@ -204,6 +204,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   diceColor: "#9b111e",
   diceTheme: "dragon",
   enable3D: true,
+  autoConsumeBuffs: false,
   critRule: "double",
   secretMode: false,
   globalHitMode: "normal",

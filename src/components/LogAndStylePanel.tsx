@@ -297,7 +297,7 @@ export default function LogAndStylePanel({
                 type="button"
                 onClick={() => onUpdateSettings({ critRule: "double" })}
                 className={[
-                  "rounded-md border py-1 text-[11px] font-bold",
+                  "rounded-[2px] border py-1 text-[11px] font-bold",
                   settings.critRule === "double"
                     ? "border-[#D9A441] bg-[#9E1B1B]/35 text-[#F5ECD7]"
                     : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B]",
@@ -309,7 +309,7 @@ export default function LogAndStylePanel({
                 type="button"
                 onClick={() => onUpdateSettings({ critRule: "crunchy" })}
                 className={[
-                  "rounded-md border py-1 text-[11px] font-bold",
+                  "rounded-[2px] border py-1 text-[11px] font-bold",
                   settings.critRule === "crunchy"
                     ? "border-[#D9A441] bg-[#9E1B1B]/35 text-[#F5ECD7]"
                     : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B]",
@@ -326,13 +326,34 @@ export default function LogAndStylePanel({
               type="button"
               onClick={() => onUpdateSettings({ enable3D: !settings.enable3D })}
               className={[
-                "rounded-md border py-1 text-[11px] font-bold",
+                "rounded-[2px] border py-1 text-[11px] font-bold",
                 settings.enable3D
-                  ? "border-[#16A34A]/60 bg-[#16A34A]/18 text-[#86EFAC]"
+                  ? "border-[#4D6B45] bg-[#2C3E2A]/60 text-[#B8D4AD]"
                   : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B]",
               ].join(" ")}
             >
               {settings.enable3D ? "3D Dice Enabled" : "Instant Mode (No 3D)"}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 sm:col-span-2">
+            <span className="text-[11px] text-[#B5A48B]">
+              Auto-spend Inspiration &amp; Guidance on roll
+            </span>
+            <button
+              type="button"
+              aria-pressed={Boolean(settings.autoConsumeBuffs)}
+              onClick={() =>
+                onUpdateSettings({ autoConsumeBuffs: !settings.autoConsumeBuffs })
+              }
+              className={[
+                "rounded-[2px] border px-2.5 py-1 text-[11px] font-bold",
+                settings.autoConsumeBuffs
+                  ? "border-[#D9A441] bg-[#D9A441]/20 text-[#D9A441]"
+                  : "border-[#3E2F25] bg-[#120E0D] text-[#B5A48B]",
+              ].join(" ")}
+            >
+              {settings.autoConsumeBuffs ? "Auto-Spend ON" : "Manual"}
             </button>
           </div>
         </div>

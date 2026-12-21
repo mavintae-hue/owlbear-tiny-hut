@@ -33,7 +33,7 @@ export default function DownedOverlay({ event }: DownedOverlayProps) {
       <div
         key={event.id}
         className={[
-          "animate-downed-banner relative flex max-w-md flex-col items-center gap-2 rounded-2xl border-2 px-8 py-5 text-center shadow-2xl backdrop-blur-md",
+          "animate-downed-banner relative flex max-w-md flex-col items-center gap-2 rounded-[2px] border-2 px-8 py-5 text-center shadow-2xl",
           isDowned
             ? "border-[#C82828] bg-[#120E0D]/92"
             : "border-[#D9A441] bg-[#120E0D]/92",
@@ -41,10 +41,10 @@ export default function DownedOverlay({ event }: DownedOverlayProps) {
       >
         <div
           className={[
-            "flex h-14 w-14 items-center justify-center rounded-full border-2 shadow-lg",
+            "flex h-14 w-14 items-center justify-center rounded-[2px] border-2 shadow-lg",
             isDowned
               ? "animate-pulse motion-reduce:animate-none border-[#FCA5A5] bg-[#9E1B1B]/60 text-[#FCA5A5]"
-              : "border-[#FACC15] bg-[#D9A441]/25 text-[#FACC15]",
+              : "border-[#D9A441] bg-[#D9A441]/25 text-[#D9A441]",
           ].join(" ")}
         >
           {event.imageUrl ? (
@@ -53,7 +53,7 @@ export default function DownedOverlay({ event }: DownedOverlayProps) {
               src={event.imageUrl}
               alt=""
               className={[
-                "h-12 w-12 rounded-full object-cover",
+                "h-12 w-12 rounded-[2px] object-cover",
                 isDowned ? "grayscale contrast-125" : "",
               ].join(" ")}
             />

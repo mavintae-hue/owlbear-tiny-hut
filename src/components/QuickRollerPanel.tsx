@@ -88,7 +88,7 @@ export default function QuickRollerPanel({
           <button
             type="button"
             onClick={() => setShowSave((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] font-semibold text-[#D9A441] hover:border-[#D9A441]"
+            className="inline-flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] font-semibold text-[#D9A441] hover:border-[#D9A441]"
           >
             <BookmarkPlus className="h-3.5 w-3.5" />
             <span>Save preset</span>
@@ -104,7 +104,7 @@ export default function QuickRollerPanel({
             <div
               key={sides}
               className={[
-                "relative flex flex-col items-center rounded-xl border p-2 transition-colors",
+                "relative flex flex-col items-center rounded-[2px] border p-2 transition-colors",
                 count > 0
                   ? "border-[#D9A441] bg-[#9E1B1B]/25"
                   : "border-[#3E2F25] bg-[#1C1614] hover:border-[#6B523E]",
@@ -128,7 +128,7 @@ export default function QuickRollerPanel({
                   type="button"
                   onClick={() => adjustDie(sides, -1)}
                   aria-label={`Remove one d${sides}`}
-                  className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#120E0D] text-[#B5A48B] ring-1 ring-[#3E2F25] hover:text-[#C82828]"
+                  className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-[2px] bg-[#120E0D] text-[#B5A48B] ring-1 ring-[#3E2F25] hover:text-[#C82828]"
                 >
                   <Minus className="h-2.5 w-2.5" />
                 </button>
@@ -137,7 +137,7 @@ export default function QuickRollerPanel({
           );
         })}
 
-        <div className="flex flex-col items-center justify-center rounded-xl border border-[#3E2F25] bg-[#1C1614] p-2">
+        <div className="flex flex-col items-center justify-center rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-2">
           <span className="text-[10px] font-semibold text-[#B5A48B]">Modifier</span>
           <input
             type="number"
@@ -163,7 +163,7 @@ export default function QuickRollerPanel({
               type="button"
               onClick={() => setD20Mode(mode)}
               className={[
-                "rounded-lg border py-1.5 text-xs font-bold transition-colors",
+                "rounded-[2px] border py-1.5 text-xs font-bold transition-colors",
                 d20Mode === mode
                   ? "border-[#D9A441] bg-[#D9A441]/18 text-[#D9A441]"
                   : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:text-[#F5ECD7]",
@@ -184,18 +184,18 @@ export default function QuickRollerPanel({
             value={saveName}
             onChange={(e) => setSaveName(e.target.value)}
             placeholder="Preset name (e.g. Guiding Bolt)"
-            className="min-w-0 flex-1 rounded-lg border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
+            className="min-w-0 flex-1 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2.5 py-1.5 text-xs text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
           />
           <button
             type="submit"
-            className="rounded-lg bg-[#D9A441] px-3 py-1.5 text-xs font-bold text-[#120E0D]"
+            className="rounded-[2px] bg-[#D9A441] px-3 py-1.5 text-xs font-bold text-[#120E0D]"
           >
             Save
           </button>
         </form>
       )}
 
-      <div className="flex min-h-[48px] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-[#3E2F25] bg-[#120E0D] p-3">
+      <div className="flex min-h-[48px] flex-wrap items-center justify-center gap-1.5 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] p-3">
         {totalDice === 0 ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-[#B5A48B]">
             <Dices className="h-4 w-4 text-[#D9A441]/70" />
@@ -206,13 +206,13 @@ export default function QuickRollerPanel({
             {activeEntries.map((sides, i) => (
               <React.Fragment key={sides}>
                 {i > 0 && <span className="text-xs font-bold text-[#B5A48B]">+</span>}
-                <span className="rounded-md bg-[#D9A441]/18 px-2 py-0.5 text-sm font-bold tabular-nums text-[#D9A441]">
+                <span className="rounded-[2px] bg-[#D9A441]/18 px-2 py-0.5 text-sm font-bold tabular-nums text-[#D9A441]">
                   {`${counts[sides]}d${sides}`}
                 </span>
               </React.Fragment>
             ))}
             {flatMod !== 0 && (
-              <span className="rounded-md bg-white/10 px-2 py-0.5 text-sm font-bold tabular-nums text-[#F5ECD7]">
+              <span className="rounded-[2px] bg-white/10 px-2 py-0.5 text-sm font-bold tabular-nums text-[#F5ECD7]">
                 {formatSigned(flatMod)}
               </span>
             )}
@@ -224,7 +224,7 @@ export default function QuickRollerPanel({
         <button
           type="button"
           onClick={handleReset}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#3E2F25] bg-[#1C1614] px-3.5 py-2.5 text-xs font-bold text-[#B5A48B] hover:text-[#F5ECD7]"
+          className="inline-flex items-center justify-center gap-1.5 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-3.5 py-2.5 text-xs font-bold text-[#B5A48B] hover:text-[#F5ECD7]"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>Reset</span>
@@ -233,7 +233,7 @@ export default function QuickRollerPanel({
           type="button"
           disabled={totalDice === 0}
           onClick={() => onRollQuick(counts, flatMod, d20Mode)}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#D9A441]/60 bg-gradient-to-b from-[#B91C1C] to-[#8C1414] px-4 py-2.5 text-xs font-black text-[#F5ECD7] transition-colors hover:from-[#C82828] hover:to-[#9E1B1B] disabled:opacity-40"
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[2px] border border-[#D9A441]/60 bg-gradient-to-b from-[#9E1B1B] to-[#6E1212] px-4 py-2.5 text-xs font-black text-[#F5ECD7] transition-colors hover:brightness-110 disabled:opacity-40"
         >
           <Play className="h-3.5 w-3.5 fill-current text-[#D9A441]" />
           <span>

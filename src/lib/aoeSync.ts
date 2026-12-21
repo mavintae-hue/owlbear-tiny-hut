@@ -20,9 +20,17 @@ export function computeFinalDamage(
   return Math.max(0, dmg);
 }
 
+export interface AoETemplateResult {
+  itemId: string;
+  shape: SpellVfxEntry["aoeShape"];
+  center: { x: number; y: number };
+  radiusPx: number;
+  widthPx: number;
+}
+
 export async function spawnLocalAoETemplate(
   spell: SpellVfxEntry
-): Promise<{ itemId: string; center: { x: number; y: number }; radiusPx: number } | null> {
+): Promise<AoETemplateResult | null> {
   if (!OBR.isAvailable || !OBR.isReady) return null;
   try {
     const [dpi, vpWidth, vpHeight] = await Promise.all([
@@ -35,30 +43,86 @@ export async function spawnLocalAoETemplate(
       y: vpHeight / 2,
     });
     const squares = Math.max(1, spell.aoeFeet / 5);
-    const radiusPx = squares * dpi;
-    const shapeType = spell.aoeShape === "cube" ? "RECTANGLE" : "CIRCLE";
+    const lengthPx = squares * dpi;
 
-    const item = buildShape()
-      .width(radiusPx * 2)
-      .height(radiusPx * 2)
-      .shapeType(shapeType)
-      .position(
-        shapeType === "RECTANGLE"
-          ? { x: center.x - radiusPx, y: center.y - radiusPx }
-          : center
-      )
-      .fillColor(spell.accentColor)
-      .fillOpacity(0.18)
-      .strokeColor(spell.accentColor)
-      .strokeOpacity(0.9)
-      .strokeWidth(6)
-      .strokeDash([18, 12])
-      .layer("DRAWING")
-      .name(`AoE Preview: ${spell.name} (${spell.aoeFeet} ft)`)
-      .build();
+    let item;
+    let widthPx = lengthPx * 2;
+    if (spell.aoeShape === "cone") {
+      // 5e cone width equals its length at the far end; pointing right (+X) from origin
+      widthPx = lengthPx;
+      item = buildShape()
+        .width(lengthPx)
+        .height(lengthPx)
+        .shapeType("TRIANGLE")
+        .position({ x: center.x + lengthPx / 2, y: center.y })
+        .rotation(90)
+        .fillColor(spell.accentColor)
+        .fillOpacity(0.18)
+        .strokeColor(spell.accentColor)
+        .strokeOpacity(0.9)
+        .strokeWidth(6)
+        .strokeDash([18, 12])
+        .layer("DRAWING")
+        .name(`AoE Cone: ${spell.name} (${spell.aoeFeet} ft)`)
+        .build();
+    } else if (spell.aoeShape === "line") {
+      // Standard 5e line: 5 ft wide (1 square) extending lengthPx along +X from origin
+      widthPx = dpi;
+      item = buildShape()
+        .width(lengthPx)
+        .height(widthPx)
+        .shapeType("RECTANGLE")
+        .position({ x: center.x, y: center.y - widthPx / 2 })
+        .fillColor(spell.accentColor)
+        .fillOpacity(0.18)
+        .strokeColor(spell.accentColor)
+        .strokeOpacity(0.9)
+        .strokeWidth(6)
+        .strokeDash([18, 12])
+        .layer("DRAWING")
+        .name(`AoE Line: ${spell.name} (${spell.aoeFeet} ft × 5 ft)`)
+        .build();
+    } else if (spell.aoeShape === "cube") {
+      widthPx = lengthPx;
+      item = buildShape()
+        .width(lengthPx)
+        .height(lengthPx)
+        .shapeType("RECTANGLE")
+        .position({ x: center.x - lengthPx / 2, y: center.y - lengthPx / 2 })
+        .fillColor(spell.accentColor)
+        .fillOpacity(0.18)
+        .strokeColor(spell.accentColor)
+        .strokeOpacity(0.9)
+        .strokeWidth(6)
+        .strokeDash([18, 12])
+        .layer("DRAWING")
+        .name(`AoE Cube: ${spell.name} (${spell.aoeFeet} ft)`)
+        .build();
+    } else {
+      item = buildShape()
+        .width(lengthPx * 2)
+        .height(lengthPx * 2)
+        .shapeType("CIRCLE")
+        .position(center)
+        .fillColor(spell.accentColor)
+        .fillOpacity(0.18)
+        .strokeColor(spell.accentColor)
+        .strokeOpacity(0.9)
+        .strokeWidth(6)
+        .strokeDash([18, 12])
+        .layer("DRAWING")
+        .name(`AoE Sphere: ${spell.name} (${spell.aoeFeet} ft)`)
+        .build();
+    }
 
     await OBR.scene.local.addItems([item]);
-    return { itemId: item.id, center, radiusPx };
+    return {
+      itemId: item.id,
+      shape: spell.aoeShape,
+      center,
+      radiusPx: lengthPx,
+      widthPx,
+    };
   } catch {
     return null;
   }
@@ -75,19 +139,35 @@ export async function clearLocalAoETemplate(itemId: string | null): Promise<void
 
 export async function detectTokensInAoE(
   center: { x: number; y: number },
-  radiusPx: number
+  radiusPx: number,
+  shape: SpellVfxEntry["aoeShape"] = "sphere",
+  widthPx = radiusPx
 ): Promise<TokenVitals[]> {
   if (!OBR.isAvailable || !OBR.isReady) return [];
   try {
     const items = await OBR.scene.items.getItems(
       (item) => item.layer === "CHARACTER"
     );
+    const pad = 45;
     const hit: TokenVitals[] = [];
     for (const item of items) {
       const dx = item.position.x - center.x;
       const dy = item.position.y - center.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist <= radiusPx + 45) {
+      let inside = false;
+      if (shape === "cone") {
+        // 5e cone extending along +X from apex (0,0) with half-width = dx / 2
+        inside = dx >= -pad && dx <= radiusPx + pad && Math.abs(dy) <= Math.max(pad, Math.abs(dx) * 0.55 + pad);
+      } else if (shape === "line") {
+        // 5e line extending [0, radiusPx] along +X with half-width = widthPx / 2
+        inside = dx >= -pad && dx <= radiusPx + pad && Math.abs(dy) <= widthPx / 2 + pad;
+      } else if (shape === "cube") {
+        const half = radiusPx / 2 + pad;
+        inside = Math.abs(dx) <= half && Math.abs(dy) <= half;
+      } else {
+        inside = Math.hypot(dx, dy) <= radiusPx + pad;
+      }
+
+      if (inside) {
         const meta = (item.metadata as Record<string, unknown> | undefined)?.[
           TOKEN_VITALS_META_KEY
         ] as TokenVitals | undefined;

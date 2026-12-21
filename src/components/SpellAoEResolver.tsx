@@ -17,6 +17,8 @@ import { TokenVitals } from "@/lib/types";
 
 interface TargetRow {
   vitals: TokenVitals;
+  rawD20: number;
+  saveBonus: number;
   saveRoll: number;
   saved: boolean;
   modifier: DamageModifier;
@@ -98,6 +100,8 @@ export default function SpellAoEResolver({
     const inferred = inferDamageModifier(v, inferSpellDamageType(spell));
     return {
       vitals: v,
+      rawD20: d20,
+      saveBonus: bonus,
       saveRoll: total,
       saved: total >= saveDc,
       modifier: inferred,
@@ -110,7 +114,12 @@ export default function SpellAoEResolver({
       const placed = await spawnLocalAoETemplate(spell);
       if (placed) {
         setTemplateId(placed.itemId);
-        const found = await detectTokensInAoE(placed.center, placed.radiusPx);
+        const found = await detectTokensInAoE(
+          placed.center,
+          placed.radiusPx,
+          placed.shape,
+          placed.widthPx
+        );
         const list = found.length > 0 ? found : partyVitals;
         setTargets(list.map(rollTargetRow));
         setStatusMsg(
@@ -242,6 +251,30 @@ export default function SpellAoEResolver({
                 <span className="min-w-0 flex-1 truncate font-semibold text-[#F5ECD7]">
                   {row.vitals.name}
                 </span>
+                <input
+                  type="number"
+                  min={-10}
+                  max={20}
+                  value={row.saveBonus}
+                  onChange={(e) => {
+                    const nextBonus = parseInt(e.target.value, 10) || 0;
+                    setTargets((prev) =>
+                      prev.map((r, i) => {
+                        if (i !== idx) return r;
+                        const nextTotal = r.rawD20 + nextBonus;
+                        return {
+                          ...r,
+                          saveBonus: nextBonus,
+                          saveRoll: nextTotal,
+                          saved: nextTotal >= saveDc,
+                        };
+                      })
+                    );
+                  }}
+                  title={`${spell.saveAbility ?? "Save"} bonus for ${row.vitals.name}`}
+                  aria-label={`${row.vitals.name} save bonus`}
+                  className="w-10 shrink-0 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-1 py-0.5 text-center text-[11px] font-bold tabular-nums text-[#D9A441] focus:border-[#D9A441] focus:outline-none"
+                />
                 <button
                   type="button"
                   aria-pressed={row.saved}

@@ -118,6 +118,9 @@ export default function TinyHutApp() {
   const [quickOpen, setQuickOpen] = useState(false);
   const [combatActive, setCombatActive] = useState<boolean>(() => readLocalCombatState().active);
   const [trapTargetId, setTrapTargetId] = useState<string>("");
+  const [trapName, setTrapName] = useState<string>("Poisoned Dart Pressure Plate");
+  const [trapDc, setTrapDc] = useState<number>(14);
+  const [trapDamage, setTrapDamage] = useState<number>(14);
 
   const [rollingNow, setRollingNow] = useState<RollPayload | null>(null);
   const [latestRoll, setLatestRoll] = useState<RollPayload | null>(null);
@@ -524,6 +527,30 @@ export default function TinyHutApp() {
       await connRef.current.dispatchRoll(payload);
     } else {
       triggerStandaloneOverlay(payload);
+    }
+
+    // Optional auto-consume for 1-shot buffs (Heroic Inspiration & Guidance)
+    if (
+      settingsRef.current.autoConsumeBuffs &&
+      (payload.kind === "hit_normal" ||
+        payload.kind === "hit_adv" ||
+        payload.kind === "hit_disadv" ||
+        payload.kind === "combo" ||
+        payload.kind === "combo_adv" ||
+        payload.kind === "combo_disadv" ||
+        payload.kind === "check" ||
+        payload.kind === "save")
+    ) {
+      const { inspiration, guidance } = settingsRef.current.buffs;
+      if (inspiration || guidance) {
+        handleUpdateSettings({
+          buffs: {
+            ...settingsRef.current.buffs,
+            inspiration: false,
+            guidance: false,
+          },
+        });
+      }
     }
   };
 
@@ -1053,9 +1080,9 @@ export default function TinyHutApp() {
           <div
             role="status"
             className={[
-              "flex flex-col gap-2 rounded-xl border px-3 py-2.5 text-xs",
+              "flex flex-col gap-2 rounded-[2px] border px-3 py-2.5 text-xs",
               latestRoll.isSecret
-                ? "border-[#7C3AED]/70 bg-[#7C3AED]/16"
+                ? "border-[#9E1B1B]/80 bg-[#2A1416]/90"
                 : latestRoll.isNat20
                 ? "border-[#D9A441] bg-[#D9A441]/15"
                 : latestRoll.isNat1
@@ -1071,7 +1098,7 @@ export default function TinyHutApp() {
                     {latestRoll.splashMessage ? ` — ${latestRoll.splashMessage}` : ""}
                   </span>
                   {latestRoll.isSecret && (
-                    <span className="shrink-0 rounded bg-[#7C3AED]/30 px-1.5 py-0.5 text-[10px] font-bold text-[#DDD6FE]">
+                    <span className="shrink-0 rounded-[2px] border border-[#9E1B1B]/70 bg-[#2A1416] px-1.5 py-0.5 text-[10px] font-bold text-[#FCA5A5]">
                       Secret
                     </span>
                   )}
@@ -1154,7 +1181,7 @@ export default function TinyHutApp() {
                         )
                       )
                     }
-                    className="inline-flex items-center gap-1 rounded-md bg-[#D9A441] px-2.5 py-1 text-[11px] font-bold text-[#120E0D] hover:bg-[#E7B657]"
+                    className="inline-flex items-center gap-1 rounded-[2px] bg-[#D9A441] px-2.5 py-1 text-[11px] font-bold text-[#120E0D] hover:bg-[#E7B657]"
                   >
                     <Flame className="h-3 w-3" />
                     <span>Roll Damage</span>
@@ -1172,7 +1199,7 @@ export default function TinyHutApp() {
                         )
                       )
                     }
-                    className="inline-flex items-center gap-1 rounded-md border border-[#C82828]/60 bg-[#9E1B1B]/30 px-2.5 py-1 text-[11px] font-bold text-[#FCA5A5] hover:bg-[#9E1B1B]/48"
+                    className="inline-flex items-center gap-1 rounded-[2px] border border-[#9E1B1B]/80 bg-[#9E1B1B]/30 px-2.5 py-1 text-[11px] font-bold text-[#FCA5A5] hover:bg-[#9E1B1B]/48"
                   >
                     <Sparkles className="h-3 w-3" />
                     <span>Roll Crit!</span>
@@ -1184,7 +1211,7 @@ export default function TinyHutApp() {
                 type="button"
                 onClick={handleRerollLatest}
                 title="Reroll (Lucky / Halfling Luck / Silvery Barbs)"
-                className="ml-auto inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] font-semibold text-[#B5A48B] hover:border-[#D9A441] hover:text-[#F5ECD7]"
+                className="ml-auto inline-flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] font-semibold text-[#B5A48B] hover:border-[#D9A441] hover:text-[#F5ECD7]"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>Reroll</span>
@@ -1195,7 +1222,7 @@ export default function TinyHutApp() {
       )}
 
       {/* Main Content */}
-      <main className="mx-auto max-w-5xl px-3 py-4 sm:px-5">
+      <main className="mx-auto max-w-5xl px-3 pt-4 pb-16 sm:px-5">
         {!isReady ? (
           <div className="flex min-h-[280px] items-center justify-center text-sm text-[#B5A48B]">
             Warming up the Tiny Hut forge…
@@ -1469,13 +1496,13 @@ export default function TinyHutApp() {
                               : 0;
                           const evt: TrapEvent = {
                             id: `trap_${Date.now()}`,
-                            trapName: "Poisoned Dart Pressure Plate",
+                            trapName: trapName.trim() || "Hidden Snare",
                             targetName: target?.name ?? character?.name ?? "Adventurer",
                             targetPlayerId: target?.linkedPlayerId,
                             tokenId: target?.tokenId,
                             dexBonus: resolvedDex,
-                            dc: 14,
-                            damageAmount: 14,
+                            dc: Math.max(5, Math.min(30, trapDc || 14)),
+                            damageAmount: Math.max(0, trapDamage || 0),
                             phase: "active",
                             timestamp: Date.now(),
                           };
@@ -1491,6 +1518,40 @@ export default function TinyHutApp() {
                       >
                         Spring Trap
                       </button>
+                    </div>
+                    <input
+                      type="text"
+                      aria-label="Trap name"
+                      value={trapName}
+                      onChange={(e) => setTrapName(e.target.value)}
+                      placeholder="Trap name…"
+                      className="w-full rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] font-semibold text-[#F5ECD7] placeholder:text-[#8E7D68] focus:border-[#D9A441] focus:outline-none"
+                    />
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <label className="flex items-center justify-between rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] text-[#B5A48B]">
+                        <span>DC</span>
+                        <input
+                          type="number"
+                          min={5}
+                          max={30}
+                          value={trapDc}
+                          onChange={(e) => setTrapDc(parseInt(e.target.value, 10) || 10)}
+                          aria-label="Trap DC"
+                          className="w-10 bg-transparent text-right font-bold tabular-nums text-[#D9A441] focus:outline-none"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] text-[#B5A48B]">
+                        <span>Dmg</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={200}
+                          value={trapDamage}
+                          onChange={(e) => setTrapDamage(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                          aria-label="Trap damage"
+                          className="w-10 bg-transparent text-right font-bold tabular-nums text-[#FCA5A5] focus:outline-none"
+                        />
+                      </label>
                     </div>
                     {partyVitals.some((v) => !v.isEnemy) && (
                       <select

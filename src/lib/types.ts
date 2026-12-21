@@ -279,6 +279,7 @@ export interface UserSettings {
   diceColor: string;
   diceTheme: string;
   enable3D: boolean;
+  autoConsumeBuffs?: boolean;
   critRule: CritRule;
   secretMode: boolean;
   globalHitMode: HitMode;
