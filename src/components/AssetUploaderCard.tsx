@@ -57,8 +57,8 @@ export default function AssetUploaderCard({
 
   return (
     <div className="fvtt-card space-y-2.5 rounded-[2px] p-3">
-      <div className="flex items-center justify-between gap-2 border-b border-[#C9BFA9] pb-1.5">
-        <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#5C161D]">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--vtt-border)] pb-1.5">
+        <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--vtt-brass-hi)]">
           Portrait, Cut-In Banner &amp; SFX
         </div>
         <button
@@ -71,10 +71,10 @@ export default function AssetUploaderCard({
           }}
           aria-pressed={!muted}
           className={[
-            "inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2 py-0.5 text-[10.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5C161D]",
+            "inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2 py-0.5 text-[10.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vtt-brass)]",
             muted
-              ? "border-[#C9BFA9] bg-[#EFEADE] text-[#5F5649]"
-              : "border-[#2D5E2E] bg-[#2D5E2E] text-[#F9F7F2]",
+              ? "border-[var(--vtt-border)] bg-[var(--vtt-slate)] text-[var(--vtt-muted)]"
+              : "border-[var(--vtt-good)] bg-[var(--fvtt-forest)] text-[var(--vtt-ivory)]",
           ].join(" ")}
           title="Toggle dice & combat sound effects"
         >
@@ -89,10 +89,10 @@ export default function AssetUploaderCard({
 
       <div className="grid grid-cols-2 gap-2">
         {/* Token Portrait 512x512 */}
-        <div className="flex flex-col gap-1.5 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] p-2">
-          <div className="flex items-center justify-between text-[10.5px] font-bold text-[#1E1B18]">
+        <div className="flex flex-col gap-1.5 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] p-2">
+          <div className="flex items-center justify-between text-[10.5px] font-bold text-[var(--vtt-ivory)]">
             <span>Portrait</span>
-            <span className="tabular-nums text-[10px] font-semibold text-[#5F5649]">
+            <span className="tabular-nums text-[10px] font-semibold text-[var(--vtt-muted)]">
               512×512
             </span>
           </div>
@@ -101,16 +101,16 @@ export default function AssetUploaderCard({
             <img
               src={portrait}
               alt="Character portrait preview"
-              className="h-12 w-12 rounded-[2px] border border-[#B89F6B] object-cover"
+              className="h-12 w-12 rounded-[2px] border border-[var(--vtt-brass)]/70 object-cover"
             />
           )}
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => portraitRef.current?.click()}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[#1E1B18] bg-[#2C2825] px-2 py-1 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#5C161D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B89F6B]"
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[var(--vtt-border-hi)] bg-[var(--vtt-surface-alt)] px-2 py-1 text-[10.5px] font-bold text-[var(--vtt-ivory)] hover:bg-[var(--fvtt-crimson)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B89F6B]"
             >
-              <ImagePlus className="h-3 w-3 text-[#B89F6B]" />
+              <ImagePlus className="h-3 w-3 text-[var(--vtt-brass)]" />
               Upload
             </button>
             {portrait && (
@@ -121,7 +121,7 @@ export default function AssetUploaderCard({
                   setPortrait(null);
                   onPortraitChange?.(null);
                 }}
-                className="cursor-pointer rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] p-1 text-[#5F5649] hover:border-[#8B1E2B] hover:text-[#8B1E2B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5C161D]"
+                className="cursor-pointer rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] p-1 text-[var(--vtt-muted)] hover:border-[var(--vtt-bad)] hover:text-[#fca5a5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vtt-brass)]"
                 aria-label="Clear portrait"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -138,10 +138,10 @@ export default function AssetUploaderCard({
         </div>
 
         {/* Cut-in Banner 1024x320 */}
-        <div className="flex flex-col gap-1.5 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] p-2">
-          <div className="flex items-center justify-between text-[10.5px] font-bold text-[#1E1B18]">
+        <div className="flex flex-col gap-1.5 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] p-2">
+          <div className="flex items-center justify-between text-[10.5px] font-bold text-[var(--vtt-ivory)]">
             <span>Cut-In Banner</span>
-            <span className="tabular-nums text-[10px] font-semibold text-[#5F5649]">
+            <span className="tabular-nums text-[10px] font-semibold text-[var(--vtt-muted)]">
               1024×320
             </span>
           </div>
@@ -150,16 +150,16 @@ export default function AssetUploaderCard({
             <img
               src={banner}
               alt="Cut-in banner preview"
-              className="h-12 w-full rounded-[2px] border border-[#B89F6B] object-cover"
+              className="h-12 w-full rounded-[2px] border border-[var(--vtt-brass)]/70 object-cover"
             />
           )}
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => bannerRef.current?.click()}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[#1E1B18] bg-[#2C2825] px-2 py-1 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#5C161D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B89F6B]"
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[var(--vtt-border-hi)] bg-[var(--vtt-surface-alt)] px-2 py-1 text-[10.5px] font-bold text-[var(--vtt-ivory)] hover:bg-[var(--fvtt-crimson)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B89F6B]"
             >
-              <ImagePlus className="h-3 w-3 text-[#B89F6B]" />
+              <ImagePlus className="h-3 w-3 text-[var(--vtt-brass)]" />
               Upload
             </button>
             {banner && (
@@ -169,7 +169,7 @@ export default function AssetUploaderCard({
                   saveBanner(null);
                   setBanner(null);
                 }}
-                className="cursor-pointer rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] p-1 text-[#5F5649] hover:border-[#8B1E2B] hover:text-[#8B1E2B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5C161D]"
+                className="cursor-pointer rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] p-1 text-[var(--vtt-muted)] hover:border-[var(--vtt-bad)] hover:text-[#fca5a5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vtt-brass)]"
                 aria-label="Clear banner"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -187,7 +187,7 @@ export default function AssetUploaderCard({
       </div>
 
       {status && (
-        <div className="text-[10.5px] font-semibold text-[#5C161D]">{status}</div>
+        <div className="text-[10.5px] font-semibold text-[var(--vtt-brass-hi)]">{status}</div>
       )}
     </div>
   );

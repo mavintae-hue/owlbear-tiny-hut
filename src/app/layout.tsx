@@ -48,7 +48,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: EARLY_OBR_BUFFER_SCRIPT }} />
       </head>
-      <body className="antialiased selection:bg-[#D9A441]/30 selection:text-[#F5ECD7]">
+      <body className="antialiased selection:bg-[var(--vtt-brass)]/30 selection:text-[var(--vtt-ivory)]">
         {children}
       </body>
     </html>

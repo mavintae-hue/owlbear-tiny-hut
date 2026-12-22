@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Edit2,
   Flame,
@@ -90,19 +90,19 @@ const CATEGORY_TABS: { id: "all" | ActionCategory; label: string }[] = [
 const CATEGORY_BADGE: Record<ActionCategory, { label: string; cls: string }> = {
   action: {
     label: "Action",
-    cls: "border-[#B89F6B] bg-[#EFEADE] text-[#1E1B18]",
+    cls: "border-[var(--vtt-action)]/60 bg-[var(--vtt-action)]/15 text-[var(--vtt-action)]",
   },
   bonus: {
     label: "Bonus",
-    cls: "border-[#B47821]/70 bg-[#D9A441]/18 text-[#7C4D0C]",
+    cls: "border-[var(--vtt-bonus)]/60 bg-[var(--vtt-bonus)]/15 text-[var(--vtt-bonus)]",
   },
   spell: {
     label: "Spell",
-    cls: "border-[#5C161D] bg-[#5C161D] text-[#F9F7F2]",
+    cls: "border-[var(--vtt-spell)]/60 bg-[var(--vtt-spell)]/15 text-[var(--vtt-spell)]",
   },
   reaction: {
     label: "Reaction",
-    cls: "border-[#2C2825] bg-[#2C2825] text-[#D8C5A0]",
+    cls: "border-[var(--vtt-reaction)]/60 bg-[var(--vtt-reaction)]/15 text-[var(--vtt-reaction)]",
   },
 };
 
@@ -123,6 +123,22 @@ export default function PresetsPanel({
   const [isNew, setIsNew] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<"all" | ActionCategory>("all");
   const [castLevels, setCastLevels] = useState<Record<string, number>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Focus editor name field and allow Escape to close
+  useEffect(() => {
+    if (!editing) return;
+    nameInputRef.current?.focus();
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        setEditing(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editing]);
 
   const openNew = () => {
     setIsNew(true);
@@ -192,17 +208,17 @@ export default function PresetsPanel({
   return (
     <section
       aria-label="Action Presets"
-      className="fvtt-sheet-bg flex flex-col overflow-hidden rounded-[2px] border border-[#B89F6B]/70 shadow-xl"
+      className="fvtt-panel flex flex-col overflow-hidden rounded-[2px] border border-[var(--vtt-brass)]/70/70 shadow-xl"
     >
       {/* Crimson Header Banner */}
-      <header className="fvtt-header-bg flex items-center justify-between gap-2 px-3.5 py-3 text-[#F9F7F2]">
+      <header className="fvtt-header-bg flex items-center justify-between gap-2 px-3.5 py-3 text-[var(--vtt-ivory)]">
         <div className="min-w-0">
-          <h2 className="font-display text-base font-bold tracking-wide text-[#F9F7F2]">
+          <h2 className="font-display text-base font-bold tracking-wide text-[var(--vtt-ivory)]">
             Combat Actions &amp; Spells
           </h2>
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#D8C5A0]">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[var(--vtt-brass-hi)]">
             Crit:{" "}
-            <span className="text-[#F9F7F2]">
+            <span className="text-[var(--vtt-ivory)]">
               {critRule === "crunchy" ? "Crunchy (Max+Roll)" : "5e Double Dice"}
             </span>
           </p>
@@ -210,7 +226,7 @@ export default function PresetsPanel({
         <button
           type="button"
           onClick={openNew}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#1A1816]/90 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wide text-[#F9F7F2] transition-colors hover:bg-[#B89F6B] hover:text-[#1A1816]"
+          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-slate)]/90 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wide text-[var(--vtt-ivory)] transition-colors hover:bg-[var(--vtt-brass)] hover:text-[var(--vtt-slate)]"
         >
           <Plus className="h-3.5 w-3.5" />
           <span>New</span>
@@ -235,8 +251,8 @@ export default function PresetsPanel({
                 className={[
                   "cursor-pointer rounded-[2px] border px-2 py-1 text-[10.5px] font-bold uppercase tracking-wide tabular-nums transition-colors",
                   categoryFilter === cat.id
-                    ? "border-[#5C161D] bg-[#5C161D] text-[#F9F7F2]"
-                    : "border-[#C9BFA9] bg-[#F9F7F2] text-[#5F5649] hover:border-[#B89F6B] hover:text-[#1E1B18]",
+                    ? "border-[var(--vtt-brass)] bg-[var(--fvtt-crimson)] text-[var(--vtt-ivory)]"
+                    : "border-[var(--vtt-border)] bg-[var(--vtt-surface)] text-[var(--vtt-muted)] hover:border-[var(--vtt-brass)]/70 hover:text-[var(--vtt-ivory)]",
                 ].join(" ")}
               >
                 {cat.label} ({count})
@@ -258,8 +274,8 @@ export default function PresetsPanel({
                 className={[
                   "cursor-pointer rounded-[2px] border px-2 py-0.5 text-[10.5px] font-bold transition-colors",
                   active
-                    ? "border-[#2D5E2E] bg-[#2D5E2E] text-[#F9F7F2]"
-                    : "border-[#C9BFA9] bg-[#F9F7F2] text-[#5F5649] hover:border-[#B89F6B] hover:text-[#1E1B18]",
+                    ? "border-[var(--vtt-good)] bg-[var(--fvtt-forest)] text-[var(--vtt-ivory)]"
+                    : "border-[var(--vtt-border)] bg-[var(--vtt-surface)] text-[var(--vtt-muted)] hover:border-[var(--vtt-brass)]/70 hover:text-[var(--vtt-ivory)]",
                 ].join(" ")}
               >
                 {b.label}
@@ -272,8 +288,8 @@ export default function PresetsPanel({
             className={[
               "inline-flex items-center overflow-hidden rounded-[2px] border transition-colors",
               buffs.rage
-                ? "border-[#8B1E2B] bg-[#5C161D]"
-                : "border-[#C9BFA9] bg-[#F9F7F2]",
+                ? "border-[var(--vtt-bad)] bg-[var(--fvtt-crimson)]"
+                : "border-[var(--vtt-border)] bg-[var(--vtt-surface)]",
             ].join(" ")}
           >
             <button
@@ -282,12 +298,12 @@ export default function PresetsPanel({
               onClick={() => onToggleBuff("rage")}
               className={[
                 "cursor-pointer px-2 py-0.5 text-[10.5px] font-bold",
-                buffs.rage ? "text-[#F9F7F2]" : "text-[#5F5649] hover:text-[#1E1B18]",
+                buffs.rage ? "text-[var(--vtt-ivory)]" : "text-[var(--vtt-muted)] hover:text-[var(--vtt-ivory)]",
               ].join(" ")}
             >
               {`Rage +${buffs.rageBonus}`}
             </button>
-            <div className="flex items-center border-l border-[#C9BFA9]/50">
+            <div className="flex items-center border-l border-[var(--vtt-border)]/50">
               {([1, 2, 3, 4] as const).map((lvl) => (
                 <button
                   key={lvl}
@@ -299,10 +315,10 @@ export default function PresetsPanel({
                     buffs.rageBonus === lvl && buffs.rage
                       ? "bg-[#C82828] text-white"
                       : buffs.rageBonus === lvl
-                      ? "text-[#5C161D]"
+                      ? "text-[var(--vtt-brass-hi)]"
                       : buffs.rage
-                      ? "text-[#D8C5A0] hover:text-white"
-                      : "text-[#7A6F5E] hover:text-[#1E1B18]",
+                      ? "text-[var(--vtt-brass-hi)] hover:text-white"
+                      : "text-[var(--vtt-subtle)] hover:text-[var(--vtt-ivory)]",
                   ].join(" ")}
                 >
                   {`+${lvl}`}
@@ -323,8 +339,8 @@ export default function PresetsPanel({
             className={[
               "inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border px-2 py-0.5 text-[10.5px] font-bold transition-all",
               buffs.inspiration
-                ? "border-[#B89F6B] bg-[#2C2825] text-[#D8C5A0] shadow-sm"
-                : "border-[#C9BFA9] bg-[#F9F7F2] text-[#5F5649] hover:border-[#B89F6B] hover:text-[#1E1B18]",
+                ? "border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] text-[var(--vtt-brass-hi)] shadow-sm"
+                : "border-[var(--vtt-border)] bg-[var(--vtt-surface)] text-[var(--vtt-muted)] hover:border-[var(--vtt-brass)]/70 hover:text-[var(--vtt-ivory)]",
             ].join(" ")}
           >
             <InspirationIcon active={buffs.inspiration} className="h-3.5 w-3.5" />
@@ -336,16 +352,16 @@ export default function PresetsPanel({
         {editing && (
           <form
             onSubmit={handleSubmit}
-            className="fvtt-card flex flex-col gap-2.5 rounded-[2px] border-[#B89F6B] p-3 shadow-md"
+            className="fvtt-card flex flex-col gap-2.5 rounded-[2px] border-[var(--vtt-brass)]/70 p-3 shadow-md"
           >
-            <div className="flex items-center justify-between border-b border-[#C9BFA9] pb-1.5">
-              <h3 className="font-display text-xs font-bold tracking-wide text-[#5C161D]">
+            <div className="flex items-center justify-between border-b border-[var(--vtt-border)] pb-1.5">
+              <h3 className="font-display text-xs font-bold tracking-wide text-[var(--vtt-brass-hi)]">
                 {isNew ? "Forge Multi-Dice Preset" : `Edit "${editing.name}"`}
               </h3>
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="cursor-pointer text-[#5F5649] hover:text-[#1E1B18]"
+                className="cursor-pointer text-[var(--vtt-muted)] hover:text-[var(--vtt-ivory)]"
                 aria-label="Close preset editor"
               >
                 <X className="h-4 w-4" />
@@ -354,13 +370,14 @@ export default function PresetsPanel({
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
               <input
+                ref={nameInputRef}
                 type="text"
                 required
                 maxLength={48}
                 placeholder="Action name (e.g. Flame Tongue)"
                 value={editing.name}
                 onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                className="rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2.5 py-1.5 text-xs font-medium text-[#1E1B18] focus:border-[#5C161D] focus:outline-none sm:col-span-2"
+                className="rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2.5 py-1.5 text-xs font-medium text-[var(--vtt-ivory)] focus:border-[var(--vtt-brass)] focus:outline-none sm:col-span-2"
               />
               <select
                 value={editing.category ?? "action"}
@@ -368,7 +385,7 @@ export default function PresetsPanel({
                   setEditing({ ...editing, category: e.target.value as ActionCategory })
                 }
                 aria-label="Action category"
-                className="rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1.5 text-xs font-bold text-[#5C161D]"
+                className="rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1.5 text-xs font-bold text-[var(--vtt-brass-hi)]"
               >
                 <option value="action">Action</option>
                 <option value="bonus">Bonus Action</option>
@@ -381,23 +398,23 @@ export default function PresetsPanel({
                 placeholder="Range (5 ft.)"
                 value={editing.range}
                 onChange={(e) => setEditing({ ...editing, range: e.target.value })}
-                className="rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2.5 py-1.5 text-xs text-[#1E1B18] focus:border-[#5C161D] focus:outline-none"
+                className="rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2.5 py-1.5 text-xs text-[var(--vtt-ivory)] focus:border-[var(--vtt-brass)] focus:outline-none"
               />
             </div>
 
             {/* Attack Roll Toggle + Hit Bonus + Flat Modifier */}
             <div className="grid grid-cols-3 gap-2">
-              <label className="flex items-center gap-1.5 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1.5 text-[11px] font-semibold text-[#1E1B18]">
+              <label className="flex items-center gap-1.5 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1.5 text-[11px] font-semibold text-[var(--vtt-ivory)]">
                 <input
                   type="checkbox"
                   checked={editing.hasHit}
                   onChange={(e) => setEditing({ ...editing, hasHit: e.target.checked })}
-                  className="accent-[#5C161D]"
+                  className="accent-[var(--vtt-brass)]"
                 />
                 <span>Attack Roll</span>
               </label>
 
-              <label className="flex items-center justify-between gap-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1.5 text-[11px] font-semibold text-[#5F5649] focus-within:border-[#5C161D]">
+              <label className="flex items-center justify-between gap-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1.5 text-[11px] font-semibold text-[var(--vtt-muted)] focus-within:border-[var(--vtt-brass)]">
                 <span>Hit</span>
                 <input
                   type="number"
@@ -406,11 +423,11 @@ export default function PresetsPanel({
                   onChange={(e) =>
                     setEditing({ ...editing, hitBonus: parseInt(e.target.value, 10) || 0 })
                   }
-                  className="w-12 bg-transparent text-right font-bold tabular-nums text-[#1E1B18] focus:outline-none disabled:opacity-40"
+                  className="w-12 bg-transparent text-right font-bold tabular-nums text-[var(--vtt-ivory)] focus:outline-none disabled:opacity-40"
                 />
               </label>
 
-              <label className="flex items-center justify-between gap-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1.5 text-[11px] font-semibold text-[#5F5649] focus-within:border-[#5C161D]">
+              <label className="flex items-center justify-between gap-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1.5 text-[11px] font-semibold text-[var(--vtt-muted)] focus-within:border-[var(--vtt-brass)]">
                 <span>Flat</span>
                 <input
                   type="number"
@@ -421,14 +438,14 @@ export default function PresetsPanel({
                       flatModifier: parseInt(e.target.value, 10) || 0,
                     })
                   }
-                  className="w-12 bg-transparent text-right font-bold tabular-nums text-[#1E1B18] focus:outline-none"
+                  className="w-12 bg-transparent text-right font-bold tabular-nums text-[var(--vtt-ivory)] focus:outline-none"
                 />
               </label>
             </div>
 
             {/* Optional Spell Upcast config */}
             <div className="grid grid-cols-3 gap-2">
-              <label className="flex items-center justify-between gap-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-[11px] font-semibold text-[#5F5649] focus-within:border-[#5C161D]">
+              <label className="flex items-center justify-between gap-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-[11px] font-semibold text-[var(--vtt-muted)] focus-within:border-[var(--vtt-brass)]">
                 <span>Spell Lv</span>
                 <input
                   type="number"
@@ -449,10 +466,10 @@ export default function PresetsPanel({
                         : undefined,
                     });
                   }}
-                  className="w-10 bg-transparent text-right font-bold tabular-nums text-[#5C161D] focus:outline-none"
+                  className="w-10 bg-transparent text-right font-bold tabular-nums text-[var(--vtt-brass-hi)] focus:outline-none"
                 />
               </label>
-              <label className="flex items-center justify-between gap-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-[11px] font-semibold text-[#5F5649] focus-within:border-[#5C161D]">
+              <label className="flex items-center justify-between gap-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-[11px] font-semibold text-[var(--vtt-muted)] focus-within:border-[var(--vtt-brass)]">
                 <span>+Dice/Lv</span>
                 <input
                   type="number"
@@ -466,7 +483,7 @@ export default function PresetsPanel({
                       upcastDiceCount: Math.max(0, parseInt(e.target.value, 10) || 0),
                     })
                   }
-                  className="w-10 bg-transparent text-right font-bold tabular-nums text-[#1E1B18] focus:outline-none disabled:opacity-40"
+                  className="w-10 bg-transparent text-right font-bold tabular-nums text-[var(--vtt-ivory)] focus:outline-none disabled:opacity-40"
                 />
               </label>
               <select
@@ -479,7 +496,7 @@ export default function PresetsPanel({
                   })
                 }
                 aria-label="Upcast die size"
-                className="rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-xs font-bold text-[#5C161D] disabled:opacity-40"
+                className="rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-xs font-bold text-[var(--vtt-brass-hi)] disabled:opacity-40"
               >
                 {DIE_SIDES_LIST.map((s) => (
                   <option key={s} value={s}>
@@ -492,7 +509,7 @@ export default function PresetsPanel({
             {/* Multi-Dice Damage Groups */}
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wide text-[#5F5649]">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-[var(--vtt-muted)]">
                   Damage dice groups
                 </span>
                 <div className="flex flex-wrap gap-1">
@@ -501,7 +518,7 @@ export default function PresetsPanel({
                       key={s}
                       type="button"
                       onClick={() => addGroup(s)}
-                      className="cursor-pointer rounded-[2px] border border-[#B89F6B] bg-[#EFEADE] px-1.5 py-0.5 text-[10px] font-bold text-[#5C161D] hover:bg-[#5C161D] hover:text-[#F9F7F2]"
+                      className="cursor-pointer rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-slate)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--vtt-brass-hi)] hover:bg-[var(--fvtt-crimson)] hover:text-[var(--vtt-ivory)]"
                     >
                       {`+d${s}`}
                     </button>
@@ -512,7 +529,7 @@ export default function PresetsPanel({
               {editing.groups.map((grp) => (
                 <div
                   key={grp.id}
-                  className="flex flex-wrap items-center gap-1.5 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] p-2"
+                  className="flex flex-wrap items-center gap-1.5 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] p-2"
                 >
                   <input
                     type="number"
@@ -525,7 +542,7 @@ export default function PresetsPanel({
                       })
                     }
                     aria-label="Dice count"
-                    className="w-11 rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] px-1.5 py-1 text-center text-xs font-bold tabular-nums text-[#1E1B18]"
+                    className="w-11 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] px-1.5 py-1 text-center text-xs font-bold tabular-nums text-[var(--vtt-ivory)]"
                   />
                   <select
                     value={grp.sides}
@@ -533,7 +550,7 @@ export default function PresetsPanel({
                       updateGroup(grp.id, { sides: Number(e.target.value) as DieSides })
                     }
                     aria-label="Die type"
-                    className="rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] px-1.5 py-1 text-xs font-bold text-[#5C161D]"
+                    className="rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] px-1.5 py-1 text-xs font-bold text-[var(--vtt-brass-hi)]"
                   >
                     {DIE_SIDES_LIST.map((s) => (
                       <option key={s} value={s}>
@@ -548,7 +565,7 @@ export default function PresetsPanel({
                       updateGroup(grp.id, { damageType: e.target.value as DamageType })
                     }
                     aria-label="Damage type"
-                    className="min-w-[100px] flex-1 rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] px-2 py-1 text-xs font-medium text-[#1E1B18]"
+                    className="min-w-[100px] flex-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] px-2 py-1 text-xs font-medium text-[var(--vtt-ivory)]"
                   >
                     {DAMAGE_TYPES_LIST.map((dt) => (
                       <option key={dt} value={dt}>
@@ -564,7 +581,7 @@ export default function PresetsPanel({
                       placeholder="Tag"
                       value={grp.customLabel ?? ""}
                       onChange={(e) => updateGroup(grp.id, { customLabel: e.target.value })}
-                      className="w-20 rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] px-1.5 py-1 text-xs text-[#1E1B18]"
+                      className="w-20 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] px-1.5 py-1 text-xs text-[var(--vtt-ivory)]"
                     />
                   )}
 
@@ -573,7 +590,7 @@ export default function PresetsPanel({
                       type="button"
                       onClick={() => removeGroup(grp.id)}
                       aria-label="Remove dice group"
-                      className="cursor-pointer rounded-[2px] p-1 text-[#5F5649] hover:text-[#8B1E2B]"
+                      className="cursor-pointer rounded-[2px] p-1 text-[var(--vtt-muted)] hover:text-[#fca5a5]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -588,20 +605,20 @@ export default function PresetsPanel({
               placeholder="Notes (e.g. DC 15 DEX half, Versatile, Reach)"
               value={editing.notes}
               onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
-              className="rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2.5 py-1.5 text-xs text-[#1E1B18] focus:border-[#5C161D] focus:outline-none"
+              className="rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2.5 py-1.5 text-xs text-[var(--vtt-ivory)] focus:border-[var(--vtt-brass)] focus:outline-none"
             />
 
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="cursor-pointer rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-3 py-1.5 text-xs font-semibold text-[#5F5649] hover:text-[#1E1B18]"
+                className="cursor-pointer rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-3 py-1.5 text-xs font-semibold text-[var(--vtt-muted)] hover:text-[var(--vtt-ivory)]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="cursor-pointer rounded-[2px] bg-[#5C161D] px-3.5 py-1.5 text-xs font-bold uppercase tracking-wide text-[#F9F7F2] hover:bg-[#8B1E2B]"
+                className="cursor-pointer rounded-[2px] bg-[var(--fvtt-crimson)] px-3.5 py-1.5 text-xs font-bold uppercase tracking-wide text-[var(--vtt-ivory)] hover:bg-[var(--fvtt-crimson-bright)]"
               >
                 Save preset
               </button>
@@ -611,7 +628,7 @@ export default function PresetsPanel({
 
         {/* Preset Cards List */}
         {filteredPresets.length === 0 ? (
-          <div className="fvtt-card rounded-[2px] border-dashed border-[#B89F6B] p-6 text-center text-xs text-[#5F5649]">
+          <div className="fvtt-card rounded-[2px] border-dashed border-[var(--vtt-brass)]/70 p-6 text-center text-xs text-[var(--vtt-muted)]">
             No presets in this category yet. Click &ldquo;New&rdquo; or import your D&amp;D Beyond PDF in the Sheet tab.
           </div>
         ) : (
@@ -631,16 +648,16 @@ export default function PresetsPanel({
               return (
                 <article
                   key={preset.id}
-                  className="fvtt-card flex flex-col gap-2 rounded-[2px] p-2.5 transition-colors hover:border-[#B89F6B]"
+                  className="fvtt-card flex flex-col gap-2 rounded-[2px] p-2.5 transition-colors hover:border-[var(--vtt-brass)]/70"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-start gap-2">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[#B89F6B] bg-[#2C2825] text-[#B89F6B]">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] text-[var(--vtt-brass)]">
                         <Swords className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <h3 className="truncate text-sm font-bold text-[#1E1B18]">
+                          <h3 className="truncate text-sm font-bold text-[var(--vtt-ivory)]">
                             {preset.name}
                           </h3>
                           <span
@@ -652,12 +669,12 @@ export default function PresetsPanel({
                             {badge.label}
                           </span>
                           {preset.spellLevel && (
-                            <span className="rounded-[2px] border border-[#B89F6B] bg-[#2C2825] px-1.5 py-0.5 text-[9.5px] font-bold tabular-nums text-[#D8C5A0]">
+                            <span className="rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] px-1.5 py-0.5 text-[9.5px] font-bold tabular-nums text-[var(--vtt-brass-hi)]">
                               Lv {activeCastLevel}
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-[10.5px] tabular-nums text-[#5F5649]">
+                        <p className="mt-0.5 text-[10.5px] tabular-nums text-[var(--vtt-muted)]">
                           {preset.range}
                           {preset.notes ? ` · ${preset.notes}` : ""}
                         </p>
@@ -669,25 +686,47 @@ export default function PresetsPanel({
                         type="button"
                         onClick={() => openEdit(preset)}
                         aria-label={`Edit ${preset.name}`}
-                        className="cursor-pointer rounded-[2px] p-1 text-[#5F5649] hover:bg-[#EFEADE] hover:text-[#1E1B18]"
+                        className="cursor-pointer rounded-[2px] p-1 text-[var(--vtt-muted)] hover:bg-[var(--vtt-slate)] hover:text-[var(--vtt-ivory)]"
                       >
                         <Edit2 className="h-3.5 w-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeletePreset(preset.id)}
-                        aria-label={`Delete ${preset.name}`}
-                        className="cursor-pointer rounded-[2px] p-1 text-[#5F5649] hover:bg-[#EFEADE] hover:text-[#8B1E2B]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      {confirmDeleteId === preset.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeletePreset(preset.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="cursor-pointer rounded-[2px] border border-[var(--vtt-bad)] bg-[var(--vtt-bad)] px-1.5 py-0.5 text-[10px] font-bold text-white hover:brightness-110"
+                          >
+                            Delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="cursor-pointer rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--vtt-muted)] hover:text-[var(--vtt-ivory)]"
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(preset.id)}
+                          aria-label={`Delete ${preset.name}`}
+                          className="cursor-pointer rounded-[2px] p-1 text-[var(--vtt-muted)] hover:bg-[var(--vtt-slate)] hover:text-[#fca5a5]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
                   {/* Upcast level selector pills */}
                   {preset.spellLevel && (
                     <div className="flex flex-wrap items-center gap-1">
-                      <span className="text-[10px] font-bold uppercase text-[#5F5649]">
+                      <span className="text-[10px] font-bold uppercase text-[var(--vtt-muted)]">
                         Cast at:
                       </span>
                       {Array.from(
@@ -703,8 +742,8 @@ export default function PresetsPanel({
                           className={[
                             "cursor-pointer rounded-[2px] border px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors",
                             activeCastLevel === lvl
-                              ? "border-[#5C161D] bg-[#5C161D] text-[#F9F7F2]"
-                              : "border-[#C9BFA9] bg-[#EFEADE] text-[#5F5649] hover:text-[#1E1B18]",
+                              ? "border-[var(--vtt-brass)] bg-[var(--fvtt-crimson)] text-[var(--vtt-ivory)]"
+                              : "border-[var(--vtt-border)] bg-[var(--vtt-slate)] text-[var(--vtt-muted)] hover:text-[var(--vtt-ivory)]",
                           ].join(" ")}
                         >
                           Lv {lvl}
@@ -727,7 +766,7 @@ export default function PresetsPanel({
                       return (
                         <span
                           key={grp.id}
-                          className="rounded-[2px] border border-[#1E1B18]/15 bg-[#2C2825] px-2 py-0.5 font-bold"
+                          className="rounded-[2px] border border-[var(--vtt-border-hi)]/15 bg-[var(--vtt-surface-alt)] px-2 py-0.5 font-bold"
                           style={{ color: meta.color }}
                         >
                           {`${grp.count + bonusDice}d${grp.sides} ${getDamageLabel(grp)}`}
@@ -735,20 +774,20 @@ export default function PresetsPanel({
                       );
                     })}
                     {preset.flatModifier !== 0 && (
-                      <span className="rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-0.5 font-bold text-[#1E1B18]">
+                      <span className="rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-0.5 font-bold text-[var(--vtt-ivory)]">
                         {formatSigned(preset.flatModifier)}
                       </span>
                     )}
                   </div>
 
                   {/* Action roll bar */}
-                  <div className="flex flex-wrap items-center gap-1.5 border-t border-[#E4DDD0] pt-2">
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--vtt-border)] pt-2">
                     {preset.hasHit && (
-                      <div className="inline-flex overflow-hidden rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE]">
+                      <div className="inline-flex overflow-hidden rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)]">
                         <button
                           type="button"
                           onClick={() => onRollHit(preset, globalHitMode)}
-                          className="cursor-pointer px-2 py-1 text-[11px] font-bold tabular-nums text-[#1E1B18] transition-colors hover:bg-[#2C2825] hover:text-[#F9F7F2]"
+                          className="cursor-pointer px-2 py-1 text-[11px] font-bold tabular-nums text-[var(--vtt-ivory)] transition-colors hover:bg-[var(--vtt-surface-alt)] hover:text-[var(--vtt-ivory)]"
                         >
                           Hit {formatSigned(preset.hitBonus)}
                         </button>
@@ -756,7 +795,7 @@ export default function PresetsPanel({
                           type="button"
                           onClick={() => onRollHit(preset, "adv")}
                           title="Roll Hit with Advantage"
-                          className="cursor-pointer border-l border-[#C9BFA9] px-1.5 py-1 text-[10.5px] font-bold text-[#2D5E2E] transition-colors hover:bg-[#2D5E2E] hover:text-[#F9F7F2]"
+                          className="cursor-pointer border-l border-[var(--vtt-border)] px-1.5 py-1 text-[10.5px] font-bold text-[#86efac] transition-colors hover:bg-[var(--fvtt-forest)] hover:text-[var(--vtt-ivory)]"
                         >
                           Adv
                         </button>
@@ -764,7 +803,7 @@ export default function PresetsPanel({
                           type="button"
                           onClick={() => onRollHit(preset, "disadv")}
                           title="Roll Hit with Disadvantage"
-                          className="cursor-pointer border-l border-[#C9BFA9] px-1.5 py-1 text-[10.5px] font-bold text-[#8B1E2B] transition-colors hover:bg-[#8B1E2B] hover:text-[#F9F7F2]"
+                          className="cursor-pointer border-l border-[var(--vtt-border)] px-1.5 py-1 text-[10.5px] font-bold text-[#fca5a5] transition-colors hover:bg-[var(--fvtt-crimson-bright)] hover:text-[var(--vtt-ivory)]"
                         >
                           Dis
                         </button>
@@ -774,9 +813,9 @@ export default function PresetsPanel({
                     <button
                       type="button"
                       onClick={() => onRollDamage(preset, false, activeCastLevel)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-[11px] font-bold text-[#1E1B18] transition-colors hover:border-[#5C161D] hover:bg-[#2C2825] hover:text-[#F9F7F2]"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-[11px] font-bold text-[var(--vtt-ivory)] transition-colors hover:border-[var(--vtt-brass)] hover:bg-[var(--vtt-surface-alt)] hover:text-[var(--vtt-ivory)]"
                     >
-                      <Flame className="h-3 w-3 text-[#8B1E2B]" />
+                      <Flame className="h-3 w-3 text-[#fca5a5]" />
                       <span>Dmg</span>
                     </button>
 
@@ -788,7 +827,7 @@ export default function PresetsPanel({
                           ? "Crunchy Crit (Max base + Roll)"
                           : "Critical Hit (Double all dice)"
                       }
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#8B1E2B] bg-[#5C161D]/12 px-2 py-1 text-[11px] font-bold text-[#5C161D] transition-colors hover:bg-[#5C161D] hover:text-[#F9F7F2]"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-bad)] bg-[var(--fvtt-crimson)]/25 px-2 py-1 text-[11px] font-bold text-[var(--vtt-brass-hi)] transition-colors hover:bg-[var(--fvtt-crimson)] hover:text-[var(--vtt-ivory)]"
                     >
                       <Sparkles className="h-3 w-3" />
                       <span>Crit</span>
@@ -799,7 +838,7 @@ export default function PresetsPanel({
                         type="button"
                         onClick={() => onRollCombo(preset, globalHitMode, activeCastLevel)}
                         title="Roll Hit + Damage together (auto-crits on Nat 20)"
-                        className="ml-auto inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#5C161D] bg-[#5C161D] px-2.5 py-1 text-[11px] font-bold text-[#F9F7F2] transition-colors hover:bg-[#8B1E2B]"
+                        className="ml-auto inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-brass)] bg-[var(--fvtt-crimson)] px-2.5 py-1 text-[11px] font-bold text-[var(--vtt-ivory)] transition-colors hover:bg-[var(--fvtt-crimson-bright)]"
                       >
                         <Zap className="h-3 w-3 text-[#D9A441]" />
                         <span>Roll All</span>

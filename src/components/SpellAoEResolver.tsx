@@ -500,9 +500,9 @@ export default function SpellAoEResolver({
   const pendingCount = session?.targets.filter((t) => t.status === "pending").length ?? 0;
 
   return (
-    <div className="fvtt-card space-y-2 rounded-[2px] p-3 text-[#1E1B18]">
-      <div className="flex items-center justify-between gap-2 border-b border-[#C9BFA9] pb-1.5">
-        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#5C161D]">
+    <div className="fvtt-card space-y-2 rounded-[2px] p-3 text-[var(--vtt-ivory)]">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--vtt-border)] pb-1.5">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--vtt-brass-hi)]">
           <Sparkles className="h-3.5 w-3.5" />
           <span>AoE Spell &amp; Save Flow</span>
         </div>
@@ -511,7 +511,7 @@ export default function SpellAoEResolver({
             <button
               type="button"
               onClick={() => void handleScanMovedTemplate()}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#2C2825] px-1.5 py-0.5 text-[10px] font-bold text-[#D9A441] hover:bg-[#3A342F]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] px-1.5 py-0.5 text-[10px] font-bold text-[#D9A441] hover:bg-[#2f3946]"
             >
               Scan
             </button>
@@ -522,7 +522,7 @@ export default function SpellAoEResolver({
                 setTemplateId(null);
                 setTemplateMeta(null);
               }}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#8B1E2B] bg-[#5C161D]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#5C161D] hover:bg-[#5C161D] hover:text-white"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-bad)] bg-[var(--fvtt-crimson)]/20 px-1.5 py-0.5 text-[10px] font-bold text-[var(--vtt-brass-hi)] hover:bg-[var(--fvtt-crimson)] hover:text-white"
             >
               <Trash2 className="h-3 w-3" />
               Clear
@@ -542,7 +542,7 @@ export default function SpellAoEResolver({
               setSelectedId(id);
               setFormula(DEFAULT_FORMULAS[id] ?? "6d6");
             }}
-            className="min-w-0 flex-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-xs font-bold text-[#1E1B18] focus:border-[#5C161D] focus:outline-none"
+            className="min-w-0 flex-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-xs font-bold text-[var(--vtt-ivory)] focus:border-[var(--vtt-brass)] focus:outline-none"
           >
             {AOE_SPELLS.map((s) => (
               <option key={s.id} value={s.id}>
@@ -555,7 +555,7 @@ export default function SpellAoEResolver({
               type="button"
               onClick={() => void handleRotate()}
               title="Rotate cone/line 45°"
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#2C2825] px-2 py-1 text-[10.5px] font-bold text-[#D9A441] hover:bg-[#5C161D] hover:text-[#F9F7F2]"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] px-2 py-1 text-[10.5px] font-bold text-[#D9A441] hover:bg-[var(--fvtt-crimson)] hover:text-[var(--vtt-ivory)]"
             >
               <RotateCw className="h-3 w-3" />
               <span className="tabular-nums">{COMPASS_LABELS[angleDeg] ?? `${angleDeg}°`}</span>
@@ -564,42 +564,42 @@ export default function SpellAoEResolver({
         </div>
 
         <div className="grid grid-cols-3 gap-1.5">
-          <label className="flex items-center justify-between gap-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-[10.5px]">
-            <span className="font-bold text-[#5F5649]">DC</span>
+          <label className="flex items-center justify-between gap-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-[10.5px]">
+            <span className="font-bold text-[var(--vtt-muted)]">DC</span>
             <input
               type="number"
               value={saveDc}
               onChange={(e) => setSaveDcOverride(Number(e.target.value) || 10)}
-              className="w-10 bg-transparent text-right font-bold tabular-nums text-[#5C161D] focus:outline-none"
+              className="w-10 bg-transparent text-right font-bold tabular-nums text-[var(--vtt-brass-hi)] focus:outline-none"
             />
           </label>
-          <label className="col-span-2 flex items-center justify-between gap-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-[10.5px]">
-            <span className="font-bold text-[#5F5649]">Damage</span>
+          <label className="col-span-2 flex items-center justify-between gap-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-[10.5px]">
+            <span className="font-bold text-[var(--vtt-muted)]">Damage</span>
             <input
               type="text"
               aria-label="Damage dice formula"
               value={formula}
               onChange={(e) => setFormula(e.target.value)}
               placeholder="8d6"
-              className="w-20 bg-transparent text-right font-bold tabular-nums text-[#1E1B18] focus:outline-none"
+              className="w-20 bg-transparent text-right font-bold tabular-nums text-[var(--vtt-ivory)] focus:outline-none"
             />
           </label>
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-semibold text-[#5F5649]">
+          <label className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-semibold text-[var(--vtt-muted)]">
             <input
               type="checkbox"
               checked={halfOnSave}
               onChange={(e) => setHalfOnSave(e.target.checked)}
-              className="accent-[#5C161D]"
+              className="accent-[var(--vtt-brass)]"
             />
             Half on {spell.saveAbility ?? "DEX"} save
           </label>
           <button
             type="button"
             onClick={() => void handlePlaceTemplate()}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#2C2825] px-2.5 py-1 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#5C161D]"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--vtt-ivory)] hover:bg-[var(--fvtt-crimson)]"
           >
             <Crosshair className="h-3.5 w-3.5 text-[#D9A441]" />
             1. Target AoE
@@ -608,14 +608,14 @@ export default function SpellAoEResolver({
       </div>
 
       {statusMsg && (
-        <div className="rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-[10.5px] font-medium text-[#1E1B18]">
+        <div className="rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-[10.5px] font-medium text-[var(--vtt-ivory)]">
           {statusMsg}
         </div>
       )}
 
       {/* Steps 2–4 */}
       {session && session.targets.length > 0 && (
-        <div className="space-y-1.5 border-t border-[#C9BFA9] pt-2">
+        <div className="space-y-1.5 border-t border-[var(--vtt-border)] pt-2">
           {session.targets.map((row, idx) => {
             const isOwner = row.ownerPlayerId === playerId || isGm || transport === "local";
             const finalDmg =
@@ -630,9 +630,9 @@ export default function SpellAoEResolver({
             return (
               <div
                 key={row.tokenId}
-                className="flex flex-wrap items-center justify-between gap-1.5 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-[11px] tabular-nums"
+                className="flex flex-wrap items-center justify-between gap-1.5 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-[11px] tabular-nums"
               >
-                <span className="min-w-0 flex-1 truncate font-bold text-[#1E1B18]">
+                <span className="min-w-0 flex-1 truncate font-bold text-[var(--vtt-ivory)]">
                   {row.name}
                 </span>
                 <input
@@ -652,14 +652,14 @@ export default function SpellAoEResolver({
                   }}
                   aria-label={`${row.name} save bonus`}
                   title={`${session.saveAbility} save bonus`}
-                  className="w-9 rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] px-1 py-0.5 text-center text-[10.5px] font-bold text-[#5C161D]"
+                  className="w-9 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] px-1 py-0.5 text-center text-[10.5px] font-bold text-[var(--vtt-brass-hi)]"
                 />
                 {row.status === "pending" ? (
                   <button
                     type="button"
                     disabled={!isOwner}
                     onClick={() => void handleRollTargetSave(row)}
-                    className="cursor-pointer rounded-[2px] border border-[#5C161D] bg-[#5C161D] px-1.5 py-0.5 text-[10px] font-bold text-[#F9F7F2] hover:bg-[#8B1E2B] disabled:opacity-45"
+                    className="cursor-pointer rounded-[2px] border border-[var(--vtt-brass)] bg-[var(--fvtt-crimson)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--vtt-ivory)] hover:bg-[var(--fvtt-crimson-bright)] disabled:opacity-45"
                   >
                     Roll Save
                   </button>
@@ -680,8 +680,8 @@ export default function SpellAoEResolver({
                     className={[
                       "cursor-pointer rounded-[2px] border px-1.5 py-0.5 text-[10px] font-bold",
                       row.status === "saved"
-                        ? "border-[#2D5E2E] bg-[#2D5E2E] text-[#F9F7F2]"
-                        : "border-[#8B1E2B] bg-[#8B1E2B] text-[#F9F7F2]",
+                        ? "border-[var(--vtt-good)] bg-[var(--fvtt-forest)] text-[var(--vtt-ivory)]"
+                        : "border-[var(--vtt-bad)] bg-[var(--vtt-bad)] text-[var(--vtt-ivory)]",
                     ].join(" ")}
                   >
                     {row.status === "saved" ? "SAVE" : "FAIL"}
@@ -701,7 +701,7 @@ export default function SpellAoEResolver({
                       return { ...cur, targets };
                     });
                   }}
-                  className="rounded-[2px] border border-[#C9BFA9] bg-[#F9F7F2] px-1 py-0.5 text-[10px] font-semibold text-[#1E1B18]"
+                  className="rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] px-1 py-0.5 text-[10px] font-semibold text-[var(--vtt-ivory)]"
                 >
                   <option value="none">1×</option>
                   <option value="resist">½</option>
@@ -709,7 +709,7 @@ export default function SpellAoEResolver({
                   <option value="vulnerable">2×</option>
                 </select>
                 {finalDmg !== null && (
-                  <span className="w-8 text-right text-xs font-black text-[#5C161D]">
+                  <span className="w-8 text-right text-xs font-black text-[var(--vtt-brass-hi)]">
                     -{finalDmg}
                   </span>
                 )}
@@ -722,7 +722,7 @@ export default function SpellAoEResolver({
               <button
                 type="button"
                 onClick={() => void handleRequestSaves()}
-                className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#2C2825] py-1.5 text-[11px] font-bold text-[#D9A441] hover:bg-[#3A342F]"
+                className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] py-1.5 text-[11px] font-bold text-[#D9A441] hover:bg-[#2f3946]"
               >
                 <Send className="h-3.5 w-3.5" />
                 2. Ask Owners to Roll Saves
@@ -733,7 +733,7 @@ export default function SpellAoEResolver({
               <button
                 type="button"
                 onClick={() => void handleRollPendingNpcs()}
-                className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[#2C2825] bg-[#2C2825] py-1.5 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#3A342F]"
+                className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[var(--vtt-border-hi)] bg-[var(--vtt-surface-alt)] py-1.5 text-[10.5px] font-bold text-[var(--vtt-ivory)] hover:bg-[#2f3946]"
               >
                 <Dices className="h-3.5 w-3.5 text-[#D9A441]" />
                 Roll {pendingCount} Pending
@@ -745,7 +745,7 @@ export default function SpellAoEResolver({
               disabled={isRollingDmg}
               onClick={() => void handleRollCasterDamage()}
               className={[
-                "inline-flex cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#5C161D] py-1.5 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#8B1E2B] disabled:opacity-50",
+                "inline-flex cursor-pointer items-center justify-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--fvtt-crimson)] py-1.5 text-[10.5px] font-bold text-[var(--vtt-ivory)] hover:bg-[var(--fvtt-crimson-bright)] disabled:opacity-50",
                 session.phase === "place" || pendingCount === 0 ? "col-span-2" : "",
               ].join(" ")}
             >
@@ -759,7 +759,7 @@ export default function SpellAoEResolver({
               <button
                 type="button"
                 onClick={() => void handleApplyAll()}
-                className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-[#2D5E2E] bg-[#2D5E2E] py-1.5 text-xs font-bold text-[#F9F7F2] hover:bg-[#3A7A3B]"
+                className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-[var(--vtt-good)] bg-[var(--fvtt-forest)] py-1.5 text-xs font-bold text-[var(--vtt-ivory)] hover:bg-[#2f6849]"
               >
                 <Flame className="h-3.5 w-3.5" />
                 4. Apply Damage &amp; Play Spell VFX

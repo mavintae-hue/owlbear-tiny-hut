@@ -68,10 +68,10 @@ export default function RollLogPopup() {
 
   return (
     <div className="flex h-full w-full flex-col justify-end p-1.5 select-none">
-      <div className="flex max-h-full flex-col overflow-hidden rounded-[2px] border border-[#D9A441]/70 bg-[#120E0D]/96 text-[#F5ECD7] shadow-2xl">
-        {/* Compact Darkest Dungeon Grimoire Log Header */}
-        <div className="flex items-center justify-between border-b border-[#3E2F25] bg-[#1C1614] px-3 py-1.5">
-          <div className="flex items-center gap-1.5 font-display text-[11px] font-bold tracking-wider uppercase text-[#D9A441]">
+      <div className="flex max-h-full flex-col overflow-hidden rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-slate)]/96 text-[var(--vtt-ivory)] shadow-2xl">
+        {/* Compact VTT Roll Log Header */}
+        <div className="flex items-center justify-between border-b border-[var(--vtt-border)] bg-[var(--vtt-surface)] px-3 py-1.5">
+          <div className="flex items-center gap-1.5 font-display text-[11px] font-bold tracking-wider uppercase text-[var(--vtt-brass-hi)]">
             <ScrollText className="h-3.5 w-3.5" />
             <span>Roll Log</span>
           </div>
@@ -104,12 +104,12 @@ export default function RollLogPopup() {
               className={[
                 "rounded-[2px] border px-2.5 py-1.5 text-xs tabular-nums transition-colors duration-200",
                 roll.isSecret
-                  ? "border-[#9E1B1B]/80 bg-[#2A1416]/90"
+                  ? "border-[var(--vtt-bad)]/80 bg-[var(--fvtt-crimson-deep)]/90"
                   : roll.isNat20
-                  ? "border-[#D9A441] bg-[#2C2314]/90"
+                  ? "border-[var(--vtt-brass)] bg-[var(--vtt-brass)]/14"
                   : roll.isNat1
-                  ? "border-[#C82828] bg-[#9E1B1B]/30"
-                  : "border-[#3E2F25] bg-[#1C1614]/95",
+                  ? "border-[var(--vtt-bad)] bg-[var(--vtt-bad)]/20"
+                  : "border-[var(--vtt-border)] bg-[var(--vtt-surface)]/95",
               ].join(" ")}
             >
               <div className="flex items-center justify-between gap-2">

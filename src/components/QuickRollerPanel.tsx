@@ -75,12 +75,12 @@ export default function QuickRollerPanel({
 
   return (
     <section aria-label="Quick Multi-Dice Roller" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between pr-7">
         <div>
-          <h2 className="font-display text-base font-bold tracking-wide text-[#F5ECD7]">
+          <h2 className="font-display text-base font-bold tracking-wide text-[var(--vtt-ivory)]">
             Quick Mixed Pool
           </h2>
-          <p className="text-[11px] text-[#B5A48B]">
+          <p className="text-[11px] text-[var(--vtt-muted)]">
             Stack any mix of dice to throw together in one 3D roll.
           </p>
         </div>
@@ -88,14 +88,14 @@ export default function QuickRollerPanel({
           <button
             type="button"
             onClick={() => setShowSave((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] font-semibold text-[#D9A441] hover:border-[#D9A441]"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] px-2 py-1 text-[11px] font-semibold text-[var(--vtt-brass-hi)] hover:border-[var(--vtt-brass)]"
           >
             <BookmarkPlus className="h-3.5 w-3.5" />
-            <span>Save preset</span>
+            <span>Save</span>
           </button>
         )}
       </div>
-      <div className="dnd-rule" />
+      <div className="vtt-rule" />
 
       <div className="grid grid-cols-4 gap-2">
         {DIE_SIDES_LIST.map((sides) => {
@@ -106,19 +106,19 @@ export default function QuickRollerPanel({
               className={[
                 "relative flex flex-col items-center rounded-[2px] border p-2 transition-colors",
                 count > 0
-                  ? "border-[#D9A441] bg-[#9E1B1B]/25"
-                  : "border-[#3E2F25] bg-[#1C1614] hover:border-[#6B523E]",
+                  ? "border-[var(--vtt-brass)] bg-[var(--fvtt-crimson)]/45"
+                  : "border-[var(--vtt-border)] bg-[var(--vtt-surface)] hover:border-[var(--vtt-border-hi)]",
               ].join(" ")}
             >
               <button
                 type="button"
                 onClick={() => adjustDie(sides, 1)}
-                className="flex w-full flex-col items-center py-1"
+                className="flex w-full cursor-pointer flex-col items-center py-1"
               >
-                <span className="text-sm font-black tracking-tight text-[#F5ECD7]">
+                <span className="text-sm font-black tracking-tight tabular-nums text-[var(--vtt-ivory)]">
                   {`d${sides}`}
                 </span>
-                <span className="text-[10px] text-[#B5A48B]">
+                <span className="text-[10px] tabular-nums text-[var(--vtt-muted)]">
                   {count > 0 ? `×${count}` : "Tap +1"}
                 </span>
               </button>
@@ -128,7 +128,7 @@ export default function QuickRollerPanel({
                   type="button"
                   onClick={() => adjustDie(sides, -1)}
                   aria-label={`Remove one d${sides}`}
-                  className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-[2px] bg-[#120E0D] text-[#B5A48B] ring-1 ring-[#3E2F25] hover:text-[#C82828]"
+                  className="absolute right-1 top-1 flex h-4 w-4 cursor-pointer items-center justify-center rounded-[2px] bg-[var(--vtt-slate)] text-[var(--vtt-muted)] ring-1 ring-[var(--vtt-border)] hover:text-[#fca5a5]"
                 >
                   <Minus className="h-2.5 w-2.5" />
                 </button>
@@ -137,14 +137,16 @@ export default function QuickRollerPanel({
           );
         })}
 
-        <div className="flex flex-col items-center justify-center rounded-[2px] border border-[#3E2F25] bg-[#1C1614] p-2">
-          <span className="text-[10px] font-semibold text-[#B5A48B]">Modifier</span>
+        <div className="flex flex-col items-center justify-center rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] p-2">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--vtt-muted)]">
+            Mod
+          </span>
           <input
             type="number"
             value={flatMod}
             onChange={(e) => setFlatMod(parseInt(e.target.value, 10) || 0)}
             aria-label="Flat modifier"
-            className="mt-0.5 w-full rounded bg-[#120E0D] py-1 text-center text-sm font-bold tabular-nums text-[#D9A441] focus:outline-none"
+            className="mt-0.5 w-full rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] py-1 text-center text-sm font-bold tabular-nums text-[var(--vtt-brass-hi)] focus:border-[var(--vtt-brass)] focus:outline-none"
           />
         </div>
       </div>
@@ -195,24 +197,24 @@ export default function QuickRollerPanel({
         </form>
       )}
 
-      <div className="flex min-h-[48px] flex-wrap items-center justify-center gap-1.5 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] p-3">
+      <div className="flex min-h-[48px] flex-wrap items-center justify-center gap-1.5 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] p-3">
         {totalDice === 0 ? (
-          <span className="inline-flex items-center gap-1.5 text-xs text-[#B5A48B]">
-            <Dices className="h-4 w-4 text-[#D9A441]/70" />
+          <span className="inline-flex items-center gap-1.5 text-xs text-[var(--vtt-muted)]">
+            <Dices className="h-4 w-4 text-[var(--vtt-brass)]" />
             Select any combination of dice above
           </span>
         ) : (
           <>
             {activeEntries.map((sides, i) => (
               <React.Fragment key={sides}>
-                {i > 0 && <span className="text-xs font-bold text-[#B5A48B]">+</span>}
-                <span className="rounded-[2px] bg-[#D9A441]/18 px-2 py-0.5 text-sm font-bold tabular-nums text-[#D9A441]">
+                {i > 0 && <span className="text-xs font-bold text-[var(--vtt-muted)]">+</span>}
+                <span className="rounded-[2px] border border-[var(--vtt-brass)]/40 bg-[var(--vtt-brass)]/15 px-2 py-0.5 text-sm font-bold tabular-nums text-[var(--vtt-brass-hi)]">
                   {`${counts[sides]}d${sides}`}
                 </span>
               </React.Fragment>
             ))}
             {flatMod !== 0 && (
-              <span className="rounded-[2px] bg-white/10 px-2 py-0.5 text-sm font-bold tabular-nums text-[#F5ECD7]">
+              <span className="rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] px-2 py-0.5 text-sm font-bold tabular-nums text-[var(--vtt-ivory)]">
                 {formatSigned(flatMod)}
               </span>
             )}
@@ -224,7 +226,7 @@ export default function QuickRollerPanel({
         <button
           type="button"
           onClick={handleReset}
-          className="inline-flex items-center justify-center gap-1.5 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-3.5 py-2.5 text-xs font-bold text-[#B5A48B] hover:text-[#F5ECD7]"
+          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] px-3.5 py-2.5 text-xs font-bold text-[var(--vtt-muted)] hover:border-[var(--vtt-border-hi)] hover:text-[var(--vtt-ivory)]"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>Reset</span>
@@ -233,9 +235,9 @@ export default function QuickRollerPanel({
           type="button"
           disabled={totalDice === 0}
           onClick={() => onRollQuick(counts, flatMod, d20Mode)}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[2px] border border-[#D9A441]/60 bg-gradient-to-b from-[#9E1B1B] to-[#6E1212] px-4 py-2.5 text-xs font-black text-[#F5ECD7] transition-colors hover:brightness-110 disabled:opacity-40"
+          className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-gradient-to-b from-[var(--fvtt-crimson-bright)] to-[var(--fvtt-crimson-deep)] px-4 py-2.5 text-xs font-black text-[var(--vtt-ivory)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <Play className="h-3.5 w-3.5 fill-current text-[#D9A441]" />
+          <Play className="h-3.5 w-3.5 fill-current text-[var(--vtt-brass-hi)]" />
           <span>
             Roll Pool ({totalDice} {totalDice === 1 ? "die" : "dice"})
           </span>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Eye,
   EyeOff,
@@ -48,6 +48,13 @@ export default function PartyPanel({
   const [newMaxHp, setNewMaxHp] = useState(32);
   const [newAc, setNewAc] = useState(15);
   const [newIsEnemy, setNewIsEnemy] = useState(false);
+  const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
+    };
+  }, []);
 
   const visibleList = vitalsList.filter((v) => isGm || !v.hiddenFromPlayers);
   const heroes = visibleList.filter((v) => !v.isEnemy);
@@ -58,7 +65,8 @@ export default function PartyPanel({
     const result = await onLinkSelectedToken(asEnemy);
     if (result) {
       setStatusMsg(result);
-      setTimeout(() => setStatusMsg(null), 4000);
+      if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
+      statusTimerRef.current = setTimeout(() => setStatusMsg(null), 4000);
     }
   };
 
@@ -89,10 +97,10 @@ export default function PartyPanel({
         className={[
           "fvtt-card flex flex-col gap-2 rounded-[2px] p-2.5 transition-colors",
           isMine
-            ? "border-[#B89F6B] ring-1 ring-[#B89F6B]/60"
+            ? "border-[var(--vtt-brass)] ring-1 ring-[var(--vtt-brass)]/40"
             : v.isEnemy
-            ? "border-[#8B1E2B]/75"
-            : "border-[#C9BFA9]",
+            ? "border-[var(--vtt-bad)]/65"
+            : "border-[var(--vtt-border)]",
         ].join(" ")}
       >
         <div className="flex items-center justify-between gap-2">
@@ -102,10 +110,10 @@ export default function PartyPanel({
               <img
                 src={v.imageUrl}
                 alt=""
-                className="h-9 w-9 shrink-0 rounded-[2px] border border-[#B89F6B] bg-[#2C2825] object-cover object-top"
+                className="h-9 w-9 shrink-0 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] object-cover object-top"
               />
             ) : (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border border-[#B89F6B] bg-[#2C2825] font-display text-xs font-bold text-[#B89F6B]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] font-display text-xs font-bold text-[var(--vtt-brass)]">
                 {v.isEnemy ? (
                   <Skull className="h-4 w-4 text-[#C82828]" />
                 ) : (
@@ -115,31 +123,31 @@ export default function PartyPanel({
             )}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h3 className="truncate text-sm font-bold text-[#1E1B18]">{v.name}</h3>
+                <h3 className="truncate text-sm font-bold text-[var(--vtt-ivory)]">{v.name}</h3>
                 {v.hp <= 0 && (
-                  <span className="animate-pulse motion-reduce:animate-none rounded-[2px] bg-[#8B1E2B] px-1.5 py-0.5 text-[9.5px] font-black tracking-wide text-[#F9F7F2]">
+                  <span className="animate-pulse motion-reduce:animate-none rounded-[2px] bg-[var(--vtt-bad)] px-1.5 py-0.5 text-[9.5px] font-black tracking-wide text-white">
                     DOWNED
                   </span>
                 )}
                 {isMine && (
-                  <span className="rounded-[2px] border border-[#B89F6B] bg-[#2C2825] px-1.5 py-0.5 text-[9.5px] font-bold uppercase text-[#D8C5A0]">
+                  <span className="rounded-[2px] border border-[var(--vtt-brass)]/60 bg-[var(--vtt-brass)]/15 px-1.5 py-0.5 text-[9.5px] font-bold uppercase text-[var(--vtt-brass-hi)]">
                     You
                   </span>
                 )}
                 {v.hiddenFromPlayers && isGm && (
-                  <span className="rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-1.5 py-0.5 text-[9.5px] font-bold uppercase text-[#5F5649]">
+                  <span className="rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-1.5 py-0.5 text-[9.5px] font-bold uppercase text-[var(--vtt-muted)]">
                     Hidden
                   </span>
                 )}
               </div>
-              <p className="text-[11px] tabular-nums text-[#5F5649]">
+              <p className="text-[11px] tabular-nums text-[var(--vtt-muted)]">
                 {hideEnemyDetails ? (
-                  <strong className="text-[#5C161D]">{getEnemyHpStatus(v.hp, v.maxHp)}</strong>
+                  <strong className="text-[#fca5a5]">{getEnemyHpStatus(v.hp, v.maxHp)}</strong>
                 ) : (
                   <>
-                    HP <strong className="text-[#1E1B18]">{v.hp}</strong>/{v.maxHp}
+                    HP <strong className="text-[var(--vtt-ivory)]">{v.hp}</strong>/{v.maxHp}
                     {v.tempHp > 0 && (
-                      <span className="ml-1.5 font-bold text-[#8A6D3B]">+{v.tempHp} Temp</span>
+                      <span className="ml-1.5 font-bold text-[var(--vtt-brass-hi)]">+{v.tempHp} Temp</span>
                     )}
                   </>
                 )}
@@ -152,9 +160,9 @@ export default function PartyPanel({
               (canEdit ? (
                 <label
                   title="Armor Class (synced with Stat Bubbles)"
-                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#2C2825] px-1.5 py-1 text-xs font-bold tabular-nums text-[#F9F7F2] focus-within:ring-1 focus-within:ring-[#5C161D]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] px-1.5 py-1 text-xs font-bold tabular-nums text-[var(--vtt-ivory)] focus-within:ring-1 focus-within:ring-[#5C161D]"
                 >
-                  <Shield className="h-3 w-3 text-[#B89F6B]" />
+                  <Shield className="h-3 w-3 text-[var(--vtt-brass)]" />
                   <input
                     type="number"
                     min={0}
@@ -173,9 +181,9 @@ export default function PartyPanel({
               ) : (
                 <span
                   title="Armor Class"
-                  className="inline-flex items-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#2C2825] px-2 py-1 text-xs font-bold tabular-nums text-[#F9F7F2]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] px-2 py-1 text-xs font-bold tabular-nums text-[var(--vtt-ivory)]"
                 >
-                  <Shield className="h-3 w-3 text-[#B89F6B]" />
+                  <Shield className="h-3 w-3 text-[var(--vtt-brass)]" />
                   <span>{v.ac}</span>
                 </span>
               ))}
@@ -191,10 +199,10 @@ export default function PartyPanel({
                 onClick={() =>
                   onUpdateVitals({ ...v, hiddenFromPlayers: !v.hiddenFromPlayers })
                 }
-                className="cursor-pointer rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] p-1 text-[#5F5649] hover:border-[#5C161D] hover:text-[#1E1B18]"
+                className="cursor-pointer rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] p-1 text-[var(--vtt-muted)] hover:border-[var(--vtt-brass)] hover:text-[var(--vtt-ivory)]"
               >
                 {v.hiddenFromPlayers ? (
-                  <EyeOff className="h-3.5 w-3.5 text-[#5C161D]" />
+                  <EyeOff className="h-3.5 w-3.5 text-[var(--vtt-brass-hi)]" />
                 ) : (
                   <Eye className="h-3.5 w-3.5" />
                 )}
@@ -206,7 +214,7 @@ export default function PartyPanel({
                 type="button"
                 title="Unlink token from Party tracker"
                 onClick={() => onUnlinkToken(v.tokenId)}
-                className="cursor-pointer rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] p-1 text-[#5F5649] hover:border-[#8B1E2B] hover:text-[#8B1E2B]"
+                className="cursor-pointer rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] p-1 text-[var(--vtt-muted)] hover:border-[var(--vtt-bad)] hover:text-[#fca5a5]"
               >
                 <Unlink className="h-3.5 w-3.5" />
               </button>
@@ -222,7 +230,7 @@ export default function PartyPanel({
           aria-valuemin={0}
           aria-valuemax={hideEnemyDetails ? undefined : v.maxHp}
           aria-valuetext={hideEnemyDetails ? getEnemyHpStatus(v.hp, v.maxHp) : `${v.hp}/${v.maxHp}`}
-          className="relative h-2.5 w-full overflow-hidden rounded-[2px] border border-[#1A1816] bg-[#2C2825]"
+          className="relative h-2.5 w-full overflow-hidden rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface-alt)]"
         >
           <div
             className="h-full transition-all duration-300"
@@ -247,7 +255,7 @@ export default function PartyPanel({
             <button
               type="button"
               onClick={() => onUpdateVitals(applyDamageWithTempHp(v, delta).next)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#8B1E2B] bg-[#5C161D] px-2 py-1 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#8B1E2B]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-bad)] bg-[var(--fvtt-crimson)] px-2 py-1 text-[10.5px] font-bold text-[var(--vtt-ivory)] hover:bg-[var(--fvtt-crimson-bright)]"
             >
               <Minus className="h-3 w-3" />
               <span>Dmg</span>
@@ -264,19 +272,19 @@ export default function PartyPanel({
                 }))
               }
               aria-label={`HP delta for ${v.name}`}
-              className="w-11 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] py-1 text-center text-xs font-bold tabular-nums text-[#1E1B18] focus:border-[#5C161D] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              className="w-11 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] py-1 text-center text-xs font-bold tabular-nums text-[var(--vtt-ivory)] focus:border-[var(--vtt-brass)] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
 
             <button
               type="button"
               onClick={() => onUpdateVitals(applyHealing(v, delta))}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#2D5E2E] bg-[#2D5E2E] px-2 py-1 text-[10.5px] font-bold text-[#F9F7F2] hover:bg-[#3A7A3B]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-good)] bg-[var(--fvtt-forest)] px-2 py-1 text-[10.5px] font-bold text-[var(--vtt-ivory)] hover:bg-[#2f6849]"
             >
               <Plus className="h-3 w-3" />
               <span>Heal</span>
             </button>
 
-            <label className="ml-auto inline-flex items-center gap-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-1.5 py-1 text-[10.5px] font-bold text-[#8A6D3B] focus-within:border-[#5C161D]">
+            <label className="ml-auto inline-flex items-center gap-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-1.5 py-1 text-[10.5px] font-bold text-[var(--vtt-brass-hi)] focus-within:border-[var(--vtt-brass)]">
               <Sparkles className="h-3 w-3" />
               <span>Tmp</span>
               <input
@@ -289,12 +297,12 @@ export default function PartyPanel({
                     tempHp: Math.max(0, parseInt(e.target.value, 10) || 0),
                   })
                 }
-                className="w-8 bg-transparent text-right font-bold tabular-nums text-[#1E1B18] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                className="w-8 bg-transparent text-right font-bold tabular-nums text-[var(--vtt-ivory)] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
             </label>
 
-            <label className="inline-flex items-center gap-1 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-1.5 py-1 text-[10.5px] font-bold text-[#5F5649] focus-within:border-[#5C161D]">
-              <Heart className="h-2.5 w-2.5 text-[#5C161D]" />
+            <label className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-1.5 py-1 text-[10.5px] font-bold text-[var(--vtt-muted)] focus-within:border-[var(--vtt-brass)]">
+              <Heart className="h-2.5 w-2.5 text-[var(--vtt-brass-hi)]" />
               <span>Max</span>
               <input
                 type="number"
@@ -308,18 +316,18 @@ export default function PartyPanel({
                     hp: Math.min(v.hp, nextMax),
                   });
                 }}
-                className="w-8 bg-transparent text-right font-bold tabular-nums text-[#1E1B18] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                className="w-8 bg-transparent text-right font-bold tabular-nums text-[var(--vtt-ivory)] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
             </label>
           </div>
         )}
 
         {!isMine && !v.isEnemy && (
-          <div className="flex items-center justify-end border-t border-[#E4DDD0] pt-1.5">
+          <div className="flex items-center justify-end border-t border-[var(--vtt-border)] pt-1.5">
             <button
               type="button"
               onClick={() => onBindAsMyToken(v.tokenId)}
-              className="cursor-pointer rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-0.5 text-[10.5px] font-bold text-[#5F5649] hover:border-[#5C161D] hover:text-[#5C161D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5C161D]"
+              className="cursor-pointer rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--vtt-muted)] hover:border-[var(--vtt-brass)] hover:text-[var(--vtt-brass-hi)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vtt-brass)]"
             >
               Link to my Sheet
             </button>
@@ -332,15 +340,15 @@ export default function PartyPanel({
   return (
     <section
       aria-label="Party Vitals and Token Linker"
-      className="fvtt-sheet-bg flex flex-col overflow-hidden rounded-[2px] border border-[#B89F6B]/70 shadow-xl"
+      className="fvtt-panel flex flex-col overflow-hidden rounded-[2px]"
     >
-      {/* Crimson Header */}
-      <header className="fvtt-header-bg flex items-start justify-between gap-2 px-3.5 py-3 text-[#F9F7F2]">
+      {/* Unified Slate/Brass Header */}
+      <header className="vtt-header-slate flex items-start justify-between gap-2 px-3.5 py-3 text-[var(--vtt-ivory)]">
         <div className="min-w-0">
-          <h2 className="font-display text-base font-bold tracking-wide text-[#F9F7F2]">
+          <h2 className="font-display text-base font-bold tracking-wide text-[var(--vtt-ivory)]">
             Party Vitals
           </h2>
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#D8C5A0]">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--vtt-brass)]">
             Stat Bubbles &amp; Pretty Sordid Sync
           </p>
         </div>
@@ -351,7 +359,7 @@ export default function PartyPanel({
               <button
                 type="button"
                 onClick={() => void handleLinkClick(false)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#1A1816]/90 px-2 py-1 text-[10.5px] font-bold uppercase tracking-wide text-[#F9F7F2] hover:bg-[#B89F6B] hover:text-[#1A1816]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-slate)]/90 px-2 py-1 text-[10.5px] font-bold uppercase tracking-wide text-[var(--vtt-ivory)] hover:bg-[var(--vtt-brass)] hover:text-[var(--vtt-slate)]"
               >
                 <Link2 className="h-3 w-3" />
                 <span>Hero</span>
@@ -360,7 +368,7 @@ export default function PartyPanel({
                 <button
                   type="button"
                   onClick={() => void handleLinkClick(true)}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#C82828] bg-[#2C090D] px-2 py-1 text-[10.5px] font-bold uppercase tracking-wide text-[#FCA5A5] hover:bg-[#8B1E2B] hover:text-white"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#C82828] bg-[#2C090D] px-2 py-1 text-[10.5px] font-bold uppercase tracking-wide text-[#FCA5A5] hover:bg-[var(--fvtt-crimson-bright)] hover:text-white"
                 >
                   <Skull className="h-3 w-3" />
                   <span>Enemy</span>
@@ -371,7 +379,7 @@ export default function PartyPanel({
             <button
               type="button"
               onClick={() => setShowAddForm((v) => !v)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#B89F6B] bg-[#B89F6B] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-[#1A1816] hover:bg-[#D8C5A0]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-brass)] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-[var(--vtt-slate)] hover:bg-[#D8C5A0]"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Add</span>
@@ -382,7 +390,7 @@ export default function PartyPanel({
 
       <div className="flex flex-col gap-2.5 p-2.5">
         {statusMsg && (
-          <div className="rounded-[2px] border border-[#B89F6B] bg-[#F9F7F2] px-2.5 py-1.5 text-xs font-semibold text-[#1E1B18]">
+          <div className="rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--vtt-ivory)]">
             {statusMsg}
           </div>
         )}
@@ -390,7 +398,7 @@ export default function PartyPanel({
         {showAddForm && (
           <form
             onSubmit={handleAddLocal}
-            className="fvtt-card grid grid-cols-2 gap-2 rounded-[2px] border-[#B89F6B] p-2.5"
+            className="fvtt-card grid grid-cols-2 gap-2 rounded-[2px] border-[var(--vtt-brass)]/70 p-2.5"
           >
             <input
               type="text"
@@ -398,40 +406,40 @@ export default function PartyPanel({
               placeholder="Character name"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              className="col-span-2 rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2.5 py-1.5 text-xs text-[#1E1B18] placeholder:text-[#8C8170] focus:border-[#5C161D] focus:outline-none"
+              className="col-span-2 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2.5 py-1.5 text-xs text-[var(--vtt-ivory)] placeholder:text-[var(--vtt-subtle)] focus:border-[var(--vtt-brass)] focus:outline-none"
             />
-            <label className="flex items-center justify-between rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-xs font-semibold text-[#5F5649]">
+            <label className="flex items-center justify-between rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-xs font-semibold text-[var(--vtt-muted)]">
               <span>Max HP</span>
               <input
                 type="number"
                 min={1}
                 value={newMaxHp}
                 onChange={(e) => setNewMaxHp(parseInt(e.target.value, 10) || 1)}
-                className="w-12 bg-transparent text-right font-bold tabular-nums text-[#1E1B18] focus:outline-none"
+                className="w-12 bg-transparent text-right font-bold tabular-nums text-[var(--vtt-ivory)] focus:outline-none"
               />
             </label>
-            <label className="flex items-center justify-between rounded-[2px] border border-[#C9BFA9] bg-[#EFEADE] px-2 py-1 text-xs font-semibold text-[#5F5649]">
+            <label className="flex items-center justify-between rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-xs font-semibold text-[var(--vtt-muted)]">
               <span>AC</span>
               <input
                 type="number"
                 min={0}
                 value={newAc}
                 onChange={(e) => setNewAc(parseInt(e.target.value, 10) || 0)}
-                className="w-12 bg-transparent text-right font-bold tabular-nums text-[#5C161D] focus:outline-none"
+                className="w-12 bg-transparent text-right font-bold tabular-nums text-[var(--vtt-brass-hi)] focus:outline-none"
               />
             </label>
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-[#5F5649]">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--vtt-muted)]">
               <input
                 type="checkbox"
                 checked={newIsEnemy}
                 onChange={(e) => setNewIsEnemy(e.target.checked)}
-                className="accent-[#5C161D]"
+                className="accent-[var(--vtt-brass)]"
               />
               <span>Mark as Enemy</span>
             </label>
             <button
               type="submit"
-              className="cursor-pointer rounded-[2px] bg-[#5C161D] py-1.5 text-xs font-bold uppercase tracking-wide text-[#F9F7F2] hover:bg-[#8B1E2B]"
+              className="cursor-pointer rounded-[2px] bg-[var(--fvtt-crimson)] py-1.5 text-xs font-bold uppercase tracking-wide text-[var(--vtt-ivory)] hover:bg-[var(--fvtt-crimson-bright)]"
             >
               Add Member
             </button>
@@ -439,10 +447,10 @@ export default function PartyPanel({
         )}
 
         {visibleList.length === 0 ? (
-          <div className="fvtt-card flex flex-col items-center gap-2 rounded-[2px] border-dashed border-[#B89F6B] px-4 py-8 text-center">
-            <Users className="h-7 w-7 text-[#5C161D]" />
-            <p className="font-display text-sm font-bold text-[#1E1B18]">No linked tokens yet</p>
-            <p className="max-w-xs text-xs text-[#5F5649]">
+          <div className="fvtt-card flex flex-col items-center gap-2 rounded-[2px] border-dashed border-[var(--vtt-brass)]/70 px-4 py-8 text-center">
+            <Users className="h-7 w-7 text-[var(--vtt-brass-hi)]" />
+            <p className="font-display text-sm font-bold text-[var(--vtt-ivory)]">No linked tokens yet</p>
+            <p className="max-w-xs text-xs text-[var(--vtt-muted)]">
               {transport === "owlbear"
                 ? "Add HP & AC to any token with Stat Bubbles for D&D — Tiny Hut auto-syncs it and matches your Character Sheet by name."
                 : "Add a party member above to preview live HP, Temp HP, and AC."}
@@ -452,7 +460,7 @@ export default function PartyPanel({
           <div className="flex flex-col gap-3">
             {heroes.length > 0 && (
               <div className="flex flex-col gap-2">
-                <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#5F5649]">
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[var(--vtt-muted)]">
                   Party ({heroes.length})
                 </p>
                 {heroes.map(renderCard)}
@@ -461,7 +469,7 @@ export default function PartyPanel({
 
             {enemies.length > 0 && (
               <div className="flex flex-col gap-2">
-                <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#8B1E2B]">
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#fca5a5]">
                   Enemies ({enemies.length})
                 </p>
                 {enemies.map(renderCard)}

@@ -153,8 +153,26 @@ export default function TinyHutApp() {
   const overlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const downedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fallbackRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const vfxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const quickTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const quickCloseBtnRef = useRef<HTMLButtonElement | null>(null);
   const settingsRef = useRef<UserSettings>(settings);
   const characterRef = useRef<ParsedCharacter | null>(character);
+
+  // Close Quick Roll drawer on Escape and restore focus to trigger
+  useEffect(() => {
+    if (!quickOpen) return;
+    quickCloseBtnRef.current?.focus();
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        setQuickOpen(false);
+        quickTriggerRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [quickOpen]);
 
   useEffect(() => {
     settingsRef.current = settings;
@@ -436,6 +454,7 @@ export default function TinyHutApp() {
       if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
       if (downedTimerRef.current) clearTimeout(downedTimerRef.current);
       if (fallbackRevealTimerRef.current) clearTimeout(fallbackRevealTimerRef.current);
+      if (vfxTimerRef.current) clearTimeout(vfxTimerRef.current);
       unsubSceneItems?.();
       unsubCombatBc?.();
       unsubCombatMeta?.();
@@ -946,7 +965,7 @@ export default function TinyHutApp() {
   ].filter(Boolean).length;
 
   return (
-    <div className="dnd-shell-bg min-h-screen pb-16 text-[#F5ECD7]">
+    <div className="vtt-shell-bg min-h-screen pb-20 text-[var(--vtt-ivory)]">
       {identity.transport === "local" && standaloneOverlay && (
         <DiceArenaView
           payload={standaloneOverlay}
@@ -971,11 +990,11 @@ export default function TinyHutApp() {
         <CombatCutInOverlay onCompleteLocal={() => setStandaloneCeremony(false)} />
       )}
 
-      {/* Sticky D&D Crimson-Gold Grimoire Header */}
-      <header className="sticky top-0 z-20 border-b border-[#3E2F25] bg-[#120E0D]/95 backdrop-blur">
-        <div className="h-[3px] w-full bg-gradient-to-r from-[#9E1B1B] via-[#D9A441] to-[#9E1B1B]" />
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
-          <div className="flex items-center gap-2">
+      {/* Sticky Owlbear + Foundry VTT Header */}
+      <header className="sticky top-0 z-20 border-b border-[var(--vtt-border)] bg-[var(--vtt-slate)]/95 backdrop-blur-md">
+        <div className="h-[2px] w-full bg-gradient-to-r from-[var(--fvtt-crimson-bright)] via-[var(--vtt-brass)] to-[var(--fvtt-crimson-bright)]" />
+        <div className="safe-px mx-auto flex max-w-5xl items-center justify-between gap-2 py-2.5 sm:px-5">
+          <div className="flex items-center gap-2.5">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 64 64"
@@ -985,53 +1004,68 @@ export default function TinyHutApp() {
             >
               <polygon
                 points="32,4 58,19 58,45 32,60 6,45 6,19"
-                stroke="#D9A441"
+                stroke="#c8a25a"
                 strokeWidth="3.8"
                 strokeLinejoin="round"
               />
               <polygon
                 points="32,14 48,42 16,42"
-                stroke="#C82828"
+                stroke="#922833"
                 strokeWidth="3"
                 strokeLinejoin="round"
               />
             </svg>
             <div className="leading-tight">
-              <h1 className="font-display text-sm font-bold tracking-wider text-[#F5ECD7]">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--vtt-brass)]">
+                Owlbear · Foundry VTT
+              </p>
+              <h1 className="font-display text-sm font-bold tracking-wide text-[var(--vtt-ivory)]">
                 Evil DM&apos;s Tiny Hut
               </h1>
-              <div className="flex items-center gap-1.5 text-[11px] text-[#B5A48B]">
-                <Radio
-                  className={[
-                    "h-3 w-3",
-                    identity.transport === "owlbear" ? "text-[#4ADE80]" : "text-[#D9A441]",
-                  ].join(" ")}
-                />
-                <span>
-                  {identity.transport === "owlbear"
-                    ? `OBR Live · ${identity.role}`
-                    : "Local Preview"}
-                </span>
-              </div>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5">
-            {/* Ornate Heroic Inspiration Emblem Button in Header */}
+            <span
+              className="hidden items-center gap-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-surface)] px-2 py-1 text-[10.5px] font-semibold text-[var(--vtt-muted)] sm:inline-flex"
+              title={
+                identity.transport === "owlbear"
+                  ? "Connected to Owlbear Rodeo SDK"
+                  : "Running in standalone preview mode"
+              }
+            >
+              <Radio
+                className="h-3 w-3"
+                style={{
+                  color:
+                    identity.transport === "owlbear"
+                      ? "var(--vtt-good)"
+                      : "var(--vtt-warn)",
+                }}
+              />
+              <span>
+                {identity.transport === "owlbear"
+                  ? `OBR Live · ${identity.role}`
+                  : "Standalone"}
+              </span>
+            </span>
+
+            {/* Heroic Inspiration Emblem */}
             <button
               type="button"
               onClick={() => handleToggleBuff("inspiration")}
               aria-label="Toggle Heroic Inspiration"
+              aria-pressed={settings.buffs.inspiration}
               title={
                 settings.buffs.inspiration
                   ? "Heroic Inspiration Active (click to spend)"
                   : "Grant Heroic Inspiration"
               }
               className={[
-                "inline-flex items-center justify-center rounded-full border p-1 transition-all",
+                "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[2px] border transition-colors",
                 settings.buffs.inspiration
-                  ? "border-[#FACC15] bg-[#D9A441]/25 shadow-sm"
-                  : "border-[#3E2F25] bg-[#1C1614] hover:border-[#D9A441]/60",
+                  ? "border-[var(--vtt-brass-hi)] bg-[var(--vtt-brass)]/20 shadow-sm"
+                  : "border-[var(--vtt-border)] bg-[var(--vtt-surface)] hover:border-[var(--vtt-brass)]/70",
               ].join(" ")}
             >
               <InspirationIcon active={settings.buffs.inspiration} className="h-5 w-5" />
@@ -1041,22 +1075,23 @@ export default function TinyHutApp() {
               <button
                 type="button"
                 onClick={() => handleUpdateSettings({ secretMode: !settings.secretMode })}
+                aria-pressed={settings.secretMode}
                 title="Toggle GM Secret Roll (rolls privately on your screen only)"
                 className={[
-                  "inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1 text-[11px] font-bold transition-colors",
+                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[2px] border px-2.5 text-[11px] font-bold transition-colors",
                   settings.secretMode
-                    ? "border-[#9E1B1B] bg-[#2A1416] text-[#FCA5A5]"
-                    : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:border-[#D9A441]/50 hover:text-[#F5ECD7]",
+                    ? "border-[var(--vtt-bad)] bg-[var(--fvtt-crimson-deep)] text-[#fca5a5]"
+                    : "border-[var(--vtt-border)] bg-[var(--vtt-surface)] text-[var(--vtt-muted)] hover:border-[var(--vtt-brass)]/60 hover:text-[var(--vtt-ivory)]",
                 ].join(" ")}
               >
                 {settings.secretMode ? (
                   <>
-                    <EyeOff className="h-3.5 w-3.5 text-[#FCA5A5]" />
+                    <EyeOff className="h-3.5 w-3.5 text-[#fca5a5]" />
                     <span>Secret</span>
                   </>
                 ) : (
                   <>
-                    <Eye className="h-3.5 w-3.5 text-[#D9A441]" />
+                    <Eye className="h-3.5 w-3.5 text-[var(--vtt-brass)]" />
                     <span>Public</span>
                   </>
                 )}
@@ -1065,10 +1100,22 @@ export default function TinyHutApp() {
           </div>
         </div>
 
-        {/* Clean 4-Tab Bar (Quick Roll is now a sleek floating icon!) */}
+        {/* Accessible 4-Tab Bar (OBR Popover Navigation) */}
         <nav
+          role="tablist"
           aria-label="Sections"
-          className="mx-auto grid max-w-5xl grid-cols-4 border-t border-[#3E2F25] lg:hidden"
+          onKeyDown={(e) => {
+            const order: TabId[] = ["presets", "sheet", "party", "log"];
+            const idx = order.indexOf(activeTab);
+            if (e.key === "ArrowRight") {
+              e.preventDefault();
+              setActiveTab(order[(idx + 1) % order.length]);
+            } else if (e.key === "ArrowLeft") {
+              e.preventDefault();
+              setActiveTab(order[(idx - 1 + order.length) % order.length]);
+            }
+          }}
+          className="mx-auto grid max-w-5xl grid-cols-4 border-t border-[var(--vtt-border)] lg:hidden"
         >
           {(
             [
@@ -1077,54 +1124,63 @@ export default function TinyHutApp() {
               ["party", "Party", Users],
               ["log", "Log", ScrollText],
             ] as const
-          ).map(([id, label, Icon]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveTab(id)}
-              className={[
-                "flex items-center justify-center gap-1.5 py-2 text-[11px] font-bold transition-colors",
-                activeTab === id
-                  ? "border-b-2 border-[#D9A441] bg-[#9E1B1B]/20 text-[#F5ECD7]"
-                  : "text-[#B5A48B] hover:text-[#F5ECD7]",
-              ].join(" ")}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{label}</span>
-            </button>
-          ))}
+          ).map(([id, label, Icon]) => {
+            const selected = activeTab === id;
+            return (
+              <button
+                key={id}
+                role="tab"
+                type="button"
+                aria-selected={selected}
+                onClick={() => setActiveTab(id)}
+                className={[
+                  "flex cursor-pointer items-center justify-center gap-1.5 border-b-2 py-2.5 text-[11px] font-bold uppercase tracking-wider transition-colors",
+                  selected
+                    ? "border-[var(--vtt-brass)] bg-[var(--vtt-surface)] text-[var(--vtt-ivory)]"
+                    : "border-transparent text-[var(--vtt-muted)] hover:bg-[var(--vtt-slate-elev)] hover:text-[var(--vtt-ivory)]",
+                ].join(" ")}
+              >
+                <Icon
+                  className="h-3.5 w-3.5"
+                  style={{ color: selected ? "var(--vtt-brass-hi)" : undefined }}
+                />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </nav>
       </header>
 
       {/* Rolling Suspense Banner */}
       {rollingNow && (
-        <div className="mx-auto mt-2.5 max-w-5xl px-3 sm:px-5">
-          <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[#B89F6B] bg-[#5C161D]/45 px-3 py-2 text-xs">
+        <div className="safe-px mx-auto mt-2.5 max-w-5xl sm:px-5">
+          <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--fvtt-crimson-deep)]/90 px-3 py-2 text-xs">
             <div className="flex items-center gap-2">
-              <Dices className="h-4 w-4 animate-spin motion-reduce:animate-none text-[#D9A441]" />
-              <span className="font-bold text-[#F5ECD7]">
+              <Dices className="h-4 w-4 animate-spin motion-reduce:animate-none text-[var(--vtt-brass-hi)]" />
+              <span className="font-bold text-[var(--vtt-ivory)]">
                 {rollingNow.playerName} is rolling {rollingNow.actionName}…
               </span>
             </div>
-            <span className="text-[11px] font-semibold text-[#D9A441]">Waiting for dice</span>
+            <span className="text-[11px] font-semibold text-[var(--vtt-brass-hi)]">Waiting for dice</span>
           </div>
         </div>
       )}
 
       {/* Latest Settled Roll Banner + Follow-Up Action Buttons */}
       {!rollingNow && latestRoll && (
-        <div className="mx-auto mt-2.5 max-w-5xl px-3 sm:px-5">
+        <div className="safe-px mx-auto mt-2.5 max-w-5xl sm:px-5">
           <div
             role="status"
+            aria-live="polite"
             className={[
-              "flex flex-col gap-2 rounded-[2px] border px-3 py-2.5 text-xs",
+              "flex flex-col gap-2 rounded-[2px] border px-3 py-2.5 text-xs transition-colors duration-200",
               latestRoll.isSecret
-                ? "border-[#9E1B1B]/80 bg-[#2A1416]/90"
+                ? "border-[var(--vtt-bad)]/80 bg-[var(--fvtt-crimson-deep)]/90"
                 : latestRoll.isNat20
-                ? "border-[#D9A441] bg-[#D9A441]/15"
+                ? "border-[var(--vtt-brass)] bg-[var(--vtt-brass)]/14"
                 : latestRoll.isNat1
-                ? "border-[#C82828] bg-[#9E1B1B]/22"
-                : "border-[#3E2F25] bg-[#1C1614]",
+                ? "border-[var(--vtt-bad)] bg-[var(--vtt-bad)]/16"
+                : "border-[var(--vtt-border)] bg-[var(--vtt-surface)]",
             ].join(" ")}
           >
             <div className="flex items-start justify-between gap-2">
@@ -1259,9 +1315,9 @@ export default function TinyHutApp() {
       )}
 
       {/* Main Content */}
-      <main className="mx-auto max-w-5xl px-3 pt-4 pb-16 sm:px-5">
+      <main className="safe-px mx-auto max-w-5xl pt-3.5 pb-16 sm:px-5">
         {!isReady ? (
-          <div className="flex min-h-[280px] items-center justify-center text-sm text-[#B5A48B]">
+          <div className="flex min-h-[280px] items-center justify-center text-sm text-[var(--vtt-muted)]">
             Warming up the Tiny Hut forge…
           </div>
         ) : (
@@ -1363,7 +1419,11 @@ export default function TinyHutApp() {
                       void broadcastSpellVfxEvent(evt);
                     } else {
                       setActiveVfx({ spell: fallback, key });
-                      setTimeout(() => setActiveVfx((cur) => (cur?.key === key ? null : cur)), 1600);
+                      if (vfxTimerRef.current) clearTimeout(vfxTimerRef.current);
+                      vfxTimerRef.current = setTimeout(
+                        () => setActiveVfx((cur) => (cur?.key === key ? null : cur)),
+                        1600
+                      );
                     }
                   }}
                   onRollPresetDirect={(preset) => {
@@ -1409,20 +1469,20 @@ export default function TinyHutApp() {
 
             <div className="flex flex-col gap-5 lg:col-span-5">
               <div className={activeTab === "party" ? "block" : "hidden lg:block"}>
-                {/* Combat Mode Trigger (BG3 Top Initiative Bar — GM Only) */}
+                {/* Combat Mode Trigger (BG3 Top Initiative Bar — GM Only; Initiative Tab itself untouched) */}
                 {isGm && (
                 <div
                   className={[
-                    "mb-3 flex items-center justify-between gap-2 rounded-[2px] border bg-[#1C1614] px-3 py-2.5",
-                    combatActive ? "border-[#D9A441]" : "border-[#3E2F25]",
+                    "mb-3 flex items-center justify-between gap-2 rounded-[2px] border bg-[var(--vtt-surface)] px-3 py-2.5 transition-colors",
+                    combatActive ? "border-[var(--vtt-brass)]" : "border-[var(--vtt-border)]",
                   ].join(" ")}
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#F5ECD7]">
-                      <Swords className="h-3.5 w-3.5 text-[#D9A441]" />
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--vtt-ivory)]">
+                      <Swords className="h-3.5 w-3.5 text-[var(--vtt-brass-hi)]" />
                       <span>Combat Mode</span>
                     </div>
-                    <div className="truncate text-[11px] text-[#B5A48B]">
+                    <div className="truncate text-[11px] text-[var(--vtt-muted)]">
                       {combatActive
                         ? "BG3 Initiative Strip live"
                         : "Launch top initiative turn bar"}
@@ -1498,10 +1558,10 @@ export default function TinyHutApp() {
                       }
                     }}
                     className={[
-                      "shrink-0 cursor-pointer rounded-[2px] px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]",
+                      "shrink-0 cursor-pointer rounded-[2px] px-3 py-1.5 text-xs font-bold transition-colors",
                       combatActive
-                        ? "border border-[#C82828] bg-[#9E1B1B]/30 text-[#FCA5A5] hover:bg-[#9E1B1B]/45"
-                        : "bg-[#D9A441] text-[#120E0D] hover:bg-[#E7B657]",
+                        ? "border border-[var(--vtt-bad)] bg-[var(--fvtt-crimson-deep)] text-[#fca5a5] hover:bg-[var(--fvtt-crimson)]"
+                        : "bg-[var(--vtt-brass)] text-[var(--vtt-slate)] hover:bg-[var(--vtt-brass-hi)]",
                     ].join(" ")}
                   >
                     {combatActive ? "End Combat" : "Start Combat"}
@@ -1553,7 +1613,8 @@ export default function TinyHutApp() {
                           void broadcastSpellVfxEvent(evt);
                         } else {
                           setActiveVfx({ spell, key, angleDeg });
-                          setTimeout(
+                          if (vfxTimerRef.current) clearTimeout(vfxTimerRef.current);
+                          vfxTimerRef.current = setTimeout(
                             () => setActiveVfx((cur) => (cur?.key === key ? null : cur)),
                             1700
                           );
@@ -1594,20 +1655,14 @@ export default function TinyHutApp() {
 
                 {/* Phase 3c: Darkest Dungeon Trap Trigger */}
                 {(identity.role === "GM" || identity.transport === "local") && (
-                  <div
-                    className="mt-3 space-y-2 rounded-[2px] px-3 py-2.5"
-                    style={{
-                      background: "#120E0D",
-                      border: "1px solid #9E1B1B",
-                    }}
-                  >
+                  <div className="mt-3 space-y-2 rounded-[2px] border border-[var(--vtt-bad)]/75 bg-[var(--vtt-surface)] px-3 py-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#F5ECD7]">
+                        <div className="text-xs font-bold text-[var(--vtt-ivory)]">
                           Trap Freeze-Frame
                         </div>
-                        <div className="truncate text-[11px] text-[#B5A48B]">
-                          Launch Darkest Dungeon timing minigame
+                        <div className="truncate text-[11px] text-[var(--vtt-muted)]">
+                          Launch timing minigame for target token
                         </div>
                       </div>
                       <button
@@ -1743,84 +1798,113 @@ export default function TinyHutApp() {
         )}
       </main>
 
-      {/* Compact Floating Quick Roll Popover Drawer */}
+      {/* Compact Floating Quick Roll Popover Drawer + Backdrop */}
       {quickOpen && (
-        <div className="fixed inset-x-3 bottom-14 z-30 mx-auto max-w-md rounded-[2px] border-2 border-[#D9A441]/75 bg-[#120E0D]/98 p-3.5 shadow-2xl">
-          <button
-            type="button"
-            onClick={() => setQuickOpen(false)}
-            aria-label="Close Quick Roll"
-            className="absolute right-3 top-3 rounded-[2px] p-1 text-[#B5A48B] hover:bg-[#1C1614] hover:text-[#F5ECD7]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-          <QuickRollerPanel
-            onRollQuick={(
-              counts: Partial<Record<DieSides, number>>,
-              mod: number,
-              mode: HitMode
-            ) => {
-              void executeRoll(buildQuickPoolRoll(counts, mod, mode, getRollerIdentity()));
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => {
               setQuickOpen(false);
+              quickTriggerRef.current?.focus();
             }}
-            onSavePoolAsPreset={(preset) => {
-              handleSavePreset(preset);
-              setQuickOpen(false);
-              setActiveTab("presets");
-            }}
+            className="fixed inset-0 z-20 bg-black/50 backdrop-blur-[1px]"
           />
-        </div>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Quick Mixed Dice Pool"
+            className="fixed inset-x-3 bottom-16 z-30 mx-auto max-w-md rounded-[2px] border border-[var(--vtt-brass)] bg-[var(--vtt-slate-elev)] p-3.5 shadow-2xl"
+          >
+            <button
+              ref={quickCloseBtnRef}
+              type="button"
+              onClick={() => {
+                setQuickOpen(false);
+                quickTriggerRef.current?.focus();
+              }}
+              aria-label="Close Quick Roll"
+              className="absolute right-3 top-3 cursor-pointer rounded-[2px] p-1 text-[var(--vtt-muted)] hover:bg-[var(--vtt-surface)] hover:text-[var(--vtt-ivory)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <QuickRollerPanel
+              onRollQuick={(
+                counts: Partial<Record<DieSides, number>>,
+                mod: number,
+                mode: HitMode
+              ) => {
+                void executeRoll(buildQuickPoolRoll(counts, mod, mode, getRollerIdentity()));
+                setQuickOpen(false);
+              }}
+              onSavePoolAsPreset={(preset) => {
+                handleSavePreset(preset);
+                setQuickOpen(false);
+                setActiveTab("presets");
+              }}
+            />
+          </div>
+        </>
       )}
 
       {/* Sticky Bottom Roll Mode Bar + Compact Quick Roll Icon */}
-      <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-[#3E2F25] bg-[#120E0D]/95 px-3 py-2 backdrop-blur">
+      <footer className="safe-px safe-pb fixed inset-x-0 bottom-0 z-20 border-t border-[var(--vtt-border)] bg-[var(--vtt-slate)]/95 pt-2 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2">
-          <div className="grid flex-1 grid-cols-3 gap-1 sm:max-w-xs">
+          <div
+            role="group"
+            aria-label="Global roll mode"
+            className="grid flex-1 grid-cols-3 gap-1 sm:max-w-xs"
+          >
             {(
               [
                 ["normal", "Normal"],
                 ["adv", "Advantage"],
                 ["disadv", "Disadv"],
               ] as [HitMode, string][]
-            ).map(([m, label]) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => handleUpdateSettings({ globalHitMode: m })}
-                className={[
-                  "rounded-[2px] border py-1 text-[11px] font-bold transition-colors",
-                  settings.globalHitMode === m
-                    ? m === "adv"
-                      ? "border-[#4D6B45] bg-[#2C3E2A]/60 text-[#B8D4AD]"
-                      : m === "disadv"
-                      ? "border-[#9E1B1B] bg-[#9E1B1B]/30 text-[#FCA5A5]"
-                      : "border-[#D9A441] bg-[#9E1B1B]/35 text-[#F5ECD7]"
-                    : "border-[#3E2F25] bg-[#1C1614] text-[#B5A48B] hover:text-[#F5ECD7]",
-                ].join(" ")}
-              >
-                {label}
-              </button>
-            ))}
+            ).map(([m, label]) => {
+              const active = settings.globalHitMode === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleUpdateSettings({ globalHitMode: m })}
+                  className={[
+                    "cursor-pointer rounded-[2px] border py-1.5 text-[11px] font-bold transition-colors",
+                    active
+                      ? m === "adv"
+                        ? "border-[var(--vtt-good)] bg-[var(--vtt-good)]/20 text-[#86efac]"
+                        : m === "disadv"
+                        ? "border-[var(--vtt-bad)] bg-[var(--vtt-bad)]/20 text-[#fca5a5]"
+                        : "border-[var(--vtt-brass)] bg-[var(--fvtt-crimson)] text-[var(--vtt-ivory)]"
+                      : "border-[var(--vtt-border)] bg-[var(--vtt-surface)] text-[var(--vtt-muted)] hover:border-[var(--vtt-border-hi)] hover:text-[var(--vtt-ivory)]",
+                  ].join(" ")}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 text-[11px] text-[#B5A48B]">
+          <div className="flex shrink-0 items-center gap-2 text-[11px] text-[var(--vtt-muted)]">
             {activeBuffCount > 0 && (
-              <span className="rounded-[2px] border border-[#D9A441]/50 bg-[#D9A441]/15 px-2 py-0.5 font-bold tabular-nums text-[#D9A441]">
+              <span className="rounded-[2px] border border-[var(--vtt-brass)]/50 bg-[var(--vtt-brass)]/15 px-2 py-0.5 font-bold tabular-nums text-[var(--vtt-brass-hi)]">
                 {activeBuffCount} buff{activeBuffCount > 1 ? "s" : ""}
               </span>
             )}
 
             {/* Compact Floating Quick Roll Icon Trigger */}
             <button
+              ref={quickTriggerRef}
               type="button"
               onClick={() => setQuickOpen((v) => !v)}
+              aria-expanded={quickOpen}
               aria-label="Open Quick Roll dice pool"
-              title="Quick Mixed Dice Roll"
+              title="Quick Mixed Dice Roll (Esc to close)"
               className={[
-                "inline-flex h-8 w-8 items-center justify-center rounded-[2px] border shadow-md transition-all",
+                "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[2px] border shadow-md transition-all",
                 quickOpen
-                  ? "border-[#D9A441] bg-[#D9A441] text-[#120E0D]"
-                  : "border-[#D9A441]/75 bg-gradient-to-b from-[#9E1B1B] to-[#6E1212] text-[#F5ECD7] hover:brightness-110",
+                  ? "border-[var(--vtt-brass-hi)] bg-[var(--vtt-brass)] text-[var(--vtt-slate)]"
+                  : "border-[var(--vtt-brass)]/75 bg-gradient-to-b from-[var(--fvtt-crimson-bright)] to-[var(--fvtt-crimson-deep)] text-[var(--vtt-ivory)] hover:brightness-110",
               ].join(" ")}
             >
               <Dices className="h-4 w-4" />

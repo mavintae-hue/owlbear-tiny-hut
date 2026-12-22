@@ -148,6 +148,7 @@ export default function TrapMinigame() {
 
   // Parent owns Escape ONLY; child minigames own Space / Arrows / A-D to avoid double triggers!
   useEffect(() => {
+    closeBtnRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();

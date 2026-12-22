@@ -1,6 +1,40 @@
 @import "tailwindcss";
 
 :root {
+  /* Owlbear Rodeo Starter Template — Baldur's Gate Brass & Slate */
+  --vtt-slate: #111519;
+  --vtt-slate-elev: #171c22;
+  --vtt-surface: #1d232b;
+  --vtt-surface-alt: #242c36;
+  --vtt-border: #313a46;
+  --vtt-border-hi: #465263;
+  --vtt-brass: #c8a25a;
+  --vtt-brass-hi: #e6c880;
+  --vtt-brass-dim: #7f6636;
+  --vtt-ivory: #f1ece2;
+  --vtt-muted: #9da6b2;
+  --vtt-subtle: #788290;
+
+  /* Semantic Action Economy & Status Tokens (Owlbear Template) */
+  --vtt-action: #e5a93c;
+  --vtt-bonus: #3fa7a3;
+  --vtt-reaction: #8e9ef2;
+  --vtt-spell: #c084fc;
+  --vtt-good: #3ca370;
+  --vtt-warn: #d9822b;
+  --vtt-bad: #c93b3b;
+
+  /* Foundry VTT Accent Surfaces (Dark Obsidian + Tarnished Crimson Header) */
+  --fvtt-crimson: #611c24;
+  --fvtt-crimson-bright: #922833;
+  --fvtt-crimson-deep: #2f0d12;
+  --fvtt-slate: #1d232b;
+  --fvtt-slate-deep: #111519;
+  --fvtt-brass: #c8a25a;
+  --fvtt-emerald: #2e9b4b;
+  --fvtt-forest: #244f38;
+
+  /* Legacy aliases kept for untouched routes (e.g. CombatInitiativeBar) */
   --dnd-obsidian: #120e0d;
   --dnd-leather: #1c1614;
   --dnd-raised: #261e1a;
@@ -10,74 +44,6 @@
   --dnd-crimson: #9e1b1b;
   --dnd-crimson-bright: #c82828;
   --dnd-border: #3e2f25;
-
-  /* Foundry VTT D&D 5e Sheet Reference Palette */
-  --fvtt-crimson: #5c161d;
-  --fvtt-crimson-bright: #8b1e2b;
-  --fvtt-crimson-deep: #320b0f;
-  --fvtt-parchment: #efeade;
-  --fvtt-parchment-card: #f9f7f2;
-  --fvtt-parchment-border: #c9bfa9;
-  --fvtt-ink: #1e1b18;
-  --fvtt-ink-muted: #5f5649;
-  --fvtt-slate: #2c2825;
-  --fvtt-slate-deep: #1a1816;
-  --fvtt-brass: #b89f6b;
-  --fvtt-emerald: #2e9b4b;
-  --fvtt-forest: #2d5e2e;
-}
-
-/* Foundry VTT 5e Character Sheet Surfaces */
-.fvtt-sheet-bg {
-  background-color: var(--fvtt-parchment);
-  background-image:
-    radial-gradient(ellipse at top center, rgba(255, 252, 244, 0.72) 0%, transparent 65%),
-    radial-gradient(ellipse at bottom right, rgba(184, 159, 107, 0.12) 0%, transparent 55%),
-    radial-gradient(ellipse at bottom left, rgba(92, 22, 29, 0.05) 0%, transparent 50%);
-  color: var(--fvtt-ink);
-}
-
-.fvtt-header-bg {
-  background-color: var(--fvtt-crimson);
-  background-image:
-    radial-gradient(ellipse at 20% 25%, rgba(168, 38, 52, 0.55) 0%, transparent 58%),
-    linear-gradient(135deg, #681922 0%, #4d1118 52%, #2c090d 100%);
-}
-
-.fvtt-card {
-  background-color: var(--fvtt-parchment-card);
-  border: 1px solid var(--fvtt-parchment-border);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
-    0 1px 2px rgba(30, 27, 24, 0.08);
-}
-
-.fvtt-ability-tile {
-  clip-path: polygon(50% 0%, 100% 13%, 100% 100%, 0% 100%, 0% 13%);
-  background-color: var(--fvtt-parchment-card);
-  border: 1px solid var(--fvtt-parchment-border);
-  box-shadow: 0 2px 4px rgba(26, 24, 22, 0.22);
-}
-
-.fvtt-level-ring {
-  background: radial-gradient(circle, #2a2521 58%, #141210 100%);
-  border: 2px solid var(--fvtt-brass);
-  box-shadow:
-    0 0 0 2px #141210,
-    inset 0 0 0 1px rgba(255, 243, 210, 0.25),
-    0 3px 8px rgba(0, 0, 0, 0.45);
-}
-
-.fvtt-ac-shield {
-  clip-path: polygon(0% 0%, 100% 0%, 100% 62%, 50% 100%, 0% 62%);
-  background: linear-gradient(180deg, #3c3631 0%, #1a1816 100%);
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.55);
-}
-
-.fvtt-brass-plaque {
-  clip-path: polygon(10% 0%, 90% 0%, 100% 50%, 90% 100%, 10% 100%, 0% 50%);
-  background: linear-gradient(180deg, #cbb383 0%, #9b8457 100%);
-  color: #1c1915;
 }
 
 @theme inline {
@@ -85,15 +51,16 @@
   --font-sans: var(--font-sans);
 }
 
-/* Keep html/body transparent so /arena renders cleanly over the Owlbear battlemap */
+/* Keep html/body transparent so /arena, /vfx, and overlays render cleanly over the Owlbear map */
 html,
 body {
   background: transparent;
-  color: var(--dnd-parchment);
+  color: var(--vtt-ivory);
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
   min-height: 100%;
   margin: 0;
   padding: 0;
+  -webkit-font-smoothing: antialiased;
 }
 
 .font-display {
@@ -104,23 +71,131 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle D&D leather & ember backdrop for the popover shell */
-.dnd-shell-bg {
-  background-color: #120e0d;
+/* Unified Owlbear + Foundry VTT shell backdrop */
+.vtt-shell-bg {
+  background-color: var(--vtt-slate);
   background-image:
-    radial-gradient(ellipse at top, rgba(158, 27, 27, 0.16) 0%, transparent 55%),
-    radial-gradient(ellipse at bottom right, rgba(217, 164, 65, 0.08) 0%, transparent 50%);
+    radial-gradient(ellipse at top center, rgba(200, 162, 90, 0.08) 0%, transparent 52%),
+    radial-gradient(ellipse at bottom right, rgba(97, 28, 36, 0.14) 0%, transparent 55%);
 }
 
-/* Classic D&D 5e red-gold tapered statblock divider */
-.dnd-rule {
-  height: 2px;
+/* Foundry VTT Panel Container */
+.fvtt-panel {
+  background-color: var(--vtt-slate-elev);
+  border: 1px solid var(--vtt-border);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* Foundry VTT Header Banner (muted crimson + brushed brass hairline) */
+.fvtt-header-bg {
+  background-color: var(--fvtt-crimson);
+  background-image:
+    radial-gradient(ellipse at 18% 20%, rgba(168, 48, 60, 0.42) 0%, transparent 60%),
+    linear-gradient(135deg, #4f1820 0%, #371319 52%, #1d232b 100%);
+  border-bottom: 1px solid rgba(200, 162, 90, 0.38);
+}
+
+/* Dark Slate Header variant for utility panels (Party / Log) */
+.vtt-header-slate {
+  background: linear-gradient(135deg, #252d38 0%, #1b2129 65%, #171c22 100%);
+  border-bottom: 1px solid var(--vtt-border);
+}
+
+/* Foundry VTT Card inside panels */
+.fvtt-card {
+  background-color: var(--vtt-surface);
+  border: 1px solid var(--vtt-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.03),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.fvtt-card-inset {
+  background-color: var(--vtt-slate);
+  border: 1px solid var(--vtt-border);
+}
+
+/* Pointed-top Foundry Ability Tile */
+.fvtt-ability-tile {
+  clip-path: polygon(50% 0%, 100% 12%, 100% 100%, 0% 100%, 0% 12%);
+  background: linear-gradient(180deg, #27303b 0%, #1a2027 100%);
+  border: 1px solid rgba(200, 162, 90, 0.42);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.38);
+}
+
+/* Circular Level Badge */
+.fvtt-level-ring {
+  background: radial-gradient(circle, #28313c 55%, #111519 100%);
+  border: 2px solid var(--vtt-brass);
+  box-shadow:
+    0 0 0 2px #111519,
+    inset 0 0 0 1px rgba(230, 200, 128, 0.22),
+    0 3px 10px rgba(0, 0, 0, 0.5);
+}
+
+/* Shielded AC Badge */
+.fvtt-ac-shield {
+  clip-path: polygon(0% 0%, 100% 0%, 100% 62%, 50% 100%, 0% 62%);
+  background: linear-gradient(180deg, #323c48 0%, #14181d 100%);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6);
+}
+
+/* Brass Plaque (Init / Walk / Prof) */
+.fvtt-brass-plaque {
+  clip-path: polygon(8% 0%, 92% 0%, 100% 50%, 92% 100%, 8% 100%, 0% 50%);
+  background: linear-gradient(180deg, #d8bc7f 0%, #a58447 100%);
+  color: #14181c;
+}
+
+/* Classic VTT Brass-Crimson tapered divider */
+.vtt-rule {
+  height: 1px;
   background: linear-gradient(
     90deg,
-    rgba(158, 27, 27, 0.95) 0%,
-    rgba(217, 164, 65, 0.75) 55%,
+    rgba(200, 162, 90, 0.72) 0%,
+    rgba(146, 40, 51, 0.45) 55%,
     transparent 100%
   );
+}
+
+/* Legacy shell class alias */
+.dnd-shell-bg {
+  background-color: var(--vtt-slate);
+  background-image:
+    radial-gradient(ellipse at top center, rgba(200, 162, 90, 0.08) 0%, transparent 52%),
+    radial-gradient(ellipse at bottom right, rgba(97, 28, 36, 0.14) 0%, transparent 55%);
+}
+
+.dnd-rule {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(200, 162, 90, 0.72) 0%,
+    rgba(146, 40, 51, 0.45) 55%,
+    transparent 100%
+  );
+}
+
+/* Safe-area helpers for mobile/tablet Owlbear viewports */
+.safe-px {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+.safe-pb {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Consistent focus ring for keyboard navigation */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--vtt-brass);
+  outline-offset: 1px;
 }
 
 #tinyhut-dice-box,
@@ -161,21 +236,11 @@ body {
 }
 
 @keyframes downedVignette {
-  0% {
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  45% {
-    opacity: 0.72;
-  }
-  70% {
-    opacity: 0.95;
-  }
-  100% {
-    opacity: 0;
-  }
+  0% { opacity: 0; }
+  15% { opacity: 1; }
+  45% { opacity: 0.72; }
+  70% { opacity: 0.95; }
+  100% { opacity: 0; }
 }
 
 @keyframes downedBanner {
@@ -201,12 +266,11 @@ body {
 }
 
 @keyframes inspirationGlow {
-  0%,
-  100% {
-    filter: drop-shadow(0 0 4px rgba(250, 204, 21, 0.55));
+  0%, 100% {
+    filter: drop-shadow(0 0 4px rgba(230, 200, 128, 0.55));
   }
   50% {
-    filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.95));
+    filter: drop-shadow(0 0 10px rgba(230, 200, 128, 0.95));
   }
 }
 
@@ -248,12 +312,8 @@ body {
 }
 
 @keyframes animeSpeedDash {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-120px);
-  }
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-120px); }
 }
 
 .animate-anime-cutin {
@@ -281,14 +341,14 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--dnd-obsidian);
+  background: var(--vtt-slate);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--dnd-border);
-  border-radius: 999px;
+  background: var(--vtt-border-hi);
+  border-radius: 2px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #6b523e;
+  background: var(--vtt-brass-dim);
 }
