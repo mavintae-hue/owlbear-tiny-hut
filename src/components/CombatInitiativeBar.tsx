@@ -42,6 +42,7 @@ import {
   waitForObrReady,
   waitForRollLanded,
 } from "@/lib/obrSync";
+import { subscribeObrTheme } from "@/lib/obrTheme";
 import { playInitiativeSound, playRollSound } from "@/lib/sfx";
 import { loadSettings } from "@/lib/storage";
 import { extractVitalsFromItems } from "@/lib/tokenSync";
@@ -67,6 +68,10 @@ export default function CombatInitiativeBar() {
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  useEffect(() => {
+    return subscribeObrTheme();
+  }, []);
 
   useEffect(() => {
     return () => {

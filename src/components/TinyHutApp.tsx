@@ -28,11 +28,19 @@ import SheetPanel from "./SheetPanel";
 import SpellAoEResolver from "./SpellAoEResolver";
 import SpellVfxOverlay from "./SpellVfxOverlay";
 import {
+  AimedSpellTarget,
+  cancelMapAim,
+  clearAimPreview,
+  startMapAim,
+} from "@/lib/aimTool";
+import {
   AoeSessionState,
   broadcastSpellVfxEvent,
   SpellVfxEvent,
 } from "@/lib/aoeSync";
+import { triggerEmbersAnimation } from "@/lib/embersBridge";
 import { matchSpellVfx, SpellVfxEntry } from "@/lib/jb2aIndex";
+import { subscribeObrTheme } from "@/lib/obrTheme";
 import {
   broadcastTrapEvent,
   openTrapModalInObr,
@@ -148,6 +156,24 @@ export default function TinyHutApp() {
   const [activeVfx, setActiveVfx] = useState<{ spell: SpellVfxEntry; key: string; angleDeg?: number } | null>(null);
   const [aoeInitialSpellId, setAoeInitialSpellId] = useState<string | null>(null);
   const [remoteAoeActive, setRemoteAoeActive] = useState<boolean>(false);
+  const [aimedPreset, setAimedPreset] = useState<{
+    presetId: string;
+    target: AimedSpellTarget;
+  } | null>(null);
+  const [isAimingPresetId, setIsAimingPresetId] = useState<string | null>(null);
+
+  const aimedPresetRef = useRef<{
+    presetId: string;
+    target: AimedSpellTarget;
+  } | null>(null);
+
+  useEffect(() => {
+    aimedPresetRef.current = aimedPreset;
+  }, [aimedPreset]);
+
+  useEffect(() => {
+    return subscribeObrTheme();
+  }, []);
 
   const connRef = useRef<TinyHutConnection | null>(null);
   const overlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -230,6 +256,29 @@ export default function TinyHutApp() {
 
       if (connRef.current?.identity.transport !== "owlbear") {
         recordSettledLocalRoll(payload);
+      }
+
+      // Fire Embers animation at the aimed enemy / map location strictly AFTER 3D dice land!
+      const isDamageBearing =
+        payload.kind === "damage_normal" ||
+        payload.kind === "damage_crit" ||
+        payload.kind === "combo" ||
+        payload.kind === "combo_adv" ||
+        payload.kind === "combo_disadv";
+      const activeAim = aimedPresetRef.current;
+      if (isDamageBearing && activeAim) {
+        void triggerEmbersAnimation({
+          spellName: activeAim.target.spellName,
+          aoeShape: activeAim.target.aoeShape,
+          aoeFeet: activeAim.target.aoeFeet,
+          destination: activeAim.target.point,
+          source: activeAim.target.casterPoint,
+          sourceId: activeAim.target.casterTokenId,
+          destinationId: activeAim.target.targetTokenId,
+          casterPlayerId: connRef.current?.identity.playerId,
+        });
+        void clearAimPreview(activeAim.target.previewItemId);
+        setAimedPreset(null);
       }
 
       if (payload.isSecret) {
@@ -964,8 +1013,62 @@ export default function TinyHutApp() {
     settings.buffs.inspiration,
   ].filter(Boolean).length;
 
+  const handleAimPreset = async (preset: ActionPreset) => {
+    if (isAimingPresetId === preset.id) {
+      await cancelMapAim();
+      setIsAimingPresetId(null);
+      return;
+    }
+    if (aimedPreset?.target.previewItemId) {
+      void clearAimPreview(aimedPreset.target.previewItemId);
+    }
+    const matched = matchSpellVfx(preset.name);
+    const aoeShape = matched?.aoeShape ?? (preset.spellLevel ? "sphere" : "single");
+    const aoeFeet = matched?.aoeFeet ?? (preset.spellLevel ? 20 : 5);
+    const accentColor = matched?.accentColor ?? "#BB99FF";
+    const casterTokenId =
+      settings.linkedTokenId ??
+      partyVitals.find((v) => v.linkedPlayerId === identity.playerId && !v.isEnemy)?.tokenId ??
+      null;
+
+    if (identity.transport !== "owlbear") {
+      setAimedPreset({
+        presetId: preset.id,
+        target: {
+          spellName: preset.name,
+          aoeShape,
+          aoeFeet,
+          point: { x: 0, y: 0 },
+          casterTokenId: casterTokenId ?? undefined,
+          affectedTokens: partyVitals.filter((v) => v.isEnemy),
+          previewItemId: null,
+        },
+      });
+      return;
+    }
+
+    setIsAimingPresetId(preset.id);
+    const started = await startMapAim(
+      {
+        spellName: preset.name,
+        aoeShape,
+        aoeFeet,
+        accentColor,
+        casterTokenId,
+      },
+      (target) => {
+        setIsAimingPresetId(null);
+        setAimedPreset({ presetId: preset.id, target });
+      },
+      () => {
+        setIsAimingPresetId(null);
+      }
+    );
+    if (!started) setIsAimingPresetId(null);
+  };
+
   return (
-    <div className="vtt-shell-bg min-h-screen pb-20 text-[var(--vtt-ivory)]">
+    <div className="obr-theme-root vtt-shell-bg min-h-screen pb-20 text-[var(--obr-text)]">
       {identity.transport === "local" && standaloneOverlay && (
         <DiceArenaView
           payload={standaloneOverlay}
@@ -1324,6 +1427,31 @@ export default function TinyHutApp() {
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <div className="flex flex-col gap-5 lg:col-span-7">
               <div className={activeTab === "presets" ? "block" : "hidden lg:block"}>
+                {(isAimingPresetId || aimedPreset) && (
+                  <div className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-[var(--obr-primary)] bg-[var(--obr-paper)] px-3 py-2 text-xs">
+                    <span className="truncate font-semibold text-[var(--obr-text)]">
+                      {isAimingPresetId
+                        ? "Click map to place spell circle / target… (Esc to cancel)"
+                        : `Aimed: ${aimedPreset?.target.spellName} (${aimedPreset?.target.affectedTokens.length ?? 0} in area) — Roll Dmg to cast via Embers!`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isAimingPresetId) {
+                          void cancelMapAim();
+                          setIsAimingPresetId(null);
+                        }
+                        if (aimedPreset?.target.previewItemId) {
+                          void clearAimPreview(aimedPreset.target.previewItemId);
+                        }
+                        setAimedPreset(null);
+                      }}
+                      className="shrink-0 cursor-pointer rounded-md border border-[var(--obr-border)] bg-[var(--obr-surface)] px-2 py-0.5 text-[11px] font-bold text-[var(--obr-text-muted)] hover:text-[var(--obr-text)]"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
                 <PresetsPanel
                   presets={presets}
                   critRule={settings.critRule}
@@ -1331,6 +1459,8 @@ export default function TinyHutApp() {
                   buffs={settings.buffs}
                   onToggleBuff={handleToggleBuff}
                   onSetRageBonus={handleSetRageBonus}
+                  onAimPreset={(preset) => void handleAimPreset(preset)}
+                  aimedPresetId={aimedPreset?.presetId ?? isAimingPresetId}
                   onRollHit={(preset, mode) =>
                     void executeRoll(
                       buildHitRoll(preset, mode, getRollerIdentity(), settings.buffs)
@@ -1583,8 +1713,8 @@ export default function TinyHutApp() {
                   }
                 />
 
-                {/* Phase 3b: AoE Spell Targeting + Save DC Flow (visible to GM, active caster, and targeted players!) */}
-                {(isGm || Boolean(aoeInitialSpellId) || remoteAoeActive) && (
+                {/* Phase 3b: AoE Spell Targeting + Save DC Flow (unlocked for BOTH Players and GM!) */}
+                {(isGm || Boolean(aoeInitialSpellId) || remoteAoeActive || true) && (
                   <div className="mt-3">
                     <SpellAoEResolver
                       key={aoeInitialSpellId ?? "aoe-default"}
@@ -1694,7 +1824,7 @@ export default function TinyHutApp() {
                             damageAmount: Math.max(0, trapDamage || 0),
                             gameType: chosenGame,
                             skillLabel: TRAP_GAME_META[chosenGame].skill,
-                            phase: "active",
+                            phase: "briefing",
                             timestamp: Date.now(),
                           };
                           await broadcastTrapEvent(evt);

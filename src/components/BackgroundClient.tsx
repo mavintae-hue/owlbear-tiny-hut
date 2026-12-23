@@ -223,12 +223,12 @@ export default function BackgroundClient() {
         }
       });
 
-      // Darkest Dungeon Trap Freeze-Frame + Spectator Minigame
+      // Shared Spectator Trap Challenge (opens for EVERYONE on briefing or active)
       unsubTrap = OBR.broadcast.onMessage(TRAP_BROADCAST_CHANNEL, (ev) => {
         const tEvt = ev.data as TrapEvent | undefined;
         if (!tEvt?.id) return;
         saveLocalTrap(tEvt);
-        if (tEvt.phase === "active") {
+        if (tEvt.phase === "briefing" || tEvt.phase === "active") {
           void openTrapModalInObr(tEvt);
         }
       });

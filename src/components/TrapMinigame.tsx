@@ -2,11 +2,12 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import OBR from "@owlbear-rodeo/sdk";
-import { ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { Bell, Eye, Play, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { spawnFloatingDamageLabel } from "@/lib/aoeSync";
 import { TRAP_BROADCAST_CHANNEL } from "@/lib/constants";
 import { decodeJsonFromUrl, waitForObrReady } from "@/lib/obrSync";
-import { playNat1Sound, playNat20Sound } from "@/lib/sfx";
+import { subscribeObrTheme } from "@/lib/obrTheme";
+import { playNat1Sound, playNat20Sound, playRollSound } from "@/lib/sfx";
 import {
   applyDamageWithTempHp,
   extractVitalsFromItems,
@@ -47,7 +48,7 @@ export default function TrapMinigame() {
         damageAmount: 14,
         gameType: "lockpick",
         skillLabel: "Sleight of Hand",
-        phase: "active",
+        phase: "briefing",
         timestamp: Date.now(),
       }
     );
@@ -55,8 +56,17 @@ export default function TrapMinigame() {
 
   const [myPlayerId, setMyPlayerId] = useState<string>("local");
   const [isGm, setIsGm] = useState<boolean>(true);
+  const [spectatorElapsed, setSpectatorElapsed] = useState<number>(0);
+  const startBtnRef = useRef<HTMLButtonElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTelemetrySentRef = useRef<number>(0);
+  const actionCountRef = useRef<number>(0);
+  const activeStartMsRef = useRef<number>(0);
+
+  useEffect(() => {
+    return subscribeObrTheme();
+  }, []);
 
   useEffect(() => {
     let unsub: (() => void) | null = null;
@@ -79,7 +89,13 @@ export default function TrapMinigame() {
         const incoming = ev.data as TrapEvent | undefined;
         if (!incoming) return;
         setTrap(incoming);
+        if (incoming.phase === "active" && activeStartMsRef.current === 0) {
+          activeStartMsRef.current = performance.now();
+          playRollSound();
+        }
         if (incoming.phase === "disarmed" || incoming.phase === "triggered") {
+          if (incoming.phase === "disarmed") playNat20Sound();
+          else playNat1Sound();
           if (autoCloseRef.current) clearTimeout(autoCloseRef.current);
           autoCloseRef.current = setTimeout(() => {
             void closeTrapModalInObr();
@@ -99,6 +115,64 @@ export default function TrapMinigame() {
   const isActor =
     myPlayerId === "local" ||
     (trap?.targetPlayerId ? trap.targetPlayerId === myPlayerId : isGm);
+
+  useEffect(() => {
+    if (trap?.phase !== "active") return;
+    if (activeStartMsRef.current === 0) {
+      activeStartMsRef.current = performance.now();
+    }
+    const timer = setInterval(() => {
+      setSpectatorElapsed(
+        Math.max(0, Math.round((performance.now() - activeStartMsRef.current) / 100) / 10)
+      );
+    }, 200);
+    return () => clearInterval(timer);
+  }, [trap?.phase]);
+
+  const handleStartChallenge = useCallback(async () => {
+    if (!trap || trap.phase !== "briefing" || !isActor) return;
+    actionCountRef.current = 0;
+    activeStartMsRef.current = performance.now();
+    const started: TrapEvent = {
+      ...trap,
+      phase: "active",
+      startedAt: Date.now(),
+      liveTelemetry: {
+        actionCount: 0,
+        lastAction: "Started!",
+        elapsedSec: 0,
+        updatedAt: Date.now(),
+      },
+    };
+    setTrap(started);
+    playRollSound();
+    await broadcastTrapEvent(started);
+  }, [isActor, trap]);
+
+  const emitLiveActivity = useCallback(
+    (actionLabel: string) => {
+      if (!trap || trap.phase !== "active" || !isActor) return;
+      const now = performance.now();
+      actionCountRef.current += 1;
+      if (now - lastTelemetrySentRef.current < 240) return;
+      lastTelemetrySentRef.current = now;
+      const elapsedSec =
+        activeStartMsRef.current > 0
+          ? Math.round(((now - activeStartMsRef.current) / 1000) * 10) / 10
+          : 0;
+      const next: TrapEvent = {
+        ...trap,
+        liveTelemetry: {
+          actionCount: actionCountRef.current,
+          lastAction: actionLabel,
+          elapsedSec,
+          updatedAt: Date.now(),
+        },
+      };
+      void broadcastTrapEvent(next);
+    },
+    [isActor, trap]
+  );
 
   const handleResolve = useCallback(
     async (success: boolean) => {
@@ -146,21 +220,33 @@ export default function TrapMinigame() {
     [isActor, trap]
   );
 
-  // Parent owns Escape ONLY; child minigames own Space / Arrows / A-D to avoid double triggers!
+  // Parent owns Escape ONLY (+ Space/Enter on briefing); child minigames own Space / Arrows / A-D while active!
   useEffect(() => {
-    closeBtnRef.current?.focus();
+    if (trap?.phase === "briefing" && isActor) {
+      startBtnRef.current?.focus();
+    } else {
+      closeBtnRef.current?.focus();
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         void closeTrapModalInObr();
+      } else if (
+        trap?.phase === "briefing" &&
+        isActor &&
+        (e.code === "Space" || e.key === "Enter")
+      ) {
+        e.preventDefault();
+        void handleStartChallenge();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [handleStartChallenge, isActor, trap?.phase]);
 
   if (!trap) return null;
 
+  const isBriefing = trap.phase === "briefing";
   const isFailed = trap.phase === "triggered";
   const isDisarmed = trap.phase === "disarmed";
   const gameType: TrapGameType = trap.gameType ?? "lockpick";
@@ -168,20 +254,24 @@ export default function TrapMinigame() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="obr-theme-root fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{
         background: isFailed
-          ? "radial-gradient(circle, rgba(122,22,22,0.55) 0%, rgba(11,9,10,0.92) 78%)"
-          : "radial-gradient(circle, rgba(20,16,14,0.45) 0%, rgba(11,9,10,0.88) 80%)",
+          ? "radial-gradient(circle, rgba(239,83,80,0.3) 0%, rgba(18,20,30,0.9) 78%)"
+          : "radial-gradient(circle, rgba(30,34,49,0.55) 0%, rgba(18,20,30,0.88) 80%)",
       }}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="trap-modal-title"
-        className="relative w-full max-w-md select-none rounded-[2px] border-2 bg-[#120E0D] p-4 text-[#F5ECD7] shadow-2xl transition-[transform,box-shadow] duration-300 ease-out"
+        className="relative w-full max-w-md select-none rounded-xl border bg-[var(--obr-paper)] p-5 text-[var(--obr-text)] shadow-2xl transition-[transform,box-shadow,border-color] duration-300 ease-out"
         style={{
-          borderColor: isFailed ? "#C82828" : isDisarmed ? "#2E9B4B" : "#B89F6B",
+          borderColor: isFailed
+            ? "var(--obr-danger)"
+            : isDisarmed
+            ? "var(--obr-success)"
+            : "var(--obr-primary)",
           transform: isFailed ? "scale(1.02)" : "scale(1)",
         }}
       >
@@ -189,44 +279,120 @@ export default function TrapMinigame() {
           ref={closeBtnRef}
           type="button"
           onClick={() => void closeTrapModalInObr()}
-          className="absolute top-3 right-3 cursor-pointer rounded-[2px] p-1 text-[#B5A48B] hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+          className="absolute top-3 right-3 cursor-pointer rounded-md p-1.5 text-[var(--obr-text-muted)] hover:bg-[var(--obr-surface)] hover:text-[var(--obr-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--obr-primary)]"
           aria-label="Close trap overlay"
         >
           <X className="h-4 w-4" />
         </button>
 
-        <div className="mb-3 space-y-1 text-center">
+        <div className="mb-3 space-y-1.5 text-center">
           <div className="flex justify-center">
-            {isDisarmed ? (
-              <ShieldCheck className="h-8 w-8 text-[#34A853]" />
-            ) : (
-              <ShieldAlert
-                className="h-8 w-8"
-                style={{ color: isFailed ? "#C82828" : "#D9A441" }}
-              />
-            )}
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider"
+              style={{
+                borderColor: isFailed
+                  ? "var(--obr-danger)"
+                  : isDisarmed
+                  ? "var(--obr-success)"
+                  : isBriefing
+                  ? "var(--obr-secondary)"
+                  : "var(--obr-primary)",
+                color: isFailed
+                  ? "var(--obr-danger)"
+                  : isDisarmed
+                  ? "var(--obr-success)"
+                  : isBriefing
+                  ? "var(--obr-secondary)"
+                  : "var(--obr-primary)",
+              }}
+            >
+              {isBriefing ? (
+                <>
+                  <Bell className="h-3.5 w-3.5" />
+                  <span>Trap Alert · Ready Check</span>
+                </>
+              ) : isDisarmed ? (
+                <>
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>Trap Disarmed</span>
+                </>
+              ) : isFailed ? (
+                <>
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  <span>Trap Sprung!</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3.5 w-3.5" />
+                  <span>
+                    {isActor
+                      ? `${meta.label} · Live`
+                      : `Spectating ${trap.targetName} · ${meta.label}`}
+                  </span>
+                </>
+              )}
+            </span>
           </div>
-          <div className="text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#D9A441]">
-            {isFailed
-              ? "TRAP SPRUNG!"
-              : isDisarmed
-              ? "TRAP DISARMED"
-              : `${meta.label} · ${trap.skillLabel ?? meta.skill}`}
-          </div>
-          <h2 id="trap-modal-title" className="font-display text-xl font-bold tracking-wide">
+          <h2 id="trap-modal-title" className="text-xl font-bold tracking-tight">
             {trap.trapName}
           </h2>
-          <p className="text-[11px] tabular-nums text-[#B5A48B]">
-            {trap.targetName} · Skill {trap.dexBonus >= 0 ? `+${trap.dexBonus}` : trap.dexBonus} vs
-            DC {trap.dc} · {trap.damageAmount} dmg on fail
+          <p className="text-xs tabular-nums text-[var(--obr-text-muted)]">
+            <strong className="text-[var(--obr-text)]">{trap.targetName}</strong> ·{" "}
+            {trap.skillLabel ?? meta.skill}{" "}
+            {trap.dexBonus >= 0 ? `+${trap.dexBonus}` : trap.dexBonus} vs DC {trap.dc} ·{" "}
+            {trap.damageAmount} dmg on fail
           </p>
         </div>
 
-        {/* Active Minigame or Outcome / Spectator */}
-        {trap.phase === "active" ? (
+        {/* BRIEFING PHASE: Notification + How to Play + Press Start */}
+        {isBriefing ? (
+          <div className="space-y-3">
+            <div className="space-y-2 rounded-lg border border-[var(--obr-border)] bg-[var(--obr-bg)] p-3.5 text-xs">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--obr-primary)]">
+                How to Play — {meta.label}
+              </div>
+              <p className="leading-relaxed text-[var(--obr-text)]">{meta.hint}</p>
+              <ul className="list-disc space-y-1 pl-4 text-[11px] text-[var(--obr-text-muted)]">
+                <li>Everyone in the room is watching this attempt live.</li>
+                <li>
+                  Success avoids all damage; failing deals{" "}
+                  <strong className="tabular-nums text-[var(--obr-danger)]">
+                    -{trap.damageAmount} HP
+                  </strong>{" "}
+                  to {trap.targetName}.
+                </li>
+              </ul>
+            </div>
+
+            {isActor ? (
+              <button
+                ref={startBtnRef}
+                type="button"
+                onClick={() => void handleStartChallenge()}
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold tracking-wide transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--obr-primary)]"
+                style={{
+                  background: "var(--obr-primary)",
+                  color: "var(--obr-primary-contrast)",
+                }}
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>Start Challenge</span>
+              </button>
+            ) : (
+              <div className="flex items-center justify-center gap-2 rounded-lg border border-[var(--obr-border)] bg-[var(--obr-surface)] py-2.5 text-xs font-semibold text-[var(--obr-text-muted)]">
+                <Eye className="h-4 w-4 text-[var(--obr-primary)]" />
+                <span>Waiting for {trap.targetName} to press Start…</span>
+              </div>
+            )}
+          </div>
+        ) : trap.phase === "active" ? (
           isActor ? (
-            <div className="space-y-2">
-              <p className="text-center text-[10.5px] text-[#D8C5A0]">{meta.hint}</p>
+            <div
+              className="space-y-2"
+              onPointerDown={() => emitLiveActivity("Input")}
+              onKeyDown={(e) => emitLiveActivity(e.code === "Space" ? "SPACE" : e.key.toUpperCase())}
+            >
+              <p className="text-center text-[11px] text-[var(--obr-text-muted)]">{meta.hint}</p>
               {gameType === "lockpick" && (
                 <LockpickGame
                   dc={trap.dc}
@@ -264,19 +430,46 @@ export default function TrapMinigame() {
               )}
             </div>
           ) : (
-            <div className="rounded-[2px] border border-[#B89F6B]/50 bg-[#1C1614] px-4 py-6 text-center text-xs text-[#D8C5A0]">
-              Spectating <strong className="text-[#F5ECD7]">{trap.targetName}</strong> attempting{" "}
-              <strong className="text-[#D9A441]">{meta.label}</strong>…
+            <div className="space-y-3 rounded-lg border border-[var(--obr-border)] bg-[var(--obr-bg)] p-4 text-center">
+              <div className="flex items-center justify-center gap-2 text-xs font-bold text-[var(--obr-primary)]">
+                <span className="h-2 w-2 animate-ping rounded-full bg-[var(--obr-primary)]" />
+                <span>
+                  {trap.targetName} is playing {meta.label} LIVE
+                </span>
+              </div>
+              <p className="text-[11px] text-[var(--obr-text-muted)]">{meta.hint}</p>
+              <div className="grid grid-cols-3 gap-2 text-center text-[11px] tabular-nums">
+                <div className="rounded-md border border-[var(--obr-border)] bg-[var(--obr-paper)] p-2">
+                  <div className="text-[10px] text-[var(--obr-text-muted)]">Elapsed</div>
+                  <div className="font-bold text-[var(--obr-text)]">
+                    {(trap.liveTelemetry?.elapsedSec ?? spectatorElapsed).toFixed(1)}s
+                  </div>
+                </div>
+                <div className="rounded-md border border-[var(--obr-border)] bg-[var(--obr-paper)] p-2">
+                  <div className="text-[10px] text-[var(--obr-text-muted)]">Inputs</div>
+                  <div className="font-bold text-[var(--obr-primary)]">
+                    {trap.liveTelemetry?.actionCount ?? 0}
+                  </div>
+                </div>
+                <div className="rounded-md border border-[var(--obr-border)] bg-[var(--obr-paper)] p-2">
+                  <div className="text-[10px] text-[var(--obr-text-muted)]">Last Move</div>
+                  <div className="truncate font-bold text-[var(--obr-secondary)]">
+                    {trap.liveTelemetry?.lastAction ?? "Playing…"}
+                  </div>
+                </div>
+              </div>
             </div>
           )
         ) : (
           <div
-            className={[
-              "rounded-[2px] border px-4 py-4 text-center font-display text-base font-bold uppercase tracking-wider",
-              isDisarmed
-                ? "border-[#2E9B4B] bg-[#2E9B4B]/20 text-[#86EFAC]"
-                : "border-[#C82828] bg-[#9E1B1B]/25 text-[#FCA5A5]",
-            ].join(" ")}
+            className="rounded-lg border px-4 py-4 text-center text-base font-bold uppercase tracking-wider"
+            style={{
+              borderColor: isDisarmed ? "var(--obr-success)" : "var(--obr-danger)",
+              background: isDisarmed
+                ? "color-mix(in srgb, var(--obr-success) 16%, transparent)"
+                : "color-mix(in srgb, var(--obr-danger) 18%, transparent)",
+              color: isDisarmed ? "var(--obr-success)" : "var(--obr-danger)",
+            }}
           >
             {isDisarmed
               ? "Safe! No damage taken."

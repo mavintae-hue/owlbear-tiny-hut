@@ -32,6 +32,11 @@ import {
   AOE_BROADCAST_CHANNEL,
   AOE_SAVE_REPLY_CHANNEL,
 } from "@/lib/constants";
+import {
+  cancelMapAim,
+  startMapAim,
+} from "@/lib/aimTool";
+import { triggerEmbersAnimation } from "@/lib/embersBridge";
 import { JB2A_SPELLS, SpellVfxEntry } from "@/lib/jb2aIndex";
 import { playLandSound, playRollSound, playSpellSound } from "@/lib/sfx";
 import { applyDamageWithTempHp } from "@/lib/tokenSync";
@@ -163,6 +168,8 @@ export default function SpellAoEResolver({
   const [session, setSession] = useState<AoeSessionState | null>(null);
   const [statusMsg, setStatusMsg] = useState<string>("");
   const [isRollingDmg, setIsRollingDmg] = useState<boolean>(false);
+  const [isAiming, setIsAiming] = useState<boolean>(false);
+  const [casterWorldPos, setCasterWorldPos] = useState<{ x: number; y: number } | undefined>(undefined);
   const sessionRef = useRef<AoeSessionState | null>(null);
 
   useEffect(() => {
@@ -262,6 +269,81 @@ export default function SpellAoEResolver({
       status: "pending",
       modifier: inferDamageModifier(v, inferSpellDamageType(spell)),
     }));
+
+  const handleAimOnMap = async () => {
+    if (isAiming) {
+      await cancelMapAim();
+      setIsAiming(false);
+      setStatusMsg("Aim cancelled.");
+      return;
+    }
+    await clearLocalAoETemplate(templateId);
+    setTemplateId(null);
+
+    if (transport !== "owlbear") {
+      await handlePlaceTemplate(angleDeg, false);
+      return;
+    }
+
+    const casterToken = partyVitals.find((v) => v.linkedPlayerId === playerId && !v.isEnemy);
+    setIsAiming(true);
+    setStatusMsg(`Click anywhere on the map to place ${spell.name} (${spell.aoeFeet}ft ${spell.aoeShape})… Press Esc to cancel.`);
+
+    const started = await startMapAim(
+      {
+        spellName: spell.name,
+        aoeShape: spell.aoeShape,
+        aoeFeet: spell.aoeFeet,
+        accentColor: spell.accentColor,
+        casterTokenId: casterToken?.tokenId,
+      },
+      (aimed) => {
+        setIsAiming(false);
+        setCasterWorldPos(aimed.casterPoint);
+        setTemplateId(aimed.previewItemId);
+        const squares = Math.max(1, spell.aoeFeet / 5);
+        setTemplateMeta({
+          itemId: aimed.previewItemId ?? `aim_${Date.now()}`,
+          shape: spell.aoeShape,
+          center: aimed.point,
+          radiusPx: squares * 150,
+          widthPx: squares * 150,
+          angleDeg,
+        });
+        const detected = aimed.affectedTokens.length > 0 ? aimed.affectedTokens : partyVitals;
+        const nextSession: AoeSessionState = {
+          id: `aoe_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          spellId: spell.id,
+          spellName: spell.name,
+          shape: spell.aoeShape,
+          feet: spell.aoeFeet,
+          saveAbility: spell.saveAbility ?? "DEX",
+          saveDc,
+          damageFormula: formula,
+          halfOnSave,
+          casterId: playerId,
+          casterName: playerName,
+          phase: "place",
+          targets: buildPendingTargets(detected),
+          updatedAt: Date.now(),
+        };
+        setSession(nextSession);
+        setStatusMsg(
+          aimed.affectedTokens.length > 0
+            ? `Aimed ${spell.name} — ${aimed.affectedTokens.length} target(s) in area! Roll damage to fire Embers VFX.`
+            : `Aimed ${spell.name} at map point (showing tracked tokens). Roll damage to fire Embers VFX.`
+        );
+      },
+      () => {
+        setIsAiming(false);
+      }
+    );
+
+    if (!started) {
+      setIsAiming(false);
+      await handlePlaceTemplate(angleDeg, false);
+    }
+  };
 
   const handlePlaceTemplate = async (nextAngle = angleDeg, reuseCenter = false) => {
     const prevCenter = reuseCenter ? templateMeta?.center : undefined;
@@ -432,6 +514,30 @@ export default function SpellAoEResolver({
       setIsRollingDmg(false);
     }
     playLandSound();
+    // Fire Embers animation at the aimed target / enemy location immediately after damage dice land!
+    if (transport === "owlbear" && templateMeta) {
+      const targetWorld = await readLocalAoETemplateCenter(templateId, templateMeta.center);
+      const casterVitals = partyVitals.find((v) => v.linkedPlayerId === playerId && !v.isEnemy);
+      let srcPos = casterWorldPos;
+      if (!srcPos && casterVitals) {
+        try {
+          const cItems = await OBR.scene.items.getItems([casterVitals.tokenId]);
+          if (cItems[0]) srcPos = cItems[0].position;
+        } catch {
+          // ignore
+        }
+      }
+      void triggerEmbersAnimation({
+        spellName: spell.name,
+        aoeShape: spell.aoeShape,
+        aoeFeet: spell.aoeFeet,
+        destination: targetWorld,
+        source: srcPos,
+        sourceId: casterVitals?.tokenId,
+        destinationId: session.targets[0]?.tokenId,
+        casterPlayerId: playerId,
+      });
+    }
     const updated: AoeSessionState = {
       ...session,
       phase: "damage",
@@ -441,7 +547,7 @@ export default function SpellAoEResolver({
     };
     setSession(updated);
     await broadcastAoeSession(updated);
-    setStatusMsg(`Caster rolled ${rolled} (${formula})! Review damage & click Apply & VFX.`);
+    setStatusMsg(`Caster rolled ${rolled} (${formula}) & triggered Embers VFX! Review damage & click Apply.`);
   };
 
   const handleApplyAll = async () => {
@@ -596,14 +702,16 @@ export default function SpellAoEResolver({
             />
             Half on {spell.saveAbility ?? "DEX"} save
           </label>
-          <button
-            type="button"
-            onClick={() => void handlePlaceTemplate()}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--vtt-ivory)] hover:bg-[var(--fvtt-crimson)]"
-          >
-            <Crosshair className="h-3.5 w-3.5 text-[#D9A441]" />
-            1. Target AoE
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void handleAimOnMap()}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--obr-primary)] bg-[var(--obr-primary)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--obr-primary-contrast)] transition-all hover:brightness-110"
+            >
+              <Crosshair className="h-3.5 w-3.5" />
+              {isAiming ? "Cancel Aim" : "1. Aim on Map"}
+            </button>
+          </div>
         </div>
       </div>
 

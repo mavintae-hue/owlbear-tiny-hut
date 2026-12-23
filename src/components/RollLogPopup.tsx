@@ -15,6 +15,7 @@ import {
   readPopupRollLogHistory,
   waitForObrReady,
 } from "@/lib/obrSync";
+import { subscribeObrTheme } from "@/lib/obrTheme";
 import { RollPayload } from "@/lib/types";
 
 export default function RollLogPopup() {
@@ -38,6 +39,10 @@ export default function RollLogPopup() {
       }
     }, 10500);
   };
+
+  useEffect(() => {
+    return subscribeObrTheme();
+  }, []);
 
   useEffect(() => {
     let unsub: (() => void) | null = null;
@@ -67,7 +72,7 @@ export default function RollLogPopup() {
   }, []);
 
   return (
-    <div className="flex h-full w-full flex-col justify-end p-1.5 select-none">
+    <div className="obr-theme-root flex h-full w-full flex-col justify-end p-1.5 select-none">
       <div className="flex max-h-full flex-col overflow-hidden rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-slate)]/96 text-[var(--vtt-ivory)] shadow-2xl">
         {/* Compact VTT Roll Log Header */}
         <div className="flex items-center justify-between border-b border-[var(--vtt-border)] bg-[var(--vtt-surface)] px-3 py-1.5">

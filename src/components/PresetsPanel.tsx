@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Crosshair,
   Edit2,
   Flame,
   Plus,
@@ -39,6 +40,8 @@ interface PresetsPanelProps {
   onRollHit: (preset: ActionPreset, mode: HitMode) => void;
   onRollDamage: (preset: ActionPreset, isCrit: boolean, castLevel?: number) => void;
   onRollCombo: (preset: ActionPreset, mode: HitMode, castLevel?: number) => void;
+  onAimPreset?: (preset: ActionPreset) => void;
+  aimedPresetId?: string | null;
   onSavePreset: (preset: ActionPreset) => void;
   onDeletePreset: (id: string) => void;
 }
@@ -116,6 +119,8 @@ export default function PresetsPanel({
   onRollHit,
   onRollDamage,
   onRollCombo,
+  onAimPreset,
+  aimedPresetId,
   onSavePreset,
   onDeletePreset,
 }: PresetsPanelProps) {
@@ -808,6 +813,23 @@ export default function PresetsPanel({
                           Dis
                         </button>
                       </div>
+                    )}
+
+                    {onAimPreset && (
+                      <button
+                        type="button"
+                        onClick={() => onAimPreset(preset)}
+                        title="Click map to aim circle/target & fire Embers animation on damage roll"
+                        className={[
+                          "inline-flex cursor-pointer items-center gap-1 rounded-[2px] border px-2 py-1 text-[11px] font-bold transition-colors",
+                          aimedPresetId === preset.id
+                            ? "border-[var(--obr-primary)] bg-[var(--obr-primary)] text-[var(--obr-primary-contrast)]"
+                            : "border-[var(--vtt-border)] bg-[var(--vtt-slate)] text-[var(--obr-primary)] hover:border-[var(--obr-primary)]",
+                        ].join(" ")}
+                      >
+                        <Crosshair className="h-3 w-3" />
+                        <span>{aimedPresetId === preset.id ? "Aimed" : "Aim"}</span>
+                      </button>
                     )}
 
                     <button

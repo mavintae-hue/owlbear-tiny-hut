@@ -1,49 +1,73 @@
 @import "tailwindcss";
 
 :root {
-  /* Owlbear Rodeo Starter Template — Baldur's Gate Brass & Slate */
-  --vtt-slate: #111519;
-  --vtt-slate-elev: #171c22;
-  --vtt-surface: #1d232b;
-  --vtt-surface-alt: #242c36;
-  --vtt-border: #313a46;
-  --vtt-border-hi: #465263;
-  --vtt-brass: #c8a25a;
-  --vtt-brass-hi: #e6c880;
-  --vtt-brass-dim: #7f6636;
-  --vtt-ivory: #f1ece2;
-  --vtt-muted: #9da6b2;
-  --vtt-subtle: #788290;
+  /* Owlbear Rodeo Native Theme (synced live via OBR.theme.getTheme / onChange) */
+  --obr-bg: #1e2231;
+  --obr-paper: #262b3d;
+  --obr-surface: #2e344a;
+  --obr-border: rgba(255, 255, 255, 0.11);
+  --obr-primary: #bb99ff;
+  --obr-primary-contrast: #141724;
+  --obr-secondary: #f0b45b;
+  --obr-text: #e8ecf4;
+  --obr-text-muted: #9ba4b8;
+  --obr-danger: #ef5350;
+  --obr-success: #4caf50;
 
-  /* Semantic Action Economy & Status Tokens (Owlbear Template) */
-  --vtt-action: #e5a93c;
-  --vtt-bonus: #3fa7a3;
-  --vtt-reaction: #8e9ef2;
-  --vtt-spell: #c084fc;
-  --vtt-good: #3ca370;
-  --vtt-warn: #d9822b;
-  --vtt-bad: #c93b3b;
+  /* Mapped VTT & Legacy Tokens -> Owlbear Rodeo Theme */
+  --vtt-slate: var(--obr-bg);
+  --vtt-slate-elev: var(--obr-paper);
+  --vtt-surface: var(--obr-surface);
+  --vtt-surface-alt: var(--obr-surface);
+  --vtt-border: var(--obr-border);
+  --vtt-border-hi: rgba(187, 153, 255, 0.35);
+  --vtt-brass: var(--obr-primary);
+  --vtt-brass-hi: var(--obr-primary);
+  --vtt-brass-dim: var(--obr-text-muted);
+  --vtt-ivory: var(--obr-text);
+  --vtt-muted: var(--obr-text-muted);
+  --vtt-subtle: var(--obr-text-muted);
 
-  /* Foundry VTT Accent Surfaces (Dark Obsidian + Tarnished Crimson Header) */
-  --fvtt-crimson: #611c24;
-  --fvtt-crimson-bright: #922833;
-  --fvtt-crimson-deep: #2f0d12;
-  --fvtt-slate: #1d232b;
-  --fvtt-slate-deep: #111519;
-  --fvtt-brass: #c8a25a;
-  --fvtt-emerald: #2e9b4b;
+  --vtt-action: #f0b45b;
+  --vtt-bonus: #38bdf8;
+  --vtt-reaction: #bb99ff;
+  --vtt-spell: #bb99ff;
+  --vtt-good: var(--obr-success);
+  --vtt-warn: #f0b45b;
+  --vtt-bad: var(--obr-danger);
+
+  --fvtt-crimson: #2d2645;
+  --fvtt-crimson-bright: #3d335c;
+  --fvtt-crimson-deep: #1e2231;
+  --fvtt-slate: var(--obr-surface);
+  --fvtt-slate-deep: var(--obr-bg);
+  --fvtt-brass: var(--obr-primary);
+  --fvtt-emerald: #4caf50;
   --fvtt-forest: #244f38;
 
-  /* Legacy aliases kept for untouched routes (e.g. CombatInitiativeBar) */
-  --dnd-obsidian: #120e0d;
-  --dnd-leather: #1c1614;
-  --dnd-raised: #261e1a;
-  --dnd-parchment: #f5ecd7;
-  --dnd-bronze: #b5a48b;
-  --dnd-gold: #d9a441;
-  --dnd-crimson: #9e1b1b;
-  --dnd-crimson-bright: #c82828;
-  --dnd-border: #3e2f25;
+  --dnd-obsidian: var(--obr-bg);
+  --dnd-leather: var(--obr-paper);
+  --dnd-raised: var(--obr-surface);
+  --dnd-parchment: var(--obr-text);
+  --dnd-bronze: var(--obr-text-muted);
+  --dnd-gold: var(--obr-primary);
+  --dnd-crimson: var(--obr-danger);
+  --dnd-crimson-bright: var(--obr-danger);
+  --dnd-border: var(--obr-border);
+}
+
+[data-obr-theme="light"] {
+  --obr-bg: #f1f3f9;
+  --obr-paper: #ffffff;
+  --obr-surface: #e8ecf4;
+  --obr-border: rgba(30, 34, 49, 0.14);
+  --obr-primary: #6c4ce6;
+  --obr-primary-contrast: #ffffff;
+  --obr-secondary: #d97706;
+  --obr-text: #1b1f2e;
+  --obr-text-muted: #525b72;
+  --obr-danger: #d32f2f;
+  --obr-success: #2e7d32;
 }
 
 @theme inline {
@@ -71,12 +95,69 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Unified Owlbear + Foundry VTT shell backdrop */
-.vtt-shell-bg {
-  background-color: var(--vtt-slate);
+/* Owlbear Rodeo Native Shell Backdrop */
+.vtt-shell-bg,
+.dnd-shell-bg {
+  background-color: var(--obr-bg);
   background-image:
-    radial-gradient(ellipse at top center, rgba(200, 162, 90, 0.08) 0%, transparent 52%),
-    radial-gradient(ellipse at bottom right, rgba(97, 28, 36, 0.14) 0%, transparent 55%);
+    radial-gradient(ellipse at top center, color-mix(in srgb, var(--obr-primary) 12%, transparent) 0%, transparent 55%),
+    radial-gradient(ellipse at bottom right, color-mix(in srgb, var(--obr-secondary) 7%, transparent) 0%, transparent 55%);
+  color: var(--obr-text);
+}
+
+.dnd-rule {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--obr-primary) 55%, transparent) 0%,
+    var(--obr-border) 60%,
+    transparent 100%
+  );
+}
+
+/* Owlbear Theme Bridge Overrides for consistent native look across all popovers */
+.obr-theme-root .bg-\[\#120E0D\],
+.obr-theme-root .bg-\[\#120E0D\]\/95,
+.obr-theme-root .bg-\[\#120E0D\]\/96,
+.obr-theme-root .bg-\[\#120E0D\]\/98 {
+  background-color: var(--obr-bg) !important;
+}
+.obr-theme-root .bg-\[\#1C1614\],
+.obr-theme-root .bg-\[\#1C1614\]\/90,
+.obr-theme-root .bg-\[\#1C1614\]\/95,
+.obr-theme-root .bg-\[\#1C1614\]\/80,
+.obr-theme-root .bg-\[\#1C1614\]\/70 {
+  background-color: var(--obr-paper) !important;
+}
+.obr-theme-root .bg-\[\#261E1A\] {
+  background-color: var(--obr-surface) !important;
+}
+.obr-theme-root .border-\[\#3E2F25\] {
+  border-color: var(--obr-border) !important;
+}
+.obr-theme-root .text-\[\#F5ECD7\] {
+  color: var(--obr-text) !important;
+}
+.obr-theme-root .text-\[\#B5A48B\] {
+  color: var(--obr-text-muted) !important;
+}
+.obr-theme-root .text-\[\#D9A441\] {
+  color: var(--obr-primary) !important;
+}
+.obr-theme-root .border-\[\#D9A441\],
+.obr-theme-root .border-\[\#D9A441\]\/70,
+.obr-theme-root .border-\[\#D9A441\]\/75,
+.obr-theme-root .border-\[\#D9A441\]\/80,
+.obr-theme-root .border-\[\#D9A441\]\/60,
+.obr-theme-root .border-\[\#D9A441\]\/55 {
+  border-color: var(--obr-primary) !important;
+}
+.obr-theme-root .bg-\[\#D9A441\] {
+  background-color: var(--obr-primary) !important;
+  color: var(--obr-primary-contrast) !important;
+}
+.obr-theme-root .rounded-\[2px\] {
+  border-radius: 6px !important;
 }
 
 /* Foundry VTT Panel Container */

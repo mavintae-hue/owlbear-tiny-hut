@@ -46,6 +46,13 @@ export const TRAP_GAME_LIST: TrapGameType[] = [
   "mash",
 ];
 
+export interface TrapLiveTelemetry {
+  actionCount: number;
+  lastAction: string;
+  elapsedSec: number;
+  updatedAt: number;
+}
+
 export interface TrapEvent {
   id: string;
   trapName: string;
@@ -57,7 +64,9 @@ export interface TrapEvent {
   damageAmount: number;
   gameType?: TrapGameType;
   skillLabel?: string;
-  phase: "active" | "disarmed" | "triggered";
+  phase: "briefing" | "active" | "disarmed" | "triggered";
+  startedAt?: number;
+  liveTelemetry?: TrapLiveTelemetry;
   finalNeedlePos?: number;
   timestamp: number;
 }
