@@ -213,7 +213,7 @@ export default function PresetsPanel({
   return (
     <section
       aria-label="Action Presets"
-      className="fvtt-panel flex flex-col overflow-hidden rounded-[2px] border border-[var(--vtt-brass)]/70/70 shadow-xl"
+      className="fvtt-panel flex flex-col overflow-hidden rounded-[2px] border border-[var(--vtt-brass)]/70 shadow-xl"
     >
       {/* Crimson Header Banner */}
       <header className="fvtt-header-bg flex items-center justify-between gap-2 px-3.5 py-3 text-[var(--vtt-ivory)]">
@@ -274,13 +274,14 @@ export default function PresetsPanel({
               <button
                 key={b.key}
                 type="button"
+                aria-pressed={active}
                 title={b.hint}
                 onClick={() => onToggleBuff(b.key)}
                 className={[
-                  "cursor-pointer rounded-[2px] border px-2 py-0.5 text-[10.5px] font-bold transition-colors",
+                  "cursor-pointer rounded-[2px] border px-2 py-0.5 text-[10.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vtt-warn)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vtt-slate-elev)]",
                   active
                     ? "border-[var(--vtt-good)] bg-[var(--fvtt-forest)] text-[var(--vtt-ivory)]"
-                    : "border-[var(--vtt-border)] bg-[var(--vtt-surface)] text-[var(--vtt-muted)] hover:border-[var(--vtt-brass)]/70 hover:text-[var(--vtt-ivory)]",
+                    : "border-[var(--vtt-border)] bg-[var(--vtt-surface)] text-[var(--vtt-muted)] hover:border-[var(--vtt-border-hi)] hover:text-[var(--vtt-ivory)]",
                 ].join(" ")}
               >
                 {b.label}
@@ -299,10 +300,11 @@ export default function PresetsPanel({
           >
             <button
               type="button"
+              aria-pressed={buffs.rage}
               title="Toggle Barbarian Rage damage bonus"
               onClick={() => onToggleBuff("rage")}
               className={[
-                "cursor-pointer px-2 py-0.5 text-[10.5px] font-bold",
+                "cursor-pointer px-2 py-0.5 text-[10.5px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--vtt-warn)]",
                 buffs.rage ? "text-[var(--vtt-ivory)]" : "text-[var(--vtt-muted)] hover:text-[var(--vtt-ivory)]",
               ].join(" ")}
             >
@@ -335,6 +337,7 @@ export default function PresetsPanel({
           {/* Ornate Heroic Inspiration */}
           <button
             type="button"
+            aria-pressed={buffs.inspiration}
             title={
               buffs.inspiration
                 ? "Heroic Inspiration Active (click to spend)"
@@ -342,10 +345,10 @@ export default function PresetsPanel({
             }
             onClick={() => onToggleBuff("inspiration")}
             className={[
-              "inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border px-2 py-0.5 text-[10.5px] font-bold transition-all",
+              "inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border px-2 py-0.5 text-[10.5px] font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vtt-warn)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vtt-slate-elev)]",
               buffs.inspiration
-                ? "border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] text-[var(--vtt-brass-hi)] shadow-sm"
-                : "border-[var(--vtt-border)] bg-[var(--vtt-surface)] text-[var(--vtt-muted)] hover:border-[var(--vtt-brass)]/70 hover:text-[var(--vtt-ivory)]",
+                ? "border-[var(--vtt-brass)]/80 bg-[var(--vtt-surface-alt)] text-[var(--vtt-brass-hi)] shadow-sm"
+                : "border-[var(--vtt-border)] bg-[var(--vtt-surface)] text-[var(--vtt-muted)] hover:border-[var(--vtt-border-hi)] hover:text-[var(--vtt-ivory)]",
             ].join(" ")}
           >
             <InspirationIcon active={buffs.inspiration} className="h-3.5 w-3.5" />

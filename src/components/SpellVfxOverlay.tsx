@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { getJb2aUrl, SpellVfxEntry } from "@/lib/jb2aIndex";
+import { getJb2aBeamUrl, getJb2aUrl, SpellVfxEntry } from "@/lib/jb2aIndex";
 
 interface SpellVfxOverlayProps {
   spell: SpellVfxEntry | null;
@@ -9,13 +9,16 @@ interface SpellVfxOverlayProps {
   angleDeg?: number;
   originRatio?: { x: number; y: number };
   targetRatio?: { x: number; y: number };
+  onFinished?: () => void;
 }
 
 /**
- * Guaranteed Spell VFX Overlay:
- * 1) Optional Projectile Flight Phase (0%..36%) flying FROM caster origin TO target coordinates!
- * 2) Impact / AoE Phase (36%..100%) detonating directly at the target position on the battlemap.
- * 3) Opportunistically layers JB2A .webm ONLY if it buffers within 300ms (prevents late double-flash).
+ * Embers-Grade Dual-Layer Spell VFX Overlay:
+ * 1) Plays verified JB2A .webm clips directly over the Owlbear battlemap (`mix-blend-mode: screen`).
+ * 2) For two-stage spells (e.g. Fireball), fires the rotated caster->target beam .webm first,
+ *    then triggers the explosion/AoE .webm at the exact impact coordinates.
+ * 3) Renders a fast procedural 2D canvas caster-flash while the CDN buffers (up to 2500ms,
+ *    never killing the video at 300ms) and gracefully falls back if offline or errored.
  */
 export default function SpellVfxOverlay({
   spell,
@@ -23,17 +26,51 @@ export default function SpellVfxOverlay({
   angleDeg = 0,
   originRatio,
   targetRatio,
+  onFinished,
 }: SpellVfxOverlayProps) {
   const [videoState, setVideoState] = useState<"loading" | "ready" | "failed">("loading");
+  const [beamFailed, setBeamFailed] = useState(false);
+  const [beamReady, setBeamReady] = useState(false);
+  const [prevKey, setPrevKey] = useState(`${spell?.id ?? ""}|${playKey}`);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoStateRef = useRef<"loading" | "ready" | "failed">("loading");
+  const finishedRef = useRef(false);
+  const onFinishedRef = useRef(onFinished);
 
   useEffect(() => {
-    if (!spell || !spell.path) return;
+    videoStateRef.current = videoState;
+  }, [videoState]);
+
+  useEffect(() => {
+    onFinishedRef.current = onFinished;
+  }, [onFinished]);
+
+  const currentKey = `${spell?.id ?? ""}|${playKey}`;
+  if (currentKey !== prevKey) {
+    setPrevKey(currentKey);
+    setVideoState("loading");
+    setBeamFailed(false);
+    setBeamReady(false);
+  }
+
+  useEffect(() => {
+    finishedRef.current = false;
+  }, [currentKey]);
+
+  // Allow up to 2500ms for cold jsDelivr CDN load before falling back to procedural canvas only
+  useEffect(() => {
+    if (!spell?.path) return;
     const timer = setTimeout(() => {
       setVideoState((cur) => (cur === "loading" ? "failed" : cur));
-    }, 300);
+    }, 2500);
     return () => clearTimeout(timer);
   }, [spell, playKey]);
+
+  const markFinished = () => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    onFinishedRef.current?.();
+  };
 
   useEffect(() => {
     if (!spell) return;
@@ -63,9 +100,10 @@ export default function SpellVfxOverlay({
     const ox = (originRatio?.x ?? 0.5) * w;
     const oy = (originRatio?.y ?? 0.5) * h;
     const flightAngle = hasProjectile ? Math.atan2(ty - oy, tx - ox) : (angleDeg * Math.PI) / 180;
-    const rad = hasProjectile && (spell.aoeShape === "cone" || spell.aoeShape === "line")
-      ? flightAngle
-      : (angleDeg * Math.PI) / 180;
+    const rad =
+      hasProjectile && (spell.aoeShape === "cone" || spell.aoeShape === "line")
+        ? flightAngle
+        : (angleDeg * Math.PI) / 180;
 
     const color = spell.accentColor || "#D9A441";
     const maxR = Math.min(w, h) * 0.28;
@@ -73,10 +111,10 @@ export default function SpellVfxOverlay({
     const duration = hasProjectile ? 1650 : 1250;
     const start = performance.now();
 
-    const particles = Array.from({ length: 28 }, (_, i) => {
-      const ang = (Math.PI * 2 * i) / 28 + (Math.random() - 0.5) * 0.25;
+    const particles = Array.from({ length: 24 }, (_, i) => {
+      const ang = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.25;
       const spd = 0.55 + Math.random() * 0.65;
-      const size = 2.5 + Math.random() * 4.5;
+      const size = 2.5 + Math.random() * 4;
       return { ang, spd, size };
     });
 
@@ -87,7 +125,7 @@ export default function SpellVfxOverlay({
       const rawT = reduceMotion ? 0.65 : Math.min(1, (now - start) / duration);
       ctx.clearRect(0, 0, w, h);
 
-      // PHASE 1: Projectile flying from caster -> target
+      // Phase 1: Projectile trail from caster -> target (gives instant feedback while CDN buffers)
       if (hasProjectile && rawT < flightSplit && !reduceMotion) {
         const pt = rawT / flightSplit;
         const ease = 1 - Math.pow(1 - pt, 2);
@@ -113,7 +151,7 @@ export default function SpellVfxOverlay({
 
         ctx.fillStyle = "#FFFFFF";
         ctx.beginPath();
-        ctx.arc(px, py, 9, 0, Math.PI * 2);
+        ctx.arc(px, py, 8, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
@@ -121,12 +159,13 @@ export default function SpellVfxOverlay({
         return;
       }
 
-      // PHASE 2: Impact / AoE Explosion directly at target (tx, ty)
+      // Phase 2: Impact / AoE procedural layer (subdued when real JB2A video is playing)
       const t = reduceMotion
         ? 0.45
         : Math.max(0, Math.min(1, (rawT - flightSplit) / (1 - flightSplit)));
       const easeOut = 1 - Math.pow(1 - t, 3);
-      const alpha = reduceMotion ? 0.65 : Math.max(0, 1 - Math.pow(t, 1.55));
+      const baseAlpha = reduceMotion ? 0.55 : Math.max(0, 1 - Math.pow(t, 1.55));
+      const alpha = videoStateRef.current === "ready" ? baseAlpha * 0.25 : baseAlpha;
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -201,26 +240,22 @@ export default function SpellVfxOverlay({
         ctx.beginPath();
         ctx.arc(tx, ty, r, 0, Math.PI * 2);
         ctx.stroke();
-
-        ctx.strokeStyle = "#F9F7F2";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(tx, ty, r * 0.72, 0, Math.PI * 2);
-        ctx.stroke();
       }
 
-      ctx.shadowBlur = 8;
-      ctx.fillStyle = "#F9F7F2";
-      for (const p of particles) {
-        const dist = maxR * 1.15 * easeOut * p.spd;
-        const px = tx + Math.cos(p.ang) * dist;
-        const py = ty + Math.sin(p.ang) * dist;
-        const sz = p.size * (1 - t * 0.55);
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(p.ang);
-        ctx.fillRect(-sz, -sz * 0.35, sz * 2, sz * 0.7);
-        ctx.restore();
+      if (videoStateRef.current !== "ready") {
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = "#F9F7F2";
+        for (const p of particles) {
+          const dist = maxR * 1.15 * easeOut * p.spd;
+          const px = tx + Math.cos(p.ang) * dist;
+          const py = ty + Math.sin(p.ang) * dist;
+          const sz = p.size * (1 - t * 0.55);
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(p.ang);
+          ctx.fillRect(-sz, -sz * 0.35, sz * 2, sz * 0.7);
+          ctx.restore();
+        }
       }
 
       ctx.restore();
@@ -228,7 +263,12 @@ export default function SpellVfxOverlay({
       if (!reduceMotion && rawT < 1) {
         raf = requestAnimationFrame(draw);
       } else if (reduceMotion) {
-        clearTimer = setTimeout(() => ctx.clearRect(0, 0, w, h), 900);
+        clearTimer = setTimeout(() => {
+          ctx.clearRect(0, 0, w, h);
+          if (videoStateRef.current !== "ready") markFinished();
+        }, 900);
+      } else if (videoStateRef.current === "failed") {
+        markFinished();
       }
     };
 
@@ -241,32 +281,78 @@ export default function SpellVfxOverlay({
 
   if (!spell) return null;
 
+  const beamUrl = getJb2aBeamUrl(spell);
+  const showBeam = Boolean(beamUrl && originRatio && targetRatio && !beamFailed);
+  const txPct = (targetRatio?.x ?? 0.5) * 100;
+  const tyPct = (targetRatio?.y ?? 0.5) * 100;
+  const midXPct = showBeam && originRatio ? ((originRatio.x + (targetRatio?.x ?? 0.5)) / 2) * 100 : txPct;
+  const midYPct = showBeam && originRatio ? ((originRatio.y + (targetRatio?.y ?? 0.5)) / 2) * 100 : tyPct;
+  const dx = originRatio && targetRatio ? (targetRatio.x - originRatio.x) * 100 : 0;
+  const dy = originRatio && targetRatio ? (targetRatio.y - originRatio.y) * 100 : 0;
+  const beamAngle =
+    dx === 0 && dy === 0
+      ? angleDeg
+      : typeof window !== "undefined"
+      ? (Math.atan2(dy * window.innerHeight, dx * window.innerWidth) * 180) / Math.PI
+      : angleDeg;
+
+  const isDirectional =
+    spell.aoeShape === "cone" || spell.aoeShape === "line" || spell.aoeShape === "single";
+
   return (
     <div
       key={playKey}
       className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center overflow-hidden"
     >
       <canvas ref={canvasRef} className="fixed inset-0 h-full w-full" />
+
+      {/* Stage 1: Optional Embers-style caster->target beam .webm */}
+      {showBeam && beamUrl && (
+        <video
+          src={beamUrl}
+          autoPlay
+          muted
+          playsInline
+          crossOrigin="anonymous"
+          onCanPlay={() => setBeamReady(true)}
+          onError={() => setBeamFailed(true)}
+          style={{
+            position: "fixed",
+            left: `${midXPct}%`,
+            top: `${midYPct}%`,
+            transform: `translate(-50%, -50%) rotate(${beamAngle}deg)`,
+            mixBlendMode: "screen",
+          }}
+          className={[
+            "max-h-[45vh] max-w-[75vw] object-contain transition-opacity duration-150",
+            beamReady ? "opacity-95" : "opacity-0",
+          ].join(" ")}
+        />
+      )}
+
+      {/* Stage 2: Primary verified JB2A .webm effect at target */}
       {spell.path && videoState !== "failed" && (
         <video
           src={getJb2aUrl(spell)}
           autoPlay
           muted
           playsInline
+          crossOrigin="anonymous"
           onCanPlay={() => setVideoState("ready")}
           onError={() => setVideoState("failed")}
+          onEnded={markFinished}
           style={{
             position: "fixed",
-            left: `${(targetRatio?.x ?? 0.5) * 100}%`,
-            top: `${(targetRatio?.y ?? 0.5) * 100}%`,
-            transform:
-              spell.aoeShape === "cone" || spell.aoeShape === "line"
-                ? `translate(-50%, -50%) rotate(${angleDeg}deg)`
-                : "translate(-50%, -50%)",
+            left: `${txPct}%`,
+            top: `${tyPct}%`,
+            transform: isDirectional
+              ? `translate(-50%, -50%) rotate(${angleDeg}deg)`
+              : "translate(-50%, -50%)",
+            mixBlendMode: "screen",
           }}
           className={[
-            "max-h-[60vh] max-w-[60vw] object-contain drop-shadow-2xl transition-opacity duration-200",
-            videoState === "ready" ? "opacity-90" : "opacity-0",
+            "max-h-[68vh] max-w-[68vw] object-contain drop-shadow-2xl transition-opacity duration-200",
+            videoState === "ready" ? "opacity-95" : "opacity-0",
           ].join(" ")}
         />
       )}

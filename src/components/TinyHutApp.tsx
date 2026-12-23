@@ -182,10 +182,11 @@ export default function TinyHutApp() {
   const vfxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quickTriggerRef = useRef<HTMLButtonElement | null>(null);
   const quickCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const quickDialogRef = useRef<HTMLDivElement | null>(null);
   const settingsRef = useRef<UserSettings>(settings);
   const characterRef = useRef<ParsedCharacter | null>(character);
 
-  // Close Quick Roll drawer on Escape and restore focus to trigger
+  // Focus trap + Escape close for Quick Roll drawer (restores focus to trigger)
   useEffect(() => {
     if (!quickOpen) return;
     quickCloseBtnRef.current?.focus();
@@ -194,6 +195,29 @@ export default function TinyHutApp() {
         ev.preventDefault();
         setQuickOpen(false);
         quickTriggerRef.current?.focus();
+        return;
+      }
+      if (ev.key === "Tab") {
+        const container = quickDialogRef.current;
+        if (!container) return;
+        const focusables = Array.from(
+          container.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (ev.shiftKey) {
+          if (!active || active === first || !container.contains(active)) {
+            ev.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !container.contains(active)) {
+          ev.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1714,9 +1738,8 @@ export default function TinyHutApp() {
                 />
 
                 {/* Phase 3b: AoE Spell Targeting + Save DC Flow (unlocked for BOTH Players and GM!) */}
-                {(isGm || Boolean(aoeInitialSpellId) || remoteAoeActive || true) && (
-                  <div className="mt-3">
-                    <SpellAoEResolver
+                <div className="mt-3" data-remote-aoe={remoteAoeActive ? "active" : "idle"}>
+                  <SpellAoEResolver
                       key={aoeInitialSpellId ?? "aoe-default"}
                       defaultSaveDc={character?.spellSaveDc ?? 15}
                       partyVitals={partyVitals}
@@ -1780,8 +1803,7 @@ export default function TinyHutApp() {
                         return roll.damageTotal ?? roll.grandTotal;
                       }}
                     />
-                  </div>
-                )}
+                </div>
 
                 {/* Phase 3c: Darkest Dungeon Trap Trigger */}
                 {(identity.role === "GM" || identity.transport === "local") && (
@@ -1834,8 +1856,7 @@ export default function TinyHutApp() {
                             window.open("/trap", "_blank", "noopener,noreferrer");
                           }
                         }}
-                        className="shrink-0 cursor-pointer rounded-[2px] border border-[#C82828] px-2.5 py-1.5 text-xs font-bold uppercase"
-                        style={{ background: "#9E1B1B", color: "#F5ECD7" }}
+                        className="shrink-0 cursor-pointer rounded-[2px] border border-[var(--vtt-bad)] bg-[#9E1B1B] px-2.5 py-1.5 text-xs font-bold uppercase text-[#F9F7F2] transition-colors hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vtt-warn)]"
                       >
                         Spring Trap
                       </button>
@@ -1846,13 +1867,13 @@ export default function TinyHutApp() {
                       value={trapName}
                       onChange={(e) => setTrapName(e.target.value)}
                       placeholder="Trap name…"
-                      className="w-full rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] font-semibold text-[#F5ECD7] placeholder:text-[#8E7D68] focus:border-[#D9A441] focus:outline-none"
+                      className="w-full rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-[11px] font-semibold text-[var(--vtt-ivory)] placeholder:text-[var(--vtt-muted)] focus-visible:border-[var(--vtt-brass)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--vtt-brass)]"
                     />
                     <select
                       aria-label="Trap minigame type"
                       value={trapGameType}
                       onChange={(e) => setTrapGameType(e.target.value as TrapGameType | "random")}
-                      className="w-full rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] font-semibold text-[#D9A441] focus:border-[#D9A441] focus:outline-none"
+                      className="w-full rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-[11px] font-semibold text-[var(--vtt-brass-hi)] focus-visible:border-[var(--vtt-brass)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--vtt-brass)]"
                     >
                       <option value="lockpick">Lockpick (Skyrim-style · Sleight of Hand)</option>
                       <option value="memory">Memory Runes (1–10 · Investigation)</option>
@@ -1862,7 +1883,7 @@ export default function TinyHutApp() {
                       <option value="random">Random Minigame</option>
                     </select>
                     <div className="grid grid-cols-2 gap-1.5">
-                      <label className="flex items-center justify-between rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] text-[#B5A48B]">
+                      <label className="flex items-center justify-between rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-[11px] text-[var(--vtt-muted)] focus-within:border-[var(--vtt-brass)] focus-within:ring-1 focus-within:ring-[var(--vtt-brass)]">
                         <span>DC</span>
                         <input
                           type="number"
@@ -1871,10 +1892,10 @@ export default function TinyHutApp() {
                           value={trapDc}
                           onChange={(e) => setTrapDc(parseInt(e.target.value, 10) || 10)}
                           aria-label="Trap DC"
-                          className="w-10 bg-transparent text-right font-bold tabular-nums text-[#D9A441] focus:outline-none"
+                          className="w-10 bg-transparent text-right font-bold tabular-nums text-[var(--vtt-brass-hi)] focus:outline-none"
                         />
                       </label>
-                      <label className="flex items-center justify-between rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] text-[#B5A48B]">
+                      <label className="flex items-center justify-between rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-[11px] text-[var(--vtt-muted)] focus-within:border-[var(--vtt-brass)] focus-within:ring-1 focus-within:ring-[var(--vtt-brass)]">
                         <span>Dmg</span>
                         <input
                           type="number"
@@ -1883,7 +1904,7 @@ export default function TinyHutApp() {
                           value={trapDamage}
                           onChange={(e) => setTrapDamage(Math.max(0, parseInt(e.target.value, 10) || 0))}
                           aria-label="Trap damage"
-                          className="w-10 bg-transparent text-right font-bold tabular-nums text-[#FCA5A5] focus:outline-none"
+                          className="w-10 bg-transparent text-right font-bold tabular-nums text-[var(--vtt-bad)] focus:outline-none"
                         />
                       </label>
                     </div>
@@ -1896,7 +1917,7 @@ export default function TinyHutApp() {
                           ""
                         }
                         onChange={(e) => setTrapTargetId(e.target.value)}
-                        className="w-full rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-[11px] font-semibold text-[#F5ECD7] focus:border-[#D9A441] focus:outline-none"
+                        className="w-full rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-[11px] font-semibold text-[var(--vtt-ivory)] focus-visible:border-[var(--vtt-brass)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--vtt-brass)]"
                       >
                         {partyVitals
                           .filter((v) => !v.isEnemy)
@@ -1940,6 +1961,7 @@ export default function TinyHutApp() {
             className="fixed inset-0 z-20 bg-black/50 backdrop-blur-[1px]"
           />
           <div
+            ref={quickDialogRef}
             role="dialog"
             aria-modal="true"
             aria-label="Quick Mixed Dice Pool"

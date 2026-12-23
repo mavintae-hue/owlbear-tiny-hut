@@ -86,7 +86,7 @@ export default function LogAndStylePanel({
   return (
     <section
       aria-label="Roll Log and Dice Settings"
-      className="fvtt-panel flex flex-col overflow-hidden rounded-[2px] border border-[var(--vtt-brass)]/70/70 shadow-xl"
+      className="fvtt-panel flex flex-col overflow-hidden rounded-[2px] border border-[var(--vtt-brass)]/70 shadow-xl"
     >
       {/* Slate/Brass Utility Header */}
       <header className="vtt-header-slate flex items-center justify-between gap-2 px-3.5 py-3 text-[var(--vtt-ivory)]">
@@ -103,7 +103,7 @@ export default function LogAndStylePanel({
           <button
             type="button"
             onClick={onClearLogs}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/70/60 bg-[var(--vtt-slate)]/85 px-2 py-1 text-[10.5px] font-bold uppercase text-[#FCA5A5] hover:bg-[var(--fvtt-crimson-bright)] hover:text-white"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[var(--vtt-brass)]/60 bg-[var(--vtt-slate)]/85 px-2 py-1 text-[10.5px] font-bold uppercase text-[#FCA5A5] hover:bg-[var(--fvtt-crimson-bright)] hover:text-white"
           >
             <Trash2 className="h-3 w-3" />
             <span>Clear</span>

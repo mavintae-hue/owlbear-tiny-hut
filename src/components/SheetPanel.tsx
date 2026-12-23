@@ -290,7 +290,7 @@ export default function SheetPanel({
   return (
     <section
       aria-label="Character Sheet"
-      className="fvtt-panel overflow-hidden rounded-[2px] border border-[var(--vtt-brass)]/70/70 shadow-xl"
+      className="fvtt-panel overflow-hidden rounded-[2px] border border-[var(--vtt-brass)]/70 shadow-xl"
     >
       <input
         ref={fileInputRef}
@@ -327,7 +327,7 @@ export default function SheetPanel({
                 onClick={onShortRest}
                 title="Short Rest (resets Death Saves)"
                 aria-label="Short Rest"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--vtt-brass)]/70/60 bg-[var(--vtt-slate)]/85 text-[var(--vtt-brass-hi)] transition-colors hover:border-[#F9F7F2] hover:bg-[var(--vtt-surface-alt)]"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--vtt-brass)]/60 bg-[var(--vtt-slate)]/85 text-[var(--vtt-brass-hi)] transition-colors hover:border-[#F9F7F2] hover:bg-[var(--vtt-surface-alt)]"
               >
                 <Sun className="h-3.5 w-3.5" />
               </button>
@@ -336,7 +336,7 @@ export default function SheetPanel({
                 onClick={onLongRest}
                 title="Long Rest (restores HP, Spell Slots, Death Saves)"
                 aria-label="Long Rest"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--vtt-brass)]/70/60 bg-[var(--vtt-slate)]/85 text-[var(--vtt-brass-hi)] transition-colors hover:border-[#F9F7F2] hover:bg-[var(--vtt-surface-alt)]"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--vtt-brass)]/60 bg-[var(--vtt-slate)]/85 text-[var(--vtt-brass-hi)] transition-colors hover:border-[#F9F7F2] hover:bg-[var(--vtt-surface-alt)]"
               >
                 <Moon className="h-3.5 w-3.5" />
               </button>
@@ -487,9 +487,9 @@ export default function SheetPanel({
         {character && (
           <div className="rounded-[2px] border-2 border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] p-2.5 text-[var(--vtt-ivory)] shadow-md">
             <div className="flex items-start gap-2.5">
-              {/* Portrait + Overlapping AC Shield + Death Save Pips */}
+              {/* Portrait + Overlapping AC Shield + Dedicated Death Save Row */}
               <div className="flex shrink-0 flex-col items-center">
-                <div className="relative h-20 w-20 overflow-hidden rounded-[2px] border-2 border-[var(--vtt-brass)]/70/80 bg-[var(--vtt-slate)] shadow-inner">
+                <div className="relative h-20 w-20 overflow-hidden rounded-[2px] border-2 border-[var(--vtt-brass)]/80 bg-[var(--vtt-slate)] shadow-inner">
                   {portraitUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -507,10 +507,20 @@ export default function SheetPanel({
                   )}
                 </div>
 
-                {/* AC Shield overlapping portrait bottom */}
-                <div className="-mt-4 flex items-center gap-1">
+                {/* AC Shield centered cleanly over portrait bottom edge */}
+                <div
+                  className="fvtt-ac-shield relative z-10 -mt-4 flex h-9 w-8 flex-col items-center justify-center border-t-2 border-[var(--vtt-brass)]/80 pb-1 tabular-nums shadow-sm"
+                  title="Armor Class"
+                >
+                  <span className="font-display text-sm font-bold leading-none text-[var(--vtt-ivory)]">
+                    {character.ac}
+                  </span>
+                </div>
+
+                {/* Dedicated Death Save Pips Row (zero overlap with portrait or AC shield) */}
+                <div className="mt-1.5 flex items-center justify-center gap-2">
                   {/* Death Save Successes (left 3 pips) */}
-                  <div className="flex items-center gap-0.5" title="Death Save Successes">
+                  <div className="flex items-center gap-1" title="Death Save Successes">
                     {[1, 2, 3].map((n) => (
                       <button
                         key={`ds-s-${n}`}
@@ -524,27 +534,19 @@ export default function SheetPanel({
                           })
                         }
                         className={[
-                          "h-2.5 w-2.5 cursor-pointer rounded-full border transition-colors",
+                          "h-2.5 w-2.5 cursor-pointer rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vtt-warn)]",
                           deathSaves.successes >= n
                             ? "border-[#4ADE80] bg-[#2E9B4B]"
-                            : "border-[var(--vtt-brass)]/70/70 bg-[var(--vtt-slate)]",
+                            : "border-[var(--vtt-border-hi)] bg-[var(--vtt-slate)] hover:border-[var(--vtt-good)]",
                         ].join(" ")}
                       />
                     ))}
                   </div>
 
-                  {/* AC Shield */}
-                  <div
-                    className="fvtt-ac-shield flex h-9 w-8 flex-col items-center justify-center border-t-2 border-[var(--vtt-brass)]/70 pb-1 tabular-nums"
-                    title="Armor Class"
-                  >
-                    <span className="font-display text-sm font-bold leading-none text-[var(--vtt-ivory)]">
-                      {character.ac}
-                    </span>
-                  </div>
+                  <span className="h-2.5 w-px bg-[var(--vtt-border)]" aria-hidden="true" />
 
                   {/* Death Save Failures (right 3 pips) */}
-                  <div className="flex items-center gap-0.5" title="Death Save Failures">
+                  <div className="flex items-center gap-1" title="Death Save Failures">
                     {[1, 2, 3].map((n) => (
                       <button
                         key={`ds-f-${n}`}
@@ -558,10 +560,10 @@ export default function SheetPanel({
                           })
                         }
                         className={[
-                          "h-2.5 w-2.5 cursor-pointer rounded-full border transition-colors",
+                          "h-2.5 w-2.5 cursor-pointer rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vtt-warn)]",
                           deathSaves.failures >= n
                             ? "border-[#FCA5A5] bg-[#C82828]"
-                            : "border-[var(--vtt-brass)]/70/70 bg-[var(--vtt-slate)]",
+                            : "border-[var(--vtt-border-hi)] bg-[var(--vtt-slate)] hover:border-[var(--vtt-bad)]",
                         ].join(" ")}
                       />
                     ))}
