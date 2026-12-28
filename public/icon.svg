@@ -1,21 +1,56 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <polygon
-    points="32,4 58,19 58,45 32,60 6,45 6,19"
+  <defs>
+    <mask id="owl-eyes-cutout">
+      <rect width="64" height="64" fill="#FFFFFF" />
+      <circle cx="21.9" cy="22.1" r="1.1" fill="#000000" />
+      <circle cx="40.9" cy="22.1" r="1.1" fill="#000000" />
+    </mask>
+  </defs>
+
+  <!-- Plump round owl body -->
+  <ellipse cx="32" cy="30.5" rx="23.5" ry="23" stroke="#FFFFFF" stroke-width="3.4" />
+
+  <!-- Continuous twin-lobe owl face mask -->
+  <path
+    d="M32 14.5C29.8 11.2 25.4 10.6 21.8 12.2C15.5 15 13 21.4 14.2 27.6C15.3 33.4 20.6 36.2 26.2 35.2C28.8 34.7 30.8 33.2 32 31.4C33.2 33.2 35.2 34.7 37.8 35.2C43.4 36.2 48.7 33.4 49.8 27.6C51 21.4 48.5 15 42.2 12.2C38.6 10.6 34.2 11.2 32 14.5Z"
     stroke="#FFFFFF"
-    stroke-width="4.2"
+    stroke-width="2.6"
     stroke-linejoin="round"
   />
-  <polygon
-    points="32,14 48,42 16,42"
+
+  <!-- Oval eyes with true-transparent sparkle cutouts -->
+  <g mask="url(#owl-eyes-cutout)">
+    <ellipse cx="22.5" cy="23.5" rx="3.1" ry="4.5" fill="#FFFFFF" />
+    <ellipse cx="41.5" cy="23.5" rx="3.1" ry="4.5" fill="#FFFFFF" />
+  </g>
+
+  <!-- Cute rounded owl beak -->
+  <path
+    d="M32 17.6C29.8 17.6 28.4 20.2 28.4 23.6C28.4 25.4 30 26.2 32 26.2C34 26.2 35.6 25.4 35.6 23.6C35.6 20.2 34.2 17.6 32 17.6Z"
     stroke="#FFFFFF"
-    stroke-width="3.6"
+    stroke-width="2.3"
     stroke-linejoin="round"
   />
   <path
-    d="M32 4V14M58 19L48 42M6 19L16 42M32 60L16 42M32 60L48 42"
+    d="M28.9 25.2C29.6 28 30.8 29.4 32 29.4C33.2 29.4 34.4 28 35.1 25.2Z"
+    fill="#FFFFFF"
+  />
+
+  <!-- Signature leaf bowtie -->
+  <path
+    d="M31.6 42.2C27.2 36.2 18.2 36.8 16.8 42.4C18.2 48 27.2 47.6 31.6 42.2Z"
+    fill="#FFFFFF"
+  />
+  <path
+    d="M32.4 42.2C36.8 36.2 45.8 36.8 47.2 42.4C45.8 48 36.8 47.6 32.4 42.2Z"
+    fill="#FFFFFF"
+  />
+
+  <!-- Cute feet peeking at bottom -->
+  <path
+    d="M23.2 52.8L20.5 58.6M26.8 53.6L25.4 59.4M40.8 52.8L43.5 58.6M37.2 53.6L38.6 59.4"
     stroke="#FFFFFF"
-    stroke-width="2.6"
+    stroke-width="3.2"
     stroke-linecap="round"
-    stroke-linejoin="round"
   />
 </svg>
