@@ -261,18 +261,22 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
   result.race = getAnn("RACE") || "";
 
   const hpRaw = getAnn("MaxHP") || getAnn(/hp.*max/i);
-  result.hpMax = parseInt(hpRaw, 10) || 10;
-  if (result.hpMax === 10) {
+  const parsedHpMax = parseInt(hpRaw, 10);
+  if (Number.isFinite(parsedHpMax) && parsedHpMax > 0) {
+    result.hpMax = parsedHpMax;
+  } else {
     const hpMatch = page1Text.match(/(\d+)\s*\/\s*(\d+)/);
-    if (hpMatch) result.hpMax = parseInt(hpMatch[2], 10) || 10;
+    result.hpMax = hpMatch ? parseInt(hpMatch[2], 10) || 10 : 10;
   }
   result.hpCurrent = result.hpMax;
 
   const acRaw = getAnn("AC");
-  result.ac = parseInt(acRaw, 10) || 10;
-  if (result.ac === 10) {
+  const parsedAc = parseInt(acRaw, 10);
+  if (Number.isFinite(parsedAc) && parsedAc > 0) {
+    result.ac = parsedAc;
+  } else {
     const acMatch = page1Text.match(/AC\s*(\d+)/i);
-    if (acMatch) result.ac = parseInt(acMatch[1], 10) || 10;
+    result.ac = acMatch ? parseInt(acMatch[1], 10) || 10 : 10;
   }
 
   result.initiative = parseInt(getAnn("Init").replace(/[^-0-9]/g, ""), 10) || 0;
@@ -618,6 +622,5 @@ export async function parseDnDBeyondPdf(file: File): Promise<ParsedCharacter> {
     darkvision: getAnn("AdditionalSenses") || "",
   };
 
-  void allPagesText;
   return result;
 }

@@ -604,12 +604,15 @@ export function lookupDndSpell(rawName: string): DndSpellMeta | null {
 
   let key = DND_SPELL_DATA[cleaned] ? cleaned : "";
   if (!key) {
-    // Match longest spell name contained inside action label (e.g. "Cast Fireball (Lv 4)")
+    // Match longest spell name on word boundaries inside action label (e.g. "Cast Fireball (Lv 4)")
     let bestLen = 0;
     for (const candidate of Object.keys(DND_SPELL_DATA)) {
       if (candidate.length >= 4 && candidate.length > bestLen && cleaned.includes(candidate)) {
-        key = candidate;
-        bestLen = candidate.length;
+        const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(cleaned)) {
+          key = candidate;
+          bestLen = candidate.length;
+        }
       }
     }
   }

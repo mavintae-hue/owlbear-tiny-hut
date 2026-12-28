@@ -97,8 +97,10 @@ import {
   readLocalCombatState,
 } from "@/lib/combatSync";
 import {
+  abilitySavesEqual,
   applyDamageWithTempHp,
   applyHealing,
+  extractSavesFromCharacter,
   extractVitalsFromItems,
   linkSelectedObrToken,
   readLocalPartyVitals,
@@ -546,15 +548,19 @@ export default function TinyHutApp() {
       ? partyVitals.find((v) => v.tokenId === settings.linkedTokenId)
       : undefined;
 
+    const charSaves = extractSavesFromCharacter(character.saves);
+
     if (existingLinked) {
       const needsSync =
         existingLinked.initBonus !== character.initiative ||
+        !abilitySavesEqual(existingLinked.saves, charSaves) ||
         (identity.transport === "owlbear" &&
           existingLinked.linkedPlayerId !== identity.playerId);
       if (needsSync) {
         const synced: TokenVitals = {
           ...existingLinked,
           initBonus: character.initiative,
+          saves: charSaves,
           linkedPlayerId:
             identity.transport === "owlbear"
               ? identity.playerId
@@ -600,6 +606,7 @@ export default function TinyHutApp() {
     const syncedMatch: TokenVitals = {
       ...autoMatch,
       initBonus: character.initiative,
+      saves: charSaves,
       linkedPlayerId:
         identity.transport === "owlbear"
           ? identity.playerId
@@ -918,6 +925,8 @@ export default function TinyHutApp() {
       maxHp: !asEnemy && character ? character.hpMax : undefined,
       tempHp: !asEnemy && character ? character.tempHp ?? 0 : undefined,
       ac: !asEnemy && character ? character.ac : undefined,
+      initBonus: !asEnemy && character ? character.initiative : undefined,
+      saves: !asEnemy && character ? extractSavesFromCharacter(character.saves) : undefined,
       barTheme: asEnemy ? "crimson" : settings.defaultBarTheme,
       isEnemy: asEnemy,
       linkedPlayerId: !asEnemy ? identity.playerId : undefined,

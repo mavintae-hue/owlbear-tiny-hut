@@ -376,7 +376,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     }
 
     const heroes = state.combatants.filter((c) => !c.isEnemy);
-    const allHeroesRolled = heroes.every((h) => h.hasRolled);
+    const allHeroesRolled = heroes.length > 0 && heroes.every((h) => h.hasRolled);
 
     if (allHeroesRolled && stage === "rolling") {
       const t = setTimeout(() => {
@@ -433,9 +433,9 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     return false;
   };
 
-  const getEffectiveHeroBonus = (c: Combatant, preferLocalSheet = false): number => {
+  const getEffectiveHeroBonus = (c: Combatant): number => {
     if (heroInitOverrides[c.id] !== undefined) return heroInitOverrides[c.id];
-    if (localChar && (preferLocalSheet || isLocalPlayersHero(c))) {
+    if (localChar && isLocalPlayersHero(c)) {
       return localChar.initiative;
     }
     return c.initBonus;
@@ -451,7 +451,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
 
     const curSettings = loadSettings();
     const rolledEntries = targets.map((t) => {
-      const bonus = getEffectiveHeroBonus(t, !isGm && targets.length === 1);
+      const bonus = getEffectiveHeroBonus(t);
       const d20 = Math.floor(Math.random() * 20) + 1;
       return { id: t.id, name: t.name, d20, bonus, total: d20 + bonus };
     });
@@ -473,7 +473,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     const tumbleInterval = setInterval(() => {
       const fake: Record<string, number> = {};
       for (const t of targets) {
-        const bonus = getEffectiveHeroBonus(t, !isGm && targets.length === 1);
+        const bonus = getEffectiveHeroBonus(t);
         fake[t.id] = Math.floor(Math.random() * 20) + 1 + bonus;
       }
       setTumblingIds(fake);
@@ -980,9 +980,9 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
                   }
                 }}
                 aria-label="New monster name"
-                className="min-w-[130px] flex-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-xs text-[#F5ECD7] placeholder:text-[#8E7D68] focus:border-[#D9A441] focus:outline-none"
+                className="min-w-[130px] flex-1 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-xs text-[#F5ECD7] placeholder:text-[#8E7D68] focus:border-[#D9A441] focus:outline-none"
               />
-              <label className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
+              <label className="inline-flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
                 <span>Init</span>
                 <input
                   type="number"
@@ -994,7 +994,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
                   className="w-9 bg-transparent text-center font-bold tabular-nums text-[#FACC15] focus:outline-none"
                 />
               </label>
-              <label className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
+              <label className="inline-flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
                 <span>HP</span>
                 <input
                   type="number"
@@ -1006,7 +1006,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
                   className="w-10 bg-transparent text-center font-bold tabular-nums text-[#F5ECD7] focus:outline-none"
                 />
               </label>
-              <label className="inline-flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
+              <label className="inline-flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#120E0D] px-2 py-1 text-[11px] text-[#B5A48B]">
                 <span>AC</span>
                 <input
                   type="number"
@@ -1021,7 +1021,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
               <button
                 type="button"
                 onClick={handleAddCeremonyMonster}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#D9A441]/70 bg-[#261E1A] px-2.5 py-1 text-xs font-bold text-[#D9A441] hover:bg-[#382C26] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#D9A441]/70 bg-[#261E1A] px-2.5 py-1 text-xs font-bold text-[#D9A441] hover:bg-[#382C26] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Add</span>

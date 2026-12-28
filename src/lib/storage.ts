@@ -56,7 +56,9 @@ export function loadCharacter(): ParsedCharacter | null {
   try {
     const raw = window.localStorage.getItem(CHARACTER_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as ParsedCharacter;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed as ParsedCharacter;
   } catch {
     return null;
   }
@@ -80,7 +82,11 @@ export function loadSettings(): UserSettings {
   try {
     const raw = window.localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<UserSettings>;
+    const rawParsed: unknown = JSON.parse(raw);
+    if (!rawParsed || typeof rawParsed !== "object" || Array.isArray(rawParsed)) {
+      return DEFAULT_SETTINGS;
+    }
+    const parsed = rawParsed as Partial<UserSettings>;
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,

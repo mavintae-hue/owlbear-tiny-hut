@@ -137,7 +137,6 @@ async function upsertLocalPreview(point: Vector2, spec: AimSessionSpec): Promise
 
 async function ensureAimToolRegistered(): Promise<void> {
   if (toolRegistered || !OBR.isAvailable || !OBR.isReady) return;
-  toolRegistered = true;
 
   await OBR.tool.create({
     id: AIM_TOOL_ID,
@@ -176,13 +175,19 @@ async function ensureAimToolRegistered(): Promise<void> {
 
       const squares = Math.max(1, session.aoeFeet / 5);
       const radiusPx = session.aoeShape === "single" ? cachedDpi * 0.75 : squares * cachedDpi;
+      const origin = cachedCasterPos ?? point;
+      const aimAngleDeg =
+        session.aoeShape === "cone" || session.aoeShape === "line"
+          ? Math.atan2(point.y - origin.y, point.x - origin.x) * (180 / Math.PI)
+          : 0;
       const affected = await detectTokensInAoE(
         session.aoeShape === "cone" || session.aoeShape === "line"
-          ? cachedCasterPos ?? point
+          ? origin
           : point,
         radiusPx,
         session.aoeShape,
-        session.aoeShape === "line" ? cachedDpi : radiusPx
+        session.aoeShape === "line" ? cachedDpi : radiusPx,
+        aimAngleDeg
       );
 
       // Identify closest enemy/token at click point for single-target projectile linking
@@ -222,6 +227,8 @@ async function ensureAimToolRegistered(): Promise<void> {
       }
     },
   });
+
+  toolRegistered = true;
 }
 
 export async function startMapAim(

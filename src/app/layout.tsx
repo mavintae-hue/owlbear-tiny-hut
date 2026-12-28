@@ -31,9 +31,13 @@ const EARLY_OBR_BUFFER_SCRIPT = `
 (function() {
   if (typeof window === "undefined") return;
   window.addEventListener("message", function(ev) {
-    if (ev && ev.data && ev.data.id === "OBR_READY") {
-      window.__tinyHutEarlyObrReady = { data: ev.data, origin: ev.origin };
-    }
+    if (!ev || !ev.data || ev.data.id !== "OBR_READY") return;
+    var origin = typeof ev.origin === "string" ? ev.origin : "";
+    var isTrusted =
+      origin === window.location.origin ||
+      /^https:\\/\\/([a-z0-9-]+\\.)?owlbear\\.rodeo$/i.test(origin);
+    if (!isTrusted) return;
+    window.__tinyHutEarlyObrReady = { data: ev.data, origin: ev.origin };
   });
 })();
 `;

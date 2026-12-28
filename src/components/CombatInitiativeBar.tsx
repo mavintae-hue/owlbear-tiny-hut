@@ -229,16 +229,26 @@ export default function CombatInitiativeBar() {
             COMBAT_STATE_META_KEY
           ] as CombatState | undefined;
           if (remote) {
-            setState(remote);
-            saveLocalCombatState(remote);
+            setState((prev) => {
+              if (prev.updatedAt && remote.updatedAt && remote.updatedAt < prev.updatedAt) {
+                return prev;
+              }
+              saveLocalCombatState(remote);
+              return remote;
+            });
           }
         });
 
         unsubBc = OBR.broadcast.onMessage(COMBAT_BROADCAST_CHANNEL, (ev) => {
           const remote = ev.data as CombatState | undefined;
           if (remote) {
-            setState(remote);
-            saveLocalCombatState(remote);
+            setState((prev) => {
+              if (prev.updatedAt && remote.updatedAt && remote.updatedAt < prev.updatedAt) {
+                return prev;
+              }
+              saveLocalCombatState(remote);
+              return remote;
+            });
           }
         });
       }
@@ -559,7 +569,7 @@ export default function CombatInitiativeBar() {
                   : pct <= 50
                   ? "#B87A2E"
                   : "#4D6B45";
-                const hideNumbers = c.isEnemy && !isGm;
+                const hideNumbers = (c.isEnemy || Boolean(c.hideHpNumbers)) && !isGm;
                 const frameBorder = isActive
                   ? "#D9A441"
                   : isDowned
@@ -897,7 +907,7 @@ export default function CombatInitiativeBar() {
               enemies.map((m) => (
                 <div
                   key={m.id}
-                  className="flex items-center justify-between gap-2 rounded-md border border-[#3E2F25] bg-[#1C1614] px-2 py-1 tabular-nums"
+                  className="flex items-center justify-between gap-2 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 tabular-nums"
                 >
                   <span className="min-w-0 flex-1 truncate font-semibold text-[#F5ECD7]">
                     {m.name}
@@ -939,9 +949,9 @@ export default function CombatInitiativeBar() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleAddMonster();
               }}
-              className="min-w-0 flex-1 rounded-md border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-xs text-[#F5ECD7] placeholder-[#B5A48B]/60 focus:border-[#D9A441] focus:outline-none"
+              className="min-w-0 flex-1 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-2 py-1 text-xs text-[#F5ECD7] placeholder-[#B5A48B]/60 focus:border-[#D9A441] focus:outline-none"
             />
-            <label className="flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#1C1614] px-1.5 py-1 text-[11px] text-[#B5A48B]">
+            <label className="flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-1.5 py-1 text-[11px] text-[#B5A48B]">
               <span>Init</span>
               <input
                 type="number"
@@ -950,7 +960,7 @@ export default function CombatInitiativeBar() {
                 className="w-9 bg-transparent text-center font-bold tabular-nums text-[#D9A441] focus:outline-none"
               />
             </label>
-            <label className="flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#1C1614] px-1.5 py-1 text-[11px] text-[#B5A48B]">
+            <label className="flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-1.5 py-1 text-[11px] text-[#B5A48B]">
               <span>HP</span>
               <input
                 type="number"
@@ -960,7 +970,7 @@ export default function CombatInitiativeBar() {
                 className="w-10 bg-transparent text-center font-bold tabular-nums text-[#F5ECD7] focus:outline-none"
               />
             </label>
-            <label className="flex items-center gap-1 rounded-md border border-[#3E2F25] bg-[#1C1614] px-1.5 py-1 text-[11px] text-[#B5A48B]">
+            <label className="flex items-center gap-1 rounded-[2px] border border-[#3E2F25] bg-[#1C1614] px-1.5 py-1 text-[11px] text-[#B5A48B]">
               <span>AC</span>
               <input
                 type="number"
@@ -974,7 +984,7 @@ export default function CombatInitiativeBar() {
               type="button"
               onClick={handleAddMonster}
               aria-label="Add monster"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#D9A441]/60 bg-[#261E1A] px-2 py-1 text-xs font-bold text-[#D9A441] hover:bg-[#D9A441]/20"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[2px] border border-[#D9A441]/60 bg-[#261E1A] px-2 py-1 text-xs font-bold text-[#D9A441] hover:bg-[#D9A441]/20"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -984,7 +994,7 @@ export default function CombatInitiativeBar() {
             type="button"
             disabled={enemies.length === 0}
             onClick={handleAnimatedMonsterRoll}
-            className="mt-2.5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md bg-[#D9A441] py-1.5 text-xs font-black uppercase tracking-wider text-[#120E0D] hover:bg-[#E7B657] disabled:opacity-45"
+            className="mt-2.5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[2px] bg-[#D9A441] py-1.5 text-xs font-black uppercase tracking-wider text-[#120E0D] hover:bg-[#E7B657] disabled:opacity-45"
           >
             <Dices className="h-3.5 w-3.5" />
             <span>Roll All Monster Initiatives</span>
