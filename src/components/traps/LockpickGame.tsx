@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { KeyRound } from "lucide-react";
 
+import { computeSweetSpotWidthPct } from "@/lib/trapSync";
+
 interface LockpickGameProps {
   dc: number;
   skillBonus: number;
@@ -10,7 +12,7 @@ interface LockpickGameProps {
 }
 
 export default function LockpickGame({ dc, skillBonus, onResolve }: LockpickGameProps) {
-  const sweetWidth = Math.max(10, Math.min(34, 26 + (skillBonus - (dc - 12)) * 2.5));
+  const sweetWidth = computeSweetSpotWidthPct(dc, skillBonus);
   const [targetAngle] = useState(() => 18 + Math.random() * 144);
   const [pickAngle, setPickAngle] = useState(90);
   const [picksLeft, setPicksLeft] = useState(() => Math.max(2, Math.min(5, 3 + Math.floor(Math.max(0, skillBonus) / 3))));
@@ -28,23 +30,21 @@ export default function LockpickGame({ dc, skillBonus, onResolve }: LockpickGame
     }
     const closeness = Math.max(0, 1 - dist / 90);
     setTurnProgress(Math.round(closeness * 78));
-    setPicksLeft((prev) => {
-      const next = prev - 1;
-      if (next <= 0) {
-        setFeedback("SNAP — Pick broke!");
-        onResolve(false);
-      } else {
-        setFeedback(
-          closeness > 0.65
-            ? "Very close! Adjust slightly..."
-            : closeness > 0.35
-            ? "Warm — cylinder budged."
-            : "Stiff! Try another angle."
-        );
-      }
-      return next;
-    });
-  }, [onResolve, pickAngle, sweetWidth, targetAngle]);
+    const next = Math.max(0, picksLeft - 1);
+    setPicksLeft(next);
+    if (next <= 0) {
+      setFeedback("SNAP — Pick broke!");
+      onResolve(false);
+    } else {
+      setFeedback(
+        closeness > 0.65
+          ? "Very close! Adjust slightly..."
+          : closeness > 0.35
+          ? "Warm — cylinder budged."
+          : "Stiff! Try another angle."
+      );
+    }
+  }, [onResolve, pickAngle, picksLeft, sweetWidth, targetAngle]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

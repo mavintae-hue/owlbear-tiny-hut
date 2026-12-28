@@ -89,7 +89,9 @@ export function decodeJsonFromUrl<T>(encoded: string): T | null {
       bytes[i] = bin.charCodeAt(i);
     }
     const json = new TextDecoder().decode(bytes);
-    return JSON.parse(json) as T;
+    const parsed: unknown = JSON.parse(json);
+    if (!parsed || typeof parsed !== "object") return null;
+    return parsed as T;
   } catch {
     return null;
   }
@@ -116,19 +118,26 @@ export function formatNotificationText(p: RollPayload): string {
   return `${p.playerName} rolled ${p.grandTotal} (${p.actionName})`;
 }
 
-export async function persistRollToObrRoomLog(payload: RollPayload): Promise<void> {
-  if (payload.isSecret) return;
-  try {
-    const currentMeta = (await OBR.room.getMetadata()) as Record<string, unknown>;
-    const existing = Array.isArray(currentMeta[ROOM_LOG_META_KEY])
-      ? (currentMeta[ROOM_LOG_META_KEY] as RollPayload[])
-      : [];
-    if (existing.some((r) => r.id === payload.id)) return;
-    const nextLogs = [payload, ...existing].slice(0, 20);
-    await OBR.room.setMetadata({ [ROOM_LOG_META_KEY]: nextLogs });
-  } catch {
-    // Non-GM players may lack room metadata write permission; GM persists on receipt.
-  }
+let roomLogQueue: Promise<void> = Promise.resolve();
+
+export function persistRollToObrRoomLog(payload: RollPayload): Promise<void> {
+  if (payload.isSecret) return Promise.resolve();
+  const run = async () => {
+    try {
+      const currentMeta = (await OBR.room.getMetadata()) as Record<string, unknown>;
+      const existing = Array.isArray(currentMeta[ROOM_LOG_META_KEY])
+        ? (currentMeta[ROOM_LOG_META_KEY] as RollPayload[])
+        : [];
+      if (existing.some((r) => r.id === payload.id)) return;
+      const nextLogs = [payload, ...existing].slice(0, 20);
+      await OBR.room.setMetadata({ [ROOM_LOG_META_KEY]: nextLogs });
+    } catch {
+      // Non-GM players may lack room metadata write permission; GM persists on receipt.
+    }
+  };
+  const next = roomLogQueue.then(run, run);
+  roomLogQueue = next;
+  return next;
 }
 
 export interface TinyHutConnection {
@@ -206,6 +215,10 @@ export async function connectTinyHut(callbacks: {
     const handleObservedRoll = (payload: RollPayload | undefined) => {
       if (!payload?.id || seenRollIds.has(payload.id)) return;
       seenRollIds.add(payload.id);
+      if (seenRollIds.size > 250) {
+        const oldest = seenRollIds.values().next().value;
+        if (oldest) seenRollIds.delete(oldest);
+      }
       callbacks.onIncomingRoll(payload);
     };
 

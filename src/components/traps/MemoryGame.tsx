@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { computeMemoryLength } from "@/lib/trapSync";
 
 interface MemoryGameProps {
@@ -19,6 +19,13 @@ export default function MemoryGame({ dc, skillBonus, onResolve }: MemoryGameProp
   const [showing, setShowing] = useState<boolean>(true);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const [inputStep, setInputStep] = useState<number>(0);
+  const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pressTimerRef.current) clearTimeout(pressTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const stepMs = length >= 7 ? 360 : 480;
@@ -60,7 +67,8 @@ export default function MemoryGame({ dc, skillBonus, onResolve }: MemoryGameProp
       const nextStep = inputStep + 1;
       setInputStep(nextStep);
       setActiveIdx(cell);
-      setTimeout(() => setActiveIdx((c) => (c === cell ? null : c)), 140);
+      if (pressTimerRef.current) clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = setTimeout(() => setActiveIdx((c) => (c === cell ? null : c)), 140);
       if (nextStep >= sequence.length) {
         onResolve(true);
       }

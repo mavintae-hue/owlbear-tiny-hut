@@ -6,10 +6,10 @@ import {
   AOE_SAVE_REPLY_CHANNEL,
   SPELL_VFX_CHANNEL,
   SPELL_VFX_MODAL_ID,
-  TOKEN_VITALS_META_KEY,
 } from "./constants";
 import { SpellVfxEntry } from "./jb2aIndex";
 import { encodeJsonForUrl } from "./obrSync";
+import { extractVitalsFromItems } from "./tokenSync";
 import { TokenVitals } from "./types";
 
 export interface SpellVfxEvent {
@@ -236,7 +236,20 @@ export async function readLocalAoETemplateCenter(
   try {
     const items = await OBR.scene.local.getItems([itemId]);
     if (items.length > 0 && items[0].position) {
-      return { x: items[0].position.x, y: items[0].position.y };
+      const it = items[0] as {
+        position: { x: number; y: number };
+        type?: string;
+        shapeType?: string;
+        width?: number;
+        height?: number;
+      };
+      if (it.type === "SHAPE" && it.shapeType === "RECTANGLE" && it.width && it.height) {
+        return {
+          x: it.position.x + it.width / 2,
+          y: it.position.y + it.height / 2,
+        };
+      }
+      return { x: it.position.x, y: it.position.y };
     }
   } catch {
     // ignore
@@ -398,6 +411,9 @@ export async function detectTokensInAoE(
     const items = await OBR.scene.items.getItems(
       (item) => item.layer === "CHARACTER"
     );
+    const extractedMap = new Map(
+      extractVitalsFromItems(items).map((v) => [v.tokenId, v])
+    );
     const pad = 45;
     const rad = (-angleDeg * Math.PI) / 180;
     const hit: TokenVitals[] = [];
@@ -427,9 +443,7 @@ export async function detectTokensInAoE(
       }
 
       if (inside) {
-        const meta = (item.metadata as Record<string, unknown> | undefined)?.[
-          TOKEN_VITALS_META_KEY
-        ] as TokenVitals | undefined;
+        const meta = extractedMap.get(item.id);
         hit.push(
           meta ?? {
             tokenId: item.id,
@@ -473,9 +487,9 @@ export async function spawnFloatingDamageLabel(
       .layer("TEXT")
       .build();
 
-    await OBR.scene.items.addItems([label]);
+    await OBR.scene.local.addItems([label]);
     setTimeout(() => {
-      void OBR.scene.items.deleteItems([label.id]).catch(() => {});
+      void OBR.scene.local.deleteItems([label.id]).catch(() => {});
     }, 2600);
   } catch {
     // ignore

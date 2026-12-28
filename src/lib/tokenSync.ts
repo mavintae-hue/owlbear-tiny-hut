@@ -17,7 +17,11 @@ const tokenQueues = new Map<string, Promise<void>>();
 
 function enqueueTokenOp(tokenId: string, fn: () => Promise<void>): Promise<void> {
   const prev = tokenQueues.get(tokenId) ?? Promise.resolve();
-  const next = prev.then(fn, fn);
+  const next = prev.then(fn, fn).finally(() => {
+    if (tokenQueues.get(tokenId) === next) {
+      tokenQueues.delete(tokenId);
+    }
+  });
   tokenQueues.set(tokenId, next);
   return next;
 }

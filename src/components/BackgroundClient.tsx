@@ -70,9 +70,17 @@ export default function BackgroundClient() {
     const loggedRollIds = new Set<string>();
     const pendingLogPayloads = new Map<string, RollPayload>();
 
+    const capSet = (s: Set<string>, limit = 250) => {
+      if (s.size > limit) {
+        const oldest = s.values().next().value;
+        if (oldest) s.delete(oldest);
+      }
+    };
+
     const showPostLandPopupLog = async (payload: RollPayload, isGmFlag: boolean) => {
       if (loggedRollIds.has(payload.id)) return;
       loggedRollIds.add(payload.id);
+      capSet(loggedRollIds);
       const pendingTimer = fallbackLogTimers.get(payload.id);
       if (pendingTimer) {
         clearTimeout(pendingTimer);
@@ -116,6 +124,7 @@ export default function BackgroundClient() {
       const handleRoll = async (payload: RollPayload | undefined, isSecret: boolean) => {
         if (!payload?.id || seenRollIds.has(payload.id)) return;
         seenRollIds.add(payload.id);
+        capSet(seenRollIds);
         const effectivePayload = isSecret ? { ...payload, isSecret: true } : payload;
 
         const settings = loadSettings();
@@ -139,9 +148,15 @@ export default function BackgroundClient() {
             void closeArenaModalInObr();
           }, 6200);
         } else {
-          setTimeout(() => {
+          // Enforce a 2200ms settle floor in Owlbear rooms so totals never spoil while other players watch 3D dice.
+          const revealDelayMs = effectivePayload.isSecret ? 350 : 2200;
+          const prevTimer = fallbackLogTimers.get(effectivePayload.id);
+          if (prevTimer) clearTimeout(prevTimer);
+          const timer = setTimeout(() => {
+            fallbackLogTimers.delete(effectivePayload.id);
             void showPostLandPopupLog(effectivePayload, isGm);
-          }, 350);
+          }, revealDelayMs);
+          fallbackLogTimers.set(effectivePayload.id, timer);
         }
       };
 

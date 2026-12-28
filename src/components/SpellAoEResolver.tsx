@@ -209,6 +209,7 @@ export default function SpellAoEResolver({
         targets: nextTargets,
         updatedAt: Date.now(),
       };
+      sessionRef.current = updated;
       setSession(updated);
       if (cur.casterId === playerId || isGm) {
         void broadcastAoeSession(updated);
@@ -310,7 +311,7 @@ export default function SpellAoEResolver({
           widthPx: squares * 150,
           angleDeg,
         });
-        const detected = aimed.affectedTokens.length > 0 ? aimed.affectedTokens : partyVitals;
+        const detected = aimed.affectedTokens;
         const nextSession: AoeSessionState = {
           id: `aoe_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
           spellId: spell.id,
@@ -331,7 +332,7 @@ export default function SpellAoEResolver({
         setStatusMsg(
           aimed.affectedTokens.length > 0
             ? `Aimed ${spell.name} — ${aimed.affectedTokens.length} target(s) in area! Roll damage to fire Embers VFX.`
-            : `Aimed ${spell.name} at map point (showing tracked tokens). Roll damage to fire Embers VFX.`
+            : `No tokens detected at aimed point. Move closer to targets or click Scan.`
         );
       },
       () => {
@@ -348,7 +349,7 @@ export default function SpellAoEResolver({
   const handlePlaceTemplate = async (nextAngle = angleDeg, reuseCenter = false) => {
     const prevCenter = reuseCenter ? templateMeta?.center : undefined;
     await clearLocalAoETemplate(templateId);
-    let detected: TokenVitals[] = partyVitals;
+    let detected: TokenVitals[] = transport === "owlbear" ? [] : partyVitals;
     if (transport === "owlbear") {
       const placed = await spawnLocalAoETemplate(spell, nextAngle, prevCenter);
       if (placed) {
@@ -361,13 +362,13 @@ export default function SpellAoEResolver({
           placed.widthPx,
           nextAngle
         );
-        detected = found.length > 0 ? found : partyVitals;
+        detected = found;
         setStatusMsg(
           found.length > 0
             ? `Detected ${found.length} token(s) in ${spell.aoeFeet}ft ${spell.aoeShape}${
                 needsDirection ? ` (${COMPASS_LABELS[nextAngle] ?? `${nextAngle}°`})` : ""
               }. Move template if needed, then click Scan.`
-            : `Template placed locally (select a token first to aim at it, or move & click Scan).`
+            : `No tokens detected under template. Drag it over targets, then click Scan.`
         );
       }
     } else {

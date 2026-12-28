@@ -714,7 +714,13 @@ export function matchSpellVfx(actionName: string): SpellVfxEntry | null {
   if (!clean) return null;
 
   for (const entry of JB2A_SPELLS) {
-    if (entry.keywords.some((kw) => clean.includes(kw))) {
+    if (
+      entry.keywords.some((kw) => {
+        if (!clean.includes(kw)) return false;
+        const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(clean);
+      })
+    ) {
       return entry;
     }
   }

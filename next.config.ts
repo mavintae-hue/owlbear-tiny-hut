@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
           {
             key: "Content-Security-Policy",
             value:
-              "frame-ancestors 'self' https://www.owlbear.rodeo https://*.owlbear.rodeo http://192.168.1.7:*;",
+              "frame-ancestors 'self' https://www.owlbear.rodeo https://*.owlbear.rodeo;",
           },
         ],
       },

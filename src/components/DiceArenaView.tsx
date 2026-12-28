@@ -157,13 +157,22 @@ export default function DiceArenaView({
     const vitals = readLocalPartyVitals();
     const byVitals =
       vitals.find((v) => v.linkedPlayerId && v.linkedPlayerId === payload.playerId) ??
-      vitals.find((v) => norm(v.name) === targetName);
+      vitals.find(
+        (v) =>
+          (!v.linkedPlayerId || v.linkedPlayerId === payload.playerId) &&
+          norm(v.name) === targetName
+      );
     if (byVitals?.imageUrl) return byVitals.imageUrl;
     const combat = readLocalCombatState();
     const byCombat =
       combat.combatants.find(
         (c) => c.linkedPlayerId && c.linkedPlayerId === payload.playerId
-      ) ?? combat.combatants.find((c) => norm(c.name) === targetName);
+      ) ??
+      combat.combatants.find(
+        (c) =>
+          (!c.linkedPlayerId || c.linkedPlayerId === payload.playerId) &&
+          norm(c.name) === targetName
+      );
     return byCombat?.imageUrl ?? null;
   })();
 

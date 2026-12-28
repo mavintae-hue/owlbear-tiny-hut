@@ -28,12 +28,18 @@ export default function SpellVfxOverlay({
   targetRatio,
   onFinished,
 }: SpellVfxOverlayProps) {
-  const [videoState, setVideoState] = useState<"loading" | "ready" | "failed">("loading");
+  const [videoState, setVideoState] = useState<"loading" | "ready" | "failed">(() =>
+    spell?.path ? "loading" : "failed"
+  );
   const [beamFailed, setBeamFailed] = useState(false);
   const [beamReady, setBeamReady] = useState(false);
+  const [beamDone, setBeamDone] = useState(false);
   const [prevKey, setPrevKey] = useState(`${spell?.id ?? ""}|${playKey}`);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const videoStateRef = useRef<"loading" | "ready" | "failed">("loading");
+  const videoStateRef = useRef<"loading" | "ready" | "failed">(
+    spell?.path ? "loading" : "failed"
+  );
+  const canvasDoneRef = useRef(false);
   const finishedRef = useRef(false);
   const onFinishedRef = useRef(onFinished);
 
@@ -48,29 +54,46 @@ export default function SpellVfxOverlay({
   const currentKey = `${spell?.id ?? ""}|${playKey}`;
   if (currentKey !== prevKey) {
     setPrevKey(currentKey);
-    setVideoState("loading");
+    setVideoState(spell?.path ? "loading" : "failed");
     setBeamFailed(false);
     setBeamReady(false);
+    setBeamDone(false);
   }
 
   useEffect(() => {
     finishedRef.current = false;
+    canvasDoneRef.current = false;
   }, [currentKey]);
-
-  // Allow up to 2500ms for cold jsDelivr CDN load before falling back to procedural canvas only
-  useEffect(() => {
-    if (!spell?.path) return;
-    const timer = setTimeout(() => {
-      setVideoState((cur) => (cur === "loading" ? "failed" : cur));
-    }, 2500);
-    return () => clearTimeout(timer);
-  }, [spell, playKey]);
 
   const markFinished = () => {
     if (finishedRef.current) return;
     finishedRef.current = true;
     onFinishedRef.current?.();
   };
+
+  // Allow up to 2500ms for cold jsDelivr CDN load before falling back to procedural canvas only
+  useEffect(() => {
+    if (!spell?.path) return;
+    const timer = setTimeout(() => {
+      setVideoState((cur) => {
+        if (cur === "loading") {
+          if (canvasDoneRef.current) markFinished();
+          return "failed";
+        }
+        return cur;
+      });
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [spell, playKey]);
+
+  // Safety timeout for Stage 1 beam so a slow/stalled beam never blocks Stage 2 impact indefinitely
+  const beamUrlForTimer = spell ? getJb2aBeamUrl(spell) : null;
+  const hasActiveBeam = Boolean(beamUrlForTimer && originRatio && targetRatio && !beamFailed && !beamDone);
+  useEffect(() => {
+    if (!hasActiveBeam) return;
+    const timer = setTimeout(() => setBeamDone(true), 1200);
+    return () => clearTimeout(timer);
+  }, [hasActiveBeam, currentKey]);
 
   useEffect(() => {
     if (!spell) return;
@@ -264,11 +287,15 @@ export default function SpellVfxOverlay({
         raf = requestAnimationFrame(draw);
       } else if (reduceMotion) {
         clearTimer = setTimeout(() => {
+          canvasDoneRef.current = true;
           ctx.clearRect(0, 0, w, h);
           if (videoStateRef.current !== "ready") markFinished();
         }, 900);
-      } else if (videoStateRef.current === "failed") {
-        markFinished();
+      } else {
+        canvasDoneRef.current = true;
+        if (videoStateRef.current === "failed") {
+          markFinished();
+        }
       }
     };
 
@@ -282,19 +309,23 @@ export default function SpellVfxOverlay({
   if (!spell) return null;
 
   const beamUrl = getJb2aBeamUrl(spell);
-  const showBeam = Boolean(beamUrl && originRatio && targetRatio && !beamFailed);
+  const showBeam = Boolean(beamUrl && originRatio && targetRatio && !beamFailed && !beamDone);
+  const waitingForBeam = Boolean(beamUrl && originRatio && targetRatio && !beamFailed && !beamDone);
   const txPct = (targetRatio?.x ?? 0.5) * 100;
   const tyPct = (targetRatio?.y ?? 0.5) * 100;
   const midXPct = showBeam && originRatio ? ((originRatio.x + (targetRatio?.x ?? 0.5)) / 2) * 100 : txPct;
   const midYPct = showBeam && originRatio ? ((originRatio.y + (targetRatio?.y ?? 0.5)) / 2) * 100 : tyPct;
-  const dx = originRatio && targetRatio ? (targetRatio.x - originRatio.x) * 100 : 0;
-  const dy = originRatio && targetRatio ? (targetRatio.y - originRatio.y) * 100 : 0;
+  const dxPx =
+    originRatio && targetRatio && typeof window !== "undefined"
+      ? (targetRatio.x - originRatio.x) * window.innerWidth
+      : 0;
+  const dyPx =
+    originRatio && targetRatio && typeof window !== "undefined"
+      ? (targetRatio.y - originRatio.y) * window.innerHeight
+      : 0;
+  const beamDistPx = Math.hypot(dxPx, dyPx);
   const beamAngle =
-    dx === 0 && dy === 0
-      ? angleDeg
-      : typeof window !== "undefined"
-      ? (Math.atan2(dy * window.innerHeight, dx * window.innerWidth) * 180) / Math.PI
-      : angleDeg;
+    dxPx === 0 && dyPx === 0 ? angleDeg : (Math.atan2(dyPx, dxPx) * 180) / Math.PI;
 
   const isDirectional =
     spell.aoeShape === "cone" || spell.aoeShape === "line" || spell.aoeShape === "single";
@@ -315,23 +346,28 @@ export default function SpellVfxOverlay({
           playsInline
           crossOrigin="anonymous"
           onCanPlay={() => setBeamReady(true)}
-          onError={() => setBeamFailed(true)}
+          onEnded={() => setBeamDone(true)}
+          onError={() => {
+            setBeamFailed(true);
+            setBeamDone(true);
+          }}
           style={{
             position: "fixed",
             left: `${midXPct}%`,
             top: `${midYPct}%`,
+            width: beamDistPx > 0 ? `${Math.max(120, beamDistPx)}px` : undefined,
             transform: `translate(-50%, -50%) rotate(${beamAngle}deg)`,
             mixBlendMode: "screen",
           }}
           className={[
-            "max-h-[45vh] max-w-[75vw] object-contain transition-opacity duration-150",
+            "max-h-[45vh] max-w-[90vw] object-fill transition-opacity duration-150",
             beamReady ? "opacity-95" : "opacity-0",
           ].join(" ")}
         />
       )}
 
-      {/* Stage 2: Primary verified JB2A .webm effect at target */}
-      {spell.path && videoState !== "failed" && (
+      {/* Stage 2: Primary verified JB2A .webm effect at target (plays after Stage 1 beam finishes) */}
+      {!waitingForBeam && spell.path && videoState !== "failed" && (
         <video
           src={getJb2aUrl(spell)}
           autoPlay
@@ -339,7 +375,10 @@ export default function SpellVfxOverlay({
           playsInline
           crossOrigin="anonymous"
           onCanPlay={() => setVideoState("ready")}
-          onError={() => setVideoState("failed")}
+          onError={() => {
+            setVideoState("failed");
+            if (canvasDoneRef.current) markFinished();
+          }}
           onEnded={markFinished}
           style={{
             position: "fixed",

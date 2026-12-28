@@ -75,20 +75,36 @@ export default function TrapMinigame() {
     const init = async () => {
       const ready = await waitForObrReady(3000);
       if (cancelled || !ready) return;
+      let resolvedPid = "local";
+      let resolvedIsGm = true;
       try {
         const [pid, role] = await Promise.all([
           OBR.player.getId(),
           OBR.player.getRole(),
         ]);
+        resolvedPid = pid;
+        resolvedIsGm = role === "GM";
         setMyPlayerId(pid);
-        setIsGm(role === "GM");
+        setIsGm(resolvedIsGm);
       } catch {
         // ignore
       }
       unsub = OBR.broadcast.onMessage(TRAP_BROADCAST_CHANNEL, (ev) => {
         const incoming = ev.data as TrapEvent | undefined;
         if (!incoming) return;
-        setTrap(incoming);
+        setTrap((prev) => {
+          if (
+            prev &&
+            prev.id === incoming.id &&
+            prev.phase === "active" &&
+            incoming.phase === "active" &&
+            incoming.liveTelemetry &&
+            (incoming.targetPlayerId ? incoming.targetPlayerId === resolvedPid : resolvedIsGm)
+          ) {
+            return prev;
+          }
+          return incoming;
+        });
         if (incoming.phase === "active" && activeStartMsRef.current === 0) {
           activeStartMsRef.current = performance.now();
           playRollSound();
@@ -265,7 +281,7 @@ export default function TrapMinigame() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="trap-modal-title"
-        className="relative w-full max-w-md select-none rounded-xl border bg-[var(--obr-paper)] p-5 text-[var(--obr-text)] shadow-2xl transition-[transform,box-shadow,border-color] duration-300 ease-out"
+        className="relative w-full max-w-md select-none rounded-[2px] border bg-[var(--obr-paper)] p-5 text-[var(--obr-text)] shadow-2xl transition-[transform,box-shadow,border-color] duration-300 ease-out"
         style={{
           borderColor: isFailed
             ? "var(--obr-danger)"
@@ -347,7 +363,7 @@ export default function TrapMinigame() {
         {/* BRIEFING PHASE: Notification + How to Play + Press Start */}
         {isBriefing ? (
           <div className="space-y-3">
-            <div className="space-y-2 rounded-lg border border-[var(--obr-border)] bg-[var(--obr-bg)] p-3.5 text-xs">
+            <div className="space-y-2 rounded-[2px] border border-[var(--obr-border)] bg-[var(--obr-bg)] p-3.5 text-xs">
               <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--obr-primary)]">
                 How to Play — {meta.label}
               </div>
@@ -369,7 +385,7 @@ export default function TrapMinigame() {
                 ref={startBtnRef}
                 type="button"
                 onClick={() => void handleStartChallenge()}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold tracking-wide transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--obr-primary)]"
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-[2px] py-2.5 text-sm font-bold tracking-wide transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--obr-primary)]"
                 style={{
                   background: "var(--obr-primary)",
                   color: "var(--obr-primary-contrast)",
@@ -379,7 +395,7 @@ export default function TrapMinigame() {
                 <span>Start Challenge</span>
               </button>
             ) : (
-              <div className="flex items-center justify-center gap-2 rounded-lg border border-[var(--obr-border)] bg-[var(--obr-surface)] py-2.5 text-xs font-semibold text-[var(--obr-text-muted)]">
+              <div className="flex items-center justify-center gap-2 rounded-[2px] border border-[var(--obr-border)] bg-[var(--obr-surface)] py-2.5 text-xs font-semibold text-[var(--obr-text-muted)]">
                 <Eye className="h-4 w-4 text-[var(--obr-primary)]" />
                 <span>Waiting for {trap.targetName} to press Start…</span>
               </div>
@@ -430,7 +446,7 @@ export default function TrapMinigame() {
               )}
             </div>
           ) : (
-            <div className="space-y-3 rounded-lg border border-[var(--obr-border)] bg-[var(--obr-bg)] p-4 text-center">
+            <div className="space-y-3 rounded-[2px] border border-[var(--obr-border)] bg-[var(--obr-bg)] p-4 text-center">
               <div className="flex items-center justify-center gap-2 text-xs font-bold text-[var(--obr-primary)]">
                 <span className="h-2 w-2 animate-ping rounded-full bg-[var(--obr-primary)]" />
                 <span>
@@ -462,7 +478,7 @@ export default function TrapMinigame() {
           )
         ) : (
           <div
-            className="rounded-lg border px-4 py-4 text-center text-base font-bold uppercase tracking-wider"
+            className="rounded-[2px] border px-4 py-4 text-center text-base font-bold uppercase tracking-wider"
             style={{
               borderColor: isDisarmed ? "var(--obr-success)" : "var(--obr-danger)",
               background: isDisarmed
