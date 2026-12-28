@@ -147,6 +147,10 @@ export interface RollPayload {
   timestamp: number;
 }
 
+export type SaveAbility = "STR" | "DEX" | "CON" | "INT" | "WIS" | "CHA";
+
+export type AbilitySaveMap = Partial<Record<SaveAbility, number>>;
+
 export interface TokenVitals {
   tokenId: string;
   name: string;
@@ -156,6 +160,7 @@ export interface TokenVitals {
   tempHp: number;
   ac: number;
   initBonus?: number;
+  saves?: AbilitySaveMap;
   barTheme?: HealthBarTheme;
   isEnemy?: boolean;
   hiddenFromPlayers?: boolean;

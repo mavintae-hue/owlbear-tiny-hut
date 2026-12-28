@@ -12,7 +12,7 @@ interface LockpickGameProps {
 }
 
 export default function LockpickGame({ dc, skillBonus, onResolve }: LockpickGameProps) {
-  const sweetWidth = computeSweetSpotWidthPct(dc, skillBonus);
+  const sweetWidth = computeSweetSpotWidthPct(skillBonus, dc);
   const [targetAngle] = useState(() => 18 + Math.random() * 144);
   const [pickAngle, setPickAngle] = useState(90);
   const [picksLeft, setPicksLeft] = useState(() => Math.max(2, Math.min(5, 3 + Math.floor(Math.max(0, skillBonus) / 3))));

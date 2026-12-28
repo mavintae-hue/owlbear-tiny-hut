@@ -7,7 +7,76 @@ import {
   TOKEN_VITALS_META_KEY,
 } from "./constants";
 import { waitForObrReady } from "./obrSync";
-import { HealthBarTheme, TokenVitals } from "./types";
+import { AbilitySaveMap, HealthBarTheme, SaveAbility, TokenVitals } from "./types";
+
+const SAVE_ABILITIES: readonly SaveAbility[] = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+
+const SAVE_NAME_MAP: Record<string, SaveAbility> = {
+  str: "STR",
+  strength: "STR",
+  dex: "DEX",
+  dexterity: "DEX",
+  con: "CON",
+  constitution: "CON",
+  int: "INT",
+  intelligence: "INT",
+  wis: "WIS",
+  wisdom: "WIS",
+  cha: "CHA",
+  charisma: "CHA",
+};
+
+export function sanitizeAbilitySaves(raw: unknown): AbilitySaveMap | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const out: AbilitySaveMap = {};
+  let hasAny = false;
+  for (const ab of SAVE_ABILITIES) {
+    const v = obj[ab];
+    if (typeof v === "number" && Number.isFinite(v)) {
+      out[ab] = Math.round(v);
+      hasAny = true;
+    }
+  }
+  return hasAny ? out : undefined;
+}
+
+export function extractSavesFromCharacter(
+  saves: { name: string; modifier: number }[] | undefined
+): AbilitySaveMap | undefined {
+  if (!saves || saves.length === 0) return undefined;
+  const out: AbilitySaveMap = {};
+  let hasAny = false;
+  for (const s of saves) {
+    const key = SAVE_NAME_MAP[s.name.trim().toLowerCase()];
+    if (key && typeof s.modifier === "number" && Number.isFinite(s.modifier)) {
+      out[key] = Math.round(s.modifier);
+      hasAny = true;
+    }
+  }
+  return hasAny ? out : undefined;
+}
+
+export function abilitySavesEqual(
+  a: AbilitySaveMap | undefined,
+  b: AbilitySaveMap | undefined
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  for (const ab of SAVE_ABILITIES) {
+    if (a[ab] !== b[ab]) return false;
+  }
+  return true;
+}
+
+export function getTokenSaveBonus(
+  vitals: Pick<TokenVitals, "saves" | "initBonus">,
+  ability: SaveAbility
+): number {
+  const mapped = vitals.saves?.[ability];
+  if (typeof mapped === "number" && Number.isFinite(mapped)) return mapped;
+  return ability === "DEX" ? vitals.initBonus ?? 0 : 0;
+}
 
 const LOCAL_PARTY_KEY = "tinyhut_local_party_vitals_v1";
 const LOCAL_PARTY_BC = "tinyhut_local_party_bc_v1";
@@ -114,6 +183,7 @@ export function extractVitalsFromItems(items: Item[]): TokenVitals[] {
       tempHp: Math.max(0, Math.round(bTemp ?? raw?.tempHp ?? 0)),
       ac: Math.max(0, Math.round(bAc ?? raw?.ac ?? 10)),
       initBonus: typeof raw?.initBonus === "number" ? raw.initBonus : undefined,
+      saves: sanitizeAbilitySaves(raw?.saves),
       barTheme: raw?.barTheme ?? "dynamic",
       isEnemy,
       hiddenFromPlayers: Boolean(bHide ?? raw?.hiddenFromPlayers ?? isEnemy),
@@ -264,6 +334,8 @@ export async function linkSelectedObrToken(defaults: {
   maxHp?: number;
   tempHp?: number;
   ac?: number;
+  initBonus?: number;
+  saves?: AbilitySaveMap;
   barTheme?: HealthBarTheme;
   isEnemy?: boolean;
   linkedPlayerId?: string;
@@ -295,6 +367,8 @@ export async function linkSelectedObrToken(defaults: {
     maxHp,
     tempHp: defaults.tempHp ?? existing?.tempHp ?? 0,
     ac: defaults.ac ?? existing?.ac ?? 14,
+    initBonus: defaults.initBonus ?? existing?.initBonus,
+    saves: sanitizeAbilitySaves(defaults.saves ?? existing?.saves),
     barTheme: defaults.barTheme ?? existing?.barTheme ?? "dynamic",
     isEnemy: defaults.isEnemy ?? existing?.isEnemy ?? false,
     hiddenFromPlayers:

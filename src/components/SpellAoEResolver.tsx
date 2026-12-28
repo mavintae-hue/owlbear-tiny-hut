@@ -39,7 +39,7 @@ import {
 import { triggerEmbersAnimation } from "@/lib/embersBridge";
 import { JB2A_SPELLS, SpellVfxEntry } from "@/lib/jb2aIndex";
 import { playLandSound, playRollSound, playSpellSound } from "@/lib/sfx";
-import { applyDamageWithTempHp } from "@/lib/tokenSync";
+import { applyDamageWithTempHp, getTokenSaveBonus } from "@/lib/tokenSync";
 import { TokenVitals } from "@/lib/types";
 
 interface SpellAoEResolverProps {
@@ -244,7 +244,7 @@ export default function SpellAoEResolver({
               name: v.name,
               ownerPlayerId: v.linkedPlayerId,
               isEnemy: v.isEnemy,
-              saveBonus: spell.saveAbility === "DEX" ? v.initBonus ?? 0 : 0,
+              saveBonus: getTokenSaveBonus(v, spell.saveAbility ?? "DEX"),
               status: "pending",
               modifier: inferDamageModifier(v, inferSpellDamageType(spell)),
             })),
@@ -266,7 +266,7 @@ export default function SpellAoEResolver({
       name: v.name,
       ownerPlayerId: v.linkedPlayerId,
       isEnemy: v.isEnemy,
-      saveBonus: spell.saveAbility === "DEX" ? v.initBonus ?? 0 : 0,
+      saveBonus: getTokenSaveBonus(v, spell.saveAbility ?? "DEX"),
       status: "pending",
       modifier: inferDamageModifier(v, inferSpellDamageType(spell)),
     }));
