@@ -28,6 +28,7 @@ import {
   closeCombatPopoversInObr,
   createEmptyCombatState,
   extractPrettySordidCombatants,
+  LOCAL_COMBAT_BC,
   mergeCombatRollUpdate,
   panCameraToToken,
   publishCombatState,
@@ -274,13 +275,36 @@ export default function CombatInitiativeBar() {
             });
           }
         });
+      } else {
+        setIsGm(true);
+        const latestLocal = readLocalCombatState();
+        setState(latestLocal);
+        if (typeof BroadcastChannel !== "undefined") {
+          try {
+            localBc = new BroadcastChannel(LOCAL_COMBAT_BC);
+            localBc.onmessage = (ev) => {
+              const remote = ev.data as CombatState | undefined;
+              if (remote) {
+                setState((prev) => {
+                  const merged = mergeCombatRollUpdate(prev, remote);
+                  saveLocalCombatState(merged);
+                  return merged;
+                });
+              }
+            };
+          } catch {
+            // ignore
+          }
+        }
       }
     };
 
+    let localBc: BroadcastChannel | null = null;
     void init();
 
     return () => {
       cancelled = true;
+      localBc?.close();
       unsubMeta?.();
       unsubBc?.();
       unsubItems?.();

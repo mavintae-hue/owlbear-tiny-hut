@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import CombatCutInOverlay from "./CombatCutInOverlay";
+import CombatInitiativeBar from "./CombatInitiativeBar";
 import DiceArenaView from "./DiceArenaView";
 import DownedOverlay from "./DownedOverlay";
 import InspirationIcon from "./InspirationIcon";
@@ -89,6 +90,7 @@ import {
   extractPrettySordidCombatants,
   openCombatCutInModalInObr,
   publishCombatState,
+  LOCAL_COMBAT_BC,
   readLocalCombatState,
 } from "@/lib/combatSync";
 import {
@@ -503,15 +505,29 @@ export default function TinyHutApp() {
         } catch {
           // ignore
         }
+      } else if (typeof BroadcastChannel !== "undefined") {
+        try {
+          localCombatBc = new BroadcastChannel(LOCAL_COMBAT_BC);
+          localCombatBc.onmessage = (ev) => {
+            const nextCombat = ev.data as { active?: boolean } | undefined;
+            if (!cancelled && typeof nextCombat?.active === "boolean") {
+              setCombatActive(nextCombat.active);
+            }
+          };
+        } catch {
+          // ignore
+        }
       }
 
       setIsReady(true);
     };
 
+    let localCombatBc: BroadcastChannel | null = null;
     void init();
 
     return () => {
       cancelled = true;
+      localCombatBc?.close();
       if (overlayTimerRef.current) clearTimeout(overlayTimerRef.current);
       if (downedTimerRef.current) clearTimeout(downedTimerRef.current);
       if (fallbackRevealTimerRef.current) clearTimeout(fallbackRevealTimerRef.current);
@@ -1112,6 +1128,12 @@ export default function TinyHutApp() {
 
       {identity.transport === "local" && standaloneCeremony && (
         <CombatCutInOverlay onCompleteLocal={() => setStandaloneCeremony(false)} />
+      )}
+
+      {identity.transport === "local" && combatActive && !standaloneCeremony && (
+        <div className="sticky top-0 z-30 border-b border-[var(--vtt-brass)]/45 bg-[var(--vtt-slate)]/95 px-2 py-1 backdrop-blur-md">
+          <CombatInitiativeBar />
+        </div>
       )}
 
       {/* Sticky Owlbear + Foundry VTT Header */}

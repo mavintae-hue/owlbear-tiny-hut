@@ -15,7 +15,7 @@ import { extractVitalsFromItems } from "./tokenSync";
 import { Combatant, CombatState, TokenVitals } from "./types";
 
 const LOCAL_COMBAT_KEY = "tinyhut_combat_state_v1";
-const LOCAL_COMBAT_BC = "tinyhut_combat_bc_v1";
+export const LOCAL_COMBAT_BC = "tinyhut_combat_bc_v1";
 
 export function createEmptyCombatState(): CombatState {
   return {
