@@ -7,7 +7,6 @@ import {
   COMBAT_HOTBAR_POPOVER_ID,
   COMBAT_INIT_POPOVER_ID,
   COMBAT_STATE_META_KEY,
-  OBR_INITIATIVE_META_KEY,
   PRETTY_SORDID_META_KEY,
   PRETTY_SORDID_ROUND_KEY,
 } from "./constants";
@@ -452,8 +451,7 @@ export function extractPrettySordidCombatants(
 
   for (const item of items) {
     const metaObj = item.metadata as Record<string, unknown> | undefined;
-    const ps = (metaObj?.[PRETTY_SORDID_META_KEY] ??
-      metaObj?.[OBR_INITIATIVE_META_KEY]) as
+    const ps = metaObj?.[PRETTY_SORDID_META_KEY] as
       | { count?: unknown; active?: unknown }
       | undefined;
     if (!ps || typeof ps.count !== "string" || typeof ps.active !== "boolean") {
@@ -548,9 +546,6 @@ export async function syncTurnToPrettySordid(
         const ps = item.metadata[PRETTY_SORDID_META_KEY] as
           | { count?: string; active?: boolean }
           | undefined;
-        const obrInit = item.metadata[OBR_INITIATIVE_META_KEY] as
-          | { count?: string; active?: boolean }
-          | undefined;
         const shouldWriteCount = writeCounts || Boolean(c.hasRolled);
         if (shouldWriteCount) {
           item.metadata[PRETTY_SORDID_META_KEY] = {
@@ -558,24 +553,11 @@ export async function syncTurnToPrettySordid(
             count: String(c.initiative),
             active: item.id === activeId,
           };
-          item.metadata[OBR_INITIATIVE_META_KEY] = {
-            ...(obrInit ?? {}),
-            count: String(c.initiative),
+        } else if (ps && typeof ps.count === "string") {
+          item.metadata[PRETTY_SORDID_META_KEY] = {
+            ...ps,
             active: item.id === activeId,
           };
-        } else {
-          if (ps && typeof ps.count === "string") {
-            item.metadata[PRETTY_SORDID_META_KEY] = {
-              ...ps,
-              active: item.id === activeId,
-            };
-          }
-          if (obrInit && typeof obrInit.count === "string") {
-            item.metadata[OBR_INITIATIVE_META_KEY] = {
-              ...obrInit,
-              active: item.id === activeId,
-            };
-          }
         }
       }
     });
@@ -601,18 +583,10 @@ export async function syncSingleInitiativeToPrettySordid(
         const ps = item.metadata[PRETTY_SORDID_META_KEY] as
           | { count?: string; active?: boolean }
           | undefined;
-        const obrInit = item.metadata[OBR_INITIATIVE_META_KEY] as
-          | { count?: string; active?: boolean }
-          | undefined;
         item.metadata[PRETTY_SORDID_META_KEY] = {
           ...(ps ?? {}),
           count: String(initiative),
           active: Boolean(ps?.active),
-        };
-        item.metadata[OBR_INITIATIVE_META_KEY] = {
-          ...(obrInit ?? {}),
-          count: String(initiative),
-          active: Boolean(obrInit?.active),
         };
       }
     });

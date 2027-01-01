@@ -35,11 +35,10 @@ export const AOE_SAVE_REPLY_CHANNEL = `${PLUGIN_ID}/aoe_save_reply`;
 export const SPELL_VFX_CHANNEL = `${PLUGIN_ID}/spell_vfx`;
 export const SPELL_VFX_MODAL_ID = `${PLUGIN_ID}/spell_vfx_modal`;
 
-// Third-party Owlbear Rodeo extension interoperability keys
+// Third-party Owlbear Rodeo extension interoperability keys (Seamus Finlayson)
 export const STAT_BUBBLES_META_KEY = "com.owlbear-rodeo-bubbles-extension/metadata";
 export const PRETTY_SORDID_META_KEY = "com.pretty-initiative/metadata";
 export const PRETTY_SORDID_ROUND_KEY = "com.pretty-initiative/roundCount";
-export const OBR_INITIATIVE_META_KEY = "rodeo.owlbear.initiative-tracker/metadata";
 
 export const STANDARD_CONDITIONS: string[] = [
   "Concentrating",
