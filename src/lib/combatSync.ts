@@ -520,6 +520,56 @@ export function extractPrettySordidCombatants(
 }
 
 /**
+ * Fallback helper: extract `CHARACTER`-layer IMAGE tokens from the Owlbear map
+ * when neither Pretty Sordid nor Tiny Hut Party Vitals has any tokens yet.
+ */
+export function extractCharacterLayerCombatants(items: Item[]): Combatant[] {
+  const vitalsById = new Map<string, TokenVitals>();
+  for (const v of extractVitalsFromItems(items)) {
+    vitalsById.set(v.tokenId, v);
+  }
+
+  const results: Combatant[] = [];
+  for (const item of items) {
+    if (item.type !== "IMAGE" || item.layer !== "CHARACTER") continue;
+    const vitals = vitalsById.get(item.id);
+    if (vitals) {
+      results.push(combatantFromTokenVitals(vitals, vitals.initBonus ?? 0, 0));
+      continue;
+    }
+    const imgUrl = "image" in item ? (item as Image).image?.url : undefined;
+    const textLabel =
+      "text" in item &&
+      item.text &&
+      typeof (item.text as { plainText?: string }).plainText === "string" &&
+      (item.text as { plainText: string }).plainText.trim().length > 0
+        ? (item.text as { plainText: string }).plainText.trim()
+        : undefined;
+    results.push({
+      id: item.id,
+      tokenId: item.id,
+      name: textLabel || item.name || "Combatant",
+      imageUrl: imgUrl,
+      initiative: 0,
+      initBonus: 0,
+      hp: 10,
+      maxHp: 10,
+      tempHp: 0,
+      ac: 10,
+      isEnemy: false,
+      hideHpNumbers: false,
+      hasRolled: false,
+      deathSaves: { successes: 0, failures: 0 },
+      conditions: [],
+      actionUsed: false,
+      bonusUsed: false,
+      reactionUsed: false,
+    });
+  }
+  return results;
+}
+
+/**
  * Mirror turn advances, round updates, and rolled initiative counts back into Pretty Sordid
  * (`com.pretty-initiative/metadata`) so both trackers stay in lockstep.
  */

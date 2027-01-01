@@ -27,6 +27,7 @@ import {
   advanceCombatTurn,
   closeCombatPopoversInObr,
   createEmptyCombatState,
+  extractCharacterLayerCombatants,
   extractPrettySordidCombatants,
   LOCAL_COMBAT_BC,
   mergeCombatRollUpdate,
@@ -580,8 +581,39 @@ export default function CombatInitiativeBar() {
           }
         >
           {state.combatants.length === 0 ? (
-            <div className="flex h-full items-center justify-center rounded-[2px] border border-[#3E2F25] bg-[#120E0D]/90 px-4 text-xs text-[#B5A48B] shadow-lg">
-              Add combatants via Pretty Sordid or Tiny Hut → Party
+            <div className="flex h-full items-center justify-center gap-2 rounded-[2px] border border-[#3E2F25] bg-[#120E0D]/90 px-4 text-xs text-[#B5A48B] shadow-lg">
+              <span>Add combatants via Pretty Sordid or Tiny Hut → Party</span>
+              {isGm && transport === "owlbear" && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const items = await OBR.scene.items.getItems();
+                      const ps = extractPrettySordidCombatants(items);
+                      const list =
+                        ps && ps.combatants.length > 0
+                          ? ps.combatants
+                          : extractCharacterLayerCombatants(items);
+                      if (list.length > 0) {
+                        await updateState(
+                          {
+                            ...state,
+                            active: true,
+                            combatants: list,
+                            turnIndex: ps?.turnIndex ?? 0,
+                          },
+                          true
+                        );
+                      }
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="shrink-0 cursor-pointer rounded-[2px] border border-[#D9A441] bg-[#261E1A] px-2.5 py-1 text-[11px] font-bold text-[#D9A441] hover:bg-[#D9A441] hover:text-[#120E0D]"
+                >
+                  Sync Tokens
+                </button>
+              )}
             </div>
           ) : (
             <div

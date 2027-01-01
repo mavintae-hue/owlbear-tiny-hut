@@ -87,6 +87,7 @@ import {
   combatantFromTokenVitals,
   closeCombatPopoversInObr,
   createEmptyCombatState,
+  extractCharacterLayerCombatants,
   extractPrettySordidCombatants,
   openCombatCutInModalInObr,
   publishCombatState,
@@ -1730,7 +1731,7 @@ export default function TinyHutApp() {
                         }
 
                         if (!nextState) {
-                          const seeded = partyVitals.map((v) => ({
+                          let seeded = partyVitals.map((v) => ({
                             ...combatantFromTokenVitals(
                               v,
                               typeof v.initBonus === "number"
@@ -1742,6 +1743,23 @@ export default function TinyHutApp() {
                             ),
                             hasRolled: false,
                           }));
+                          if (
+                            seeded.length === 0 &&
+                            identity.transport === "owlbear" &&
+                            OBR.isAvailable &&
+                            OBR.isReady
+                          ) {
+                            try {
+                              const items = await OBR.scene.items.getItems();
+                              seeded = extractCharacterLayerCombatants(items).map((c) => ({
+                                ...c,
+                                initiative: 0,
+                                hasRolled: false,
+                              }));
+                            } catch {
+                              // leave empty
+                            }
+                          }
                           nextState = {
                             active: true,
                             round: 1,
