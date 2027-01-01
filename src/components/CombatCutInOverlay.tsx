@@ -69,17 +69,31 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   const gmMonsterPhaseSentRef = useRef<boolean>(false);
   const monsterSequenceStartedRef = useRef<boolean>(false);
   const lockSequenceStartedRef = useRef<boolean>(false);
+  const completionSentRef = useRef<boolean>(false);
+  const inFlightRollRef = useRef<boolean>(false);
+  const mountedRef = useRef<boolean>(true);
+  const activeBannerAtRef = useRef<number | undefined>(state.rollInitBannerAt);
   const flyUpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (flyUpTimerRef.current) clearTimeout(flyUpTimerRef.current);
       if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
     };
   }, []);
 
   useEffect(() => {
+    if (state.rollInitBannerAt !== activeBannerAtRef.current) {
+      activeBannerAtRef.current = state.rollInitBannerAt;
+      gmMonsterPhaseSentRef.current = false;
+      monsterSequenceStartedRef.current = false;
+      lockSequenceStartedRef.current = false;
+      completionSentRef.current = false;
+      inFlightRollRef.current = false;
+    }
     stateRef.current = state;
   }, [state]);
 
@@ -343,16 +357,19 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   // 1) After all heroes roll, pause in "gm-monsters" so GM can select/modify monsters before rolling.
   // 2) Sync remote stage transitions ("gm-monsters" -> "monsters" -> "locked" -> "done") for players.
   useEffect(() => {
-    if (stage === "cutin") return;
-    if (state.ceremonyPhase === "done") {
+    if (!state.active || state.ceremonyPhase === "done") {
+      if (completionSentRef.current) return;
+      completionSentRef.current = true;
       if (transport === "owlbear") {
-        void openCombatPopoversInObr();
+        if (state.active) void openCombatPopoversInObr();
         void closeCombatCutInModalInObr();
       } else {
         onCompleteLocal?.();
       }
       return;
     }
+
+    if (stage === "cutin") return;
 
     if (state.ceremonyPhase === "locked") {
       const t = setTimeout(() => triggerLockAndFlyUp(state), 0);
@@ -376,7 +393,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     }
 
     const heroes = state.combatants.filter((c) => !c.isEnemy);
-    const allHeroesRolled = heroes.length > 0 && heroes.every((h) => h.hasRolled);
+    const allHeroesRolled = heroes.every((h) => h.hasRolled);
 
     if (allHeroesRolled && stage === "rolling") {
       const t = setTimeout(() => {
@@ -398,6 +415,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (stage === "monsters" || stage === "locked" || stage === "flyup") return;
         if (transport === "owlbear") {
           void closeCombatCutInModalInObr();
         } else {
@@ -407,7 +425,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [transport, onCompleteLocal]);
+  }, [transport, stage, onCompleteLocal]);
 
   useEffect(() => {
     if (stage === "rolling" || stage === "gm-monsters") {
@@ -422,8 +440,8 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   const isLocalPlayersHero = (c: Combatant): boolean => {
     if (c.isEnemy) return false;
     if (c.linkedPlayerId && c.linkedPlayerId === myPlayerId) return true;
-    if (c.tokenId && ownedTokenIds.has(c.tokenId)) return true;
     if (localSettings?.linkedTokenId && c.tokenId === localSettings.linkedTokenId) return true;
+    if (!isGm && c.tokenId && ownedTokenIds.has(c.tokenId)) return true;
     if (
       localChar?.name &&
       c.name.trim().toLowerCase() === localChar.name.trim().toLowerCase()
@@ -435,7 +453,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
 
   const getEffectiveHeroBonus = (c: Combatant): number => {
     if (heroInitOverrides[c.id] !== undefined) return heroInitOverrides[c.id];
-    if (localChar && isLocalPlayersHero(c)) {
+    if (!isGm && localChar && isLocalPlayersHero(c)) {
       return localChar.initiative;
     }
     return c.initBonus;
@@ -447,7 +465,10 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
 
   // Roll one or more hero combatants: throw 3D dice FIRST, wait until dice stop, THEN record & reveal!
   const handleRollHeroes = async (targets: Combatant[]) => {
-    if (targets.length === 0) return;
+    if (targets.length === 0 || inFlightRollRef.current) return;
+    if (stateRef.current.ceremonyPhase && stateRef.current.ceremonyPhase !== "rolling") return;
+    inFlightRollRef.current = true;
+    try {
 
     const curSettings = loadSettings();
     const rolledEntries = targets.map((t) => {
@@ -483,7 +504,12 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     await waitForRollLanded(heroRollPayload.id, transport, curSettings.enable3D);
 
     clearInterval(tumbleInterval);
-    setTumblingIds({});
+    if (!mountedRef.current) return;
+    setTumblingIds((prev) => {
+      const next = { ...prev };
+      for (const t of targets) delete next[t.id];
+      return next;
+    });
     playLandSound();
     if (transport === "local") {
       recordSettledLocalRoll(heroRollPayload);
@@ -506,10 +532,13 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
         ...cur,
         combatants: [...rolled, ...unrolled],
         turnIndex: 0,
-        updatedAt: cur.updatedAt + 1,
+        updatedAt: Math.max(Date.now(), cur.updatedAt + 1),
       },
       true
     );
+    } finally {
+      inFlightRollRef.current = false;
+    }
   };
 
   // GM Force Roll remaining unrolled players: throw 3D dice FIRST, wait until dice stop, THEN enter GM Monster Setup!

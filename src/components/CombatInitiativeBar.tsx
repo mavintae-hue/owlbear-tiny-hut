@@ -28,6 +28,7 @@ import {
   closeCombatPopoversInObr,
   createEmptyCombatState,
   extractPrettySordidCombatants,
+  mergeCombatRollUpdate,
   panCameraToToken,
   publishCombatState,
   readLocalCombatState,
@@ -50,7 +51,7 @@ import { Combatant, CombatState } from "@/lib/types";
 
 export default function CombatInitiativeBar() {
   const [state, setState] = useState<CombatState>(() => readLocalCombatState());
-  const [isGm, setIsGm] = useState(true);
+  const [isGm, setIsGm] = useState(false);
   const [myPlayerId, setMyPlayerId] = useState<string>("local");
   const [transport, setTransport] = useState<"owlbear" | "local">("local");
   const [collapsed, setCollapsed] = useState(false);
@@ -119,16 +120,34 @@ export default function CombatInitiativeBar() {
         if (!prev.active) return prev;
         const ps = extractPrettySordidCombatants(items, prev.combatants);
         if (ps) {
-          // Preserve GM-added custom monsters (no map tokenId) alongside Pretty Sordid tokens
-          const customLocal = prev.combatants.filter((c) => !c.tokenId);
+          const psIds = new Set(ps.combatants.map((c) => c.id));
+          // Preserve GM-added custom monsters and any existing combatants not yet tagged by Pretty Sordid
+          const extras = prev.combatants.filter((c) => !c.tokenId || !psIds.has(c.id));
           const activeId = ps.combatants[ps.turnIndex]?.id;
           const combined =
-            customLocal.length > 0
-              ? sortCombatants([...ps.combatants, ...customLocal])
+            extras.length > 0
+              ? sortCombatants([...ps.combatants, ...extras])
               : ps.combatants;
           const nextTurnIdx = activeId
             ? Math.max(0, combined.findIndex((c) => c.id === activeId))
             : ps.turnIndex;
+          const sameOrderAndStats =
+            nextTurnIdx === prev.turnIndex &&
+            combined.length === prev.combatants.length &&
+            combined.every((c, i) => {
+              const p = prev.combatants[i];
+              return (
+                p &&
+                p.id === c.id &&
+                p.initiative === c.initiative &&
+                p.hp === c.hp &&
+                p.maxHp === c.maxHp &&
+                p.tempHp === c.tempHp &&
+                p.ac === c.ac &&
+                p.hideHpNumbers === c.hideHpNumbers
+              );
+            });
+          if (sameOrderAndStats) return prev;
           const merged: CombatState = {
             ...prev,
             active: true,
@@ -157,6 +176,7 @@ export default function CombatInitiativeBar() {
             return c;
           }
           changed = true;
+          const healedFromDowned = c.hp <= 0 && v.hp > 0;
           return {
             ...c,
             hp: v.hp,
@@ -164,6 +184,9 @@ export default function CombatInitiativeBar() {
             tempHp: v.tempHp,
             ac: v.ac,
             hideHpNumbers: nextHideHp,
+            deathSaves: healedFromDowned
+              ? { successes: 0, failures: 0 }
+              : c.deathSaves,
           };
         });
         if (!changed) return prev;
@@ -186,6 +209,7 @@ export default function CombatInitiativeBar() {
             OBR.scene.getMetadata(),
             OBR.scene.items.getItems(),
           ]);
+          if (cancelled) return;
           setMyPlayerId(pid);
           setIsGm(role === "GM");
           const remote = (meta as Record<string, unknown>)[
@@ -218,9 +242,12 @@ export default function CombatInitiativeBar() {
             PRETTY_SORDID_ROUND_KEY
           ];
           if (typeof psRound === "number" && psRound > 0) {
-            setState((prev) =>
-              prev.round === psRound ? prev : { ...prev, round: psRound }
-            );
+            setState((prev) => {
+              if (prev.round === psRound) return prev;
+              const next = { ...prev, round: psRound };
+              saveLocalCombatState(next);
+              return next;
+            });
           }
         });
 
@@ -230,11 +257,9 @@ export default function CombatInitiativeBar() {
           ] as CombatState | undefined;
           if (remote) {
             setState((prev) => {
-              if (prev.updatedAt && remote.updatedAt && remote.updatedAt < prev.updatedAt) {
-                return prev;
-              }
-              saveLocalCombatState(remote);
-              return remote;
+              const merged = mergeCombatRollUpdate(prev, remote);
+              saveLocalCombatState(merged);
+              return merged;
             });
           }
         });
@@ -243,11 +268,9 @@ export default function CombatInitiativeBar() {
           const remote = ev.data as CombatState | undefined;
           if (remote) {
             setState((prev) => {
-              if (prev.updatedAt && remote.updatedAt && remote.updatedAt < prev.updatedAt) {
-                return prev;
-              }
-              saveLocalCombatState(remote);
-              return remote;
+              const merged = mergeCombatRollUpdate(prev, remote);
+              saveLocalCombatState(merged);
+              return merged;
             });
           }
         });
@@ -680,18 +703,20 @@ export default function CombatInitiativeBar() {
                           : c.initiative}
                       </span>
 
-                      {/* Top-Right: AC Shield Badge OVER the portrait */}
-                      <span
-                        className="absolute top-1 right-1 px-1 py-0.5 rounded inline-flex items-center gap-0.5 text-[10px] font-bold leading-none tabular-nums"
-                        style={{
-                          background: "rgba(15, 18, 24, 0.86)",
-                          color: "#F5ECD7",
-                          border: "1px solid rgba(200, 162, 90, 0.55)",
-                        }}
-                      >
-                        <Shield className="w-2.5 h-2.5 shrink-0" style={{ color: "#E6C880" }} />
-                        {c.ac}
-                      </span>
+                      {/* Top-Right: AC Shield Badge OVER the portrait (hidden on enemies/hidden NPCs for players) */}
+                      {!hideNumbers && (
+                        <span
+                          className="absolute top-1 right-1 px-1 py-0.5 rounded inline-flex items-center gap-0.5 text-[10px] font-bold leading-none tabular-nums"
+                          style={{
+                            background: "rgba(15, 18, 24, 0.86)",
+                            color: "#F5ECD7",
+                            border: "1px solid rgba(200, 162, 90, 0.55)",
+                          }}
+                        >
+                          <Shield className="w-2.5 h-2.5 shrink-0" style={{ color: "#E6C880" }} />
+                          {c.ac}
+                        </span>
+                      )}
 
                       {/* Concentration Badge */}
                       {c.concentrationSpell && (
@@ -709,11 +734,18 @@ export default function CombatInitiativeBar() {
                         <span
                           className="absolute top-6 left-1 rounded border border-[#D9822B] bg-[#120E0D]/90 px-1 py-0.5 text-[10px] font-bold leading-none text-[#F5ECD7]"
                           title={c.conditions
-                            .map((t) => (t.roundsRemaining ? `${t.name} (${t.roundsRemaining}r)` : t.name))
+                            .map((t) =>
+                              t.roundsRemaining !== null
+                                ? `${t.name} (${t.roundsRemaining}r)`
+                                : t.name
+                            )
                             .join(", ")}
                         >
                           {c.conditions[0].name.slice(0, 3)}
-                          {c.conditions[0].roundsRemaining ? c.conditions[0].roundsRemaining : ""}
+                          {c.conditions[0].roundsRemaining !== null
+                            ? c.conditions[0].roundsRemaining
+                            : ""}
+                          {c.conditions.length > 1 ? ` +${c.conditions.length - 1}` : ""}
                         </span>
                       )}
 
@@ -866,9 +898,9 @@ export default function CombatInitiativeBar() {
             {isGm && (
               <button
                 type="button"
-                onClick={() => {
-                  void updateState(createEmptyCombatState());
-                  void closeCombatPopoversInObr();
+                onClick={async () => {
+                  await updateState(createEmptyCombatState());
+                  await closeCombatPopoversInObr();
                 }}
                 title="End Combat"
                 className="cursor-pointer rounded-[2px] border border-[#9E1B1B] bg-[#120E0D]/95 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FCA5A5] shadow transition-colors hover:bg-[#9E1B1B]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9A441]"

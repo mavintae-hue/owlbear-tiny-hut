@@ -30,8 +30,12 @@ export function createEmptyCombatState(): CombatState {
 
 export function sortCombatants(list: Combatant[]): Combatant[] {
   return [...list].sort((a, b) => {
-    if (b.initiative !== a.initiative) return b.initiative - a.initiative;
-    if (b.initBonus !== a.initBonus) return b.initBonus - a.initBonus;
+    const ai = Number.isFinite(a.initiative) ? a.initiative : 0;
+    const bi = Number.isFinite(b.initiative) ? b.initiative : 0;
+    if (bi !== ai) return bi - ai;
+    const ab = Number.isFinite(a.initBonus) ? a.initBonus : 0;
+    const bb = Number.isFinite(b.initBonus) ? b.initBonus : 0;
+    if (bb !== ab) return bb - ab;
     return a.name.localeCompare(b.name);
   });
 }
@@ -44,33 +48,62 @@ export function mergeCombatRollUpdate(
   base: CombatState,
   incoming: CombatState
 ): CombatState {
-  // If combat turned off or a brand-new ceremony started, adopt incoming wholesale.
-  if (!incoming.active || incoming.rollInitBannerAt !== base.rollInitBannerAt) {
+  // If combat turned off, adopt incoming wholesale.
+  if (!incoming.active) {
     return incoming;
   }
 
-  // Only merge per-combatant rolls while both states are in the same ceremony.
+  // If a different ceremony banner timestamp arrives, only adopt it if it is newer (or base has none).
+  if (incoming.rollInitBannerAt !== base.rollInitBannerAt) {
+    if (
+      base.rollInitBannerAt &&
+      incoming.rollInitBannerAt &&
+      incoming.rollInitBannerAt < base.rollInitBannerAt
+    ) {
+      return base;
+    }
+    return incoming;
+  }
+
+  const ceremonyPhases = new Set(["rolling", "gm-monsters", "monsters"]);
   if (
-    base.ceremonyPhase === "rolling" &&
-    (incoming.ceremonyPhase === "rolling" ||
-      incoming.ceremonyPhase === "gm-monsters" ||
-      incoming.ceremonyPhase === "monsters")
+    base.ceremonyPhase &&
+    incoming.ceremonyPhase &&
+    ceremonyPhases.has(base.ceremonyPhase) &&
+    ceremonyPhases.has(incoming.ceremonyPhase)
   ) {
     const baseById = new Map(base.combatants.map((c) => [c.id, c]));
+    const incIds = new Set(incoming.combatants.map((c) => c.id));
     const mergedList = incoming.combatants.map((inc) => {
       const prev = baseById.get(inc.id);
       if (!prev) return inc;
-      // Preserve whichever side has already rolled this combatant
-      if (prev.hasRolled && !inc.hasRolled) {
-        return {
-          ...inc,
-          hasRolled: true,
-          initiative: prev.initiative,
-          initBonus: prev.initBonus,
-        };
-      }
-      return inc;
+      const keepPrevRoll = prev.hasRolled && !inc.hasRolled;
+      return {
+        ...inc,
+        hasRolled: keepPrevRoll ? true : inc.hasRolled,
+        initiative: keepPrevRoll ? prev.initiative : inc.initiative,
+        initBonus: keepPrevRoll ? prev.initBonus : inc.initBonus,
+        // Preserve newer local HP/conditions/deathSaves when incoming is older
+        ...(base.updatedAt > incoming.updatedAt
+          ? {
+              hp: prev.hp,
+              tempHp: prev.tempHp,
+              conditions: prev.conditions,
+              deathSaves: prev.deathSaves,
+              concentrationSpell: prev.concentrationSpell,
+            }
+          : {}),
+      };
     });
+
+    // Preserve combatants added locally during active ceremony if missing from stale incoming snapshot
+    if (base.updatedAt >= incoming.updatedAt) {
+      for (const prev of base.combatants) {
+        if (!incIds.has(prev.id)) {
+          mergedList.push(prev);
+        }
+      }
+    }
 
     const rolled = sortCombatants(mergedList.filter((c) => c.hasRolled));
     const unrolled = mergedList.filter((c) => !c.hasRolled);
@@ -82,7 +115,7 @@ export function mergeCombatRollUpdate(
     };
   }
 
-  return incoming;
+  return incoming.updatedAt >= base.updatedAt ? incoming : base;
 }
 
 export function combatantFromTokenVitals(
@@ -105,7 +138,7 @@ export function combatantFromTokenVitals(
     tempHp: v.tempHp,
     ac: v.ac,
     isEnemy,
-    hideHpNumbers: isEnemy,
+    hideHpNumbers: Boolean(isEnemy || v.hiddenFromPlayers),
     deathSaves: { successes: 0, failures: 0 },
     conditions: [],
     actionUsed: false,
@@ -119,7 +152,7 @@ export function rollEnemyInitiatives(state: CombatState): CombatState {
   const updated = state.combatants.map((c) => {
     if (!c.isEnemy) return c;
     const d20 = Math.floor(Math.random() * 20) + 1;
-    return { ...c, initiative: d20 + c.initBonus };
+    return { ...c, initiative: d20 + c.initBonus, hasRolled: true };
   });
   return {
     ...state,
@@ -132,31 +165,29 @@ export function rollEnemyInitiatives(state: CombatState): CombatState {
 export function advanceCombatTurn(state: CombatState, step: 1 | -1 = 1): CombatState {
   if (state.combatants.length === 0) return state;
   const len = state.combatants.length;
-  const nextRaw = state.turnIndex + step;
-  let nextRound = state.round;
+  const safeTurnIndex = Math.max(0, Math.min(len - 1, Number.isFinite(state.turnIndex) ? state.turnIndex : 0));
+  const nextRaw = safeTurnIndex + step;
+  let nextRound = Math.max(1, Number.isFinite(state.round) ? state.round : 1);
   let nextIndex = nextRaw;
 
   if (nextRaw >= len) {
     nextIndex = 0;
-    nextRound = state.round + 1;
+    nextRound += 1;
   } else if (nextRaw < 0) {
     nextIndex = len - 1;
-    nextRound = Math.max(1, state.round - 1);
+    nextRound = Math.max(1, nextRound - 1);
   }
 
   const nextCombatants = state.combatants.map((c, idx) => {
-    if (idx !== nextIndex) return c;
-    // Reset turn economy & decrement round-based conditions when advancing forward
-    const nextConditions =
-      step === 1
-        ? c.conditions
-            .map((tag) =>
-              tag.roundsRemaining === null
-                ? tag
-                : { ...tag, roundsRemaining: tag.roundsRemaining - 1 }
-            )
-            .filter((tag) => tag.roundsRemaining === null || tag.roundsRemaining > 0)
-        : c.conditions;
+    if (idx !== nextIndex || step !== 1) return c;
+    // Reset turn economy & decrement round-based conditions only when advancing forward
+    const nextConditions = c.conditions
+      .map((tag) =>
+        tag.roundsRemaining === null
+          ? tag
+          : { ...tag, roundsRemaining: tag.roundsRemaining - 1 }
+      )
+      .filter((tag) => tag.roundsRemaining === null || tag.roundsRemaining > 0);
     return {
       ...c,
       actionUsed: false,
@@ -428,7 +459,7 @@ export function extractPrettySordidCombatants(
         tempHp: vitals?.tempHp ?? prev?.tempHp ?? 0,
         ac: vitals?.ac ?? prev?.ac ?? 10,
         isEnemy,
-        hideHpNumbers: vitals?.hiddenFromPlayers ?? isEnemy,
+        hideHpNumbers: Boolean(isEnemy || vitals?.hiddenFromPlayers),
         deathSaves: prev?.deathSaves ?? { successes: 0, failures: 0 },
         conditions: prev?.conditions ?? [],
         concentrationSpell: prev?.concentrationSpell,
@@ -443,9 +474,12 @@ export function extractPrettySordidCombatants(
   if (rawList.length === 0) return null;
 
   rawList.sort((a, b) => {
-    if (b.combatant.initiative !== a.combatant.initiative) {
-      return b.combatant.initiative - a.combatant.initiative;
-    }
+    const ai = Number.isFinite(a.combatant.initiative) ? a.combatant.initiative : 0;
+    const bi = Number.isFinite(b.combatant.initiative) ? b.combatant.initiative : 0;
+    if (bi !== ai) return bi - ai;
+    const ab = Number.isFinite(a.combatant.initBonus) ? a.combatant.initBonus : 0;
+    const bb = Number.isFinite(b.combatant.initBonus) ? b.combatant.initBonus : 0;
+    if (bb !== ab) return bb - ab;
     return a.combatant.name.localeCompare(b.combatant.name);
   });
 

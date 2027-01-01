@@ -171,10 +171,24 @@ export default function SpellAoEResolver({
   const [isAiming, setIsAiming] = useState<boolean>(false);
   const [casterWorldPos, setCasterWorldPos] = useState<{ x: number; y: number } | undefined>(undefined);
   const sessionRef = useRef<AoeSessionState | null>(null);
+  const templateIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
+
+  useEffect(() => {
+    templateIdRef.current = templateId;
+  }, [templateId]);
+
+  useEffect(() => {
+    return () => {
+      void cancelMapAim();
+      if (templateIdRef.current) {
+        void clearLocalAoETemplate(templateIdRef.current);
+      }
+    };
+  }, []);
 
   const saveDc = saveDcOverride ?? (defaultSaveDc || 15);
   const spell = AOE_SPELLS.find((s) => s.id === selectedId) ?? AOE_SPELLS[0];
@@ -211,7 +225,7 @@ export default function SpellAoEResolver({
       };
       sessionRef.current = updated;
       setSession(updated);
-      if (cur.casterId === playerId || isGm) {
+      if (cur.casterId === playerId || (!cur.casterId && isGm)) {
         void broadcastAoeSession(updated);
       }
     });
@@ -222,16 +236,28 @@ export default function SpellAoEResolver({
   }, [isGm, playerId, transport]);
 
   // Live drag-select: automatically update targets as the caster drags the AoE template on the map!
+  const tmRadius = templateMeta?.radiusPx;
+  const tmShape = templateMeta?.shape;
+  const tmWidth = templateMeta?.widthPx;
+  const tmAngle = templateMeta?.angleDeg;
   useEffect(() => {
-    if (transport !== "owlbear" || !templateId || !templateMeta) return;
+    if (
+      transport !== "owlbear" ||
+      !templateId ||
+      tmRadius === undefined ||
+      !tmShape ||
+      tmWidth === undefined
+    ) {
+      return;
+    }
     let active = true;
     const unsub = subscribeLocalTemplateMove(templateId, (newCenter) => {
       void detectTokensInAoE(
         newCenter,
-        templateMeta.radiusPx,
-        templateMeta.shape,
-        templateMeta.widthPx,
-        angleDeg
+        tmRadius,
+        tmShape,
+        tmWidth,
+        tmAngle ?? angleDeg
       ).then((found) => {
         if (!active) return;
         setTemplateMeta((prev) => (prev ? { ...prev, center: newCenter } : prev));
@@ -258,7 +284,7 @@ export default function SpellAoEResolver({
       active = false;
       unsub();
     };
-  }, [angleDeg, spell, templateId, templateMeta, transport]);
+  }, [angleDeg, spell, templateId, tmAngle, tmRadius, tmShape, tmWidth, transport]);
 
   const buildPendingTargets = (list: TokenVitals[]): AoeTargetState[] =>
     list.map((v) => ({
@@ -303,13 +329,15 @@ export default function SpellAoEResolver({
         setCasterWorldPos(aimed.casterPoint);
         setTemplateId(aimed.previewItemId);
         const squares = Math.max(1, spell.aoeFeet / 5);
+        const radiusPx = squares * aimed.dpi;
+        const isDirectional = spell.aoeShape === "cone" || spell.aoeShape === "line";
         setTemplateMeta({
           itemId: aimed.previewItemId ?? `aim_${Date.now()}`,
           shape: spell.aoeShape,
-          center: aimed.point,
-          radiusPx: squares * 150,
-          widthPx: squares * 150,
-          angleDeg,
+          center: isDirectional ? aimed.casterPoint ?? aimed.point : aimed.point,
+          radiusPx,
+          widthPx: aimed.widthPx,
+          angleDeg: aimed.angleDeg,
         });
         const detected = aimed.affectedTokens;
         const nextSession: AoeSessionState = {
@@ -348,6 +376,7 @@ export default function SpellAoEResolver({
 
   const handlePlaceTemplate = async (nextAngle = angleDeg, reuseCenter = false) => {
     const prevCenter = reuseCenter ? templateMeta?.center : undefined;
+    if (!reuseCenter) setCasterWorldPos(undefined);
     await clearLocalAoETemplate(templateId);
     let detected: TokenVitals[] = transport === "owlbear" ? [] : partyVitals;
     if (transport === "owlbear") {
@@ -539,27 +568,35 @@ export default function SpellAoEResolver({
         casterPlayerId: playerId,
       });
     }
+    const latestSession = sessionRef.current;
+    if (!latestSession) return;
     const updated: AoeSessionState = {
-      ...session,
+      ...latestSession,
       phase: "damage",
       damageFormula: formula,
       rolledDamage: rolled,
       updatedAt: Date.now(),
     };
+    sessionRef.current = updated;
     setSession(updated);
     await broadcastAoeSession(updated);
     setStatusMsg(`Caster rolled ${rolled} (${formula}) & triggered Embers VFX! Review damage & click Apply.`);
   };
 
   const handleApplyAll = async () => {
-    if (!session || typeof session.rolledDamage !== "number") return;
+    const curSession = sessionRef.current ?? session;
+    if (!curSession || typeof curSession.rolledDamage !== "number") return;
+    if (curSession.casterId && curSession.casterId !== playerId && !isGm) {
+      setStatusMsg("Only the caster or GM can apply AoE damage.");
+      return;
+    }
     playSpellSound();
     const byId = new Map(partyVitals.map((v) => [v.tokenId, v]));
     let appliedCount = 0;
     let skippedCount = 0;
-    for (const row of session.targets) {
+    for (const row of curSession.targets) {
       const saved = row.status === "saved";
-      const dmg = computeFinalDamage(session.rolledDamage, saved, halfOnSave, row.modifier);
+      const dmg = computeFinalDamage(curSession.rolledDamage, saved, curSession.halfOnSave, row.modifier);
       if (dmg <= 0) continue;
       const vitals = byId.get(row.tokenId);
       if (vitals) {
@@ -590,17 +627,18 @@ export default function SpellAoEResolver({
         }
       }
     }
-    onTriggerVfxRoll?.(spell, session.rolledDamage, angleDeg, originRatio, targetRatio);
+    onTriggerVfxRoll?.(spell, curSession.rolledDamage, angleDeg, originRatio, targetRatio);
     await clearLocalAoETemplate(templateId);
     setTemplateId(null);
     setTemplateMeta(null);
-    const resolved: AoeSessionState = { ...session, phase: "resolved", updatedAt: Date.now() };
+    const resolved: AoeSessionState = { ...curSession, phase: "resolved", updatedAt: Date.now() };
+    sessionRef.current = resolved;
     setSession(resolved);
     await broadcastAoeSession(resolved);
     setStatusMsg(
       skippedCount > 0
         ? `Applied HP damage to ${appliedCount} token(s); ${skippedCount} unlinked token(s) got floating label only.`
-        : `Applied ${spell.name} (${session.rolledDamage} raw dmg) to ${appliedCount} token(s) & played VFX!`
+        : `Applied ${spell.name} (${curSession.rolledDamage} raw dmg) to ${appliedCount} token(s) & played VFX!`
     );
   };
 
@@ -648,6 +686,12 @@ export default function SpellAoEResolver({
               const id = e.target.value;
               setSelectedId(id);
               setFormula(DEFAULT_FORMULAS[id] ?? "6d6");
+              if (templateId) void clearLocalAoETemplate(templateId);
+              setTemplateId(null);
+              setTemplateMeta(null);
+              setSession(null);
+              setCasterWorldPos(undefined);
+              setStatusMsg("");
             }}
             className="min-w-0 flex-1 rounded-[2px] border border-[var(--vtt-border)] bg-[var(--vtt-slate)] px-2 py-1 text-xs font-bold text-[var(--vtt-ivory)] focus:border-[var(--vtt-brass)] focus:outline-none"
           >

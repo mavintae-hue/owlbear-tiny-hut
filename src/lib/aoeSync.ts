@@ -44,6 +44,23 @@ export async function worldPointToScreenRatio(
   }
 }
 
+function resolveTemplateCenter(item: {
+  position?: { x: number; y: number };
+  type?: string;
+  shapeType?: string;
+  width?: number;
+  height?: number;
+}): { x: number; y: number } | null {
+  if (!item.position) return null;
+  if (item.type === "SHAPE" && item.shapeType === "RECTANGLE" && item.width && item.height) {
+    return {
+      x: item.position.x + item.width / 2,
+      y: item.position.y + item.height / 2,
+    };
+  }
+  return { x: item.position.x, y: item.position.y };
+}
+
 export function subscribeLocalTemplateMove(
   itemId: string,
   onMove: (center: { x: number; y: number }) => void
@@ -54,14 +71,21 @@ export function subscribeLocalTemplateMove(
   try {
     return OBR.scene.local.onChange((items) => {
       const found = items.find((i) => i.id === itemId);
-      if (!found?.position) return;
-      if (
-        Math.abs(found.position.x - lastX) > 4 ||
-        Math.abs(found.position.y - lastY) > 4
-      ) {
-        lastX = found.position.x;
-        lastY = found.position.y;
-        onMove({ x: found.position.x, y: found.position.y });
+      if (!found) return;
+      const center = resolveTemplateCenter(
+        found as {
+          position?: { x: number; y: number };
+          type?: string;
+          shapeType?: string;
+          width?: number;
+          height?: number;
+        }
+      );
+      if (!center) return;
+      if (Math.abs(center.x - lastX) > 4 || Math.abs(center.y - lastY) > 4) {
+        lastX = center.x;
+        lastY = center.y;
+        onMove(center);
       }
     });
   } catch {
@@ -290,7 +314,7 @@ export async function spawnLocalAoETemplate(
     let item;
     let widthPx = lengthPx * 2;
     if (spell.aoeShape === "cone") {
-      // Explicit polygon vertices centered at caster origin — matches detectTokensInAoE at EVERY angle!
+      // Relative polygon vertices with item.position anchored at caster origin so dragging works cleanly!
       widthPx = lengthPx;
       const halfEnd = lengthPx / 2;
       const pts = [
@@ -298,9 +322,10 @@ export async function spawnLocalAoETemplate(
         rotatePoint(lengthPx, -halfEnd, rad),
         rotatePoint(lengthPx, halfEnd, rad),
         { x: 0, y: 0 },
-      ].map((p) => ({ x: center.x + p.x, y: center.y + p.y }));
+      ];
       item = buildCurve()
         .points(pts)
+        .position(center)
         .closed(true)
         .tension(0)
         .fillColor(spell.accentColor)
@@ -313,7 +338,7 @@ export async function spawnLocalAoETemplate(
         .name(`AoE Cone: ${spell.name} (${spell.aoeFeet} ft)`)
         .build();
     } else if (spell.aoeShape === "line") {
-      // Explicit oriented rectangle polygon extending lengthPx along angleDeg with width = 1 square (5 ft)
+      // Relative oriented rectangle polygon with item.position anchored at caster origin!
       widthPx = dpi;
       const hw = widthPx / 2;
       const pts = [
@@ -322,9 +347,10 @@ export async function spawnLocalAoETemplate(
         rotatePoint(lengthPx, hw, rad),
         rotatePoint(0, hw, rad),
         rotatePoint(0, -hw, rad),
-      ].map((p) => ({ x: center.x + p.x, y: center.y + p.y }));
+      ];
       item = buildCurve()
         .points(pts)
+        .position(center)
         .closed(true)
         .tension(0)
         .fillColor(spell.accentColor)
@@ -429,7 +455,7 @@ export async function detectTokensInAoE(
         inside =
           dx >= -pad &&
           dx <= radiusPx + pad &&
-          Math.abs(dy) <= Math.max(pad, Math.abs(dx) * 0.55 + pad);
+          Math.abs(dy) <= Math.max(pad, Math.abs(dx) * 0.5 + pad);
       } else if (shape === "line") {
         inside =
           dx >= -pad &&

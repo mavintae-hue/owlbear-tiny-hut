@@ -9,11 +9,16 @@ import { decodeJsonFromUrl, waitForObrReady } from "@/lib/obrSync";
 import { playSpellSound } from "@/lib/sfx";
 
 export default function VfxClient() {
-  const [evt, setEvt] = useState<SpellVfxEvent | null>(() => {
-    if (typeof window === "undefined") return null;
+  const [evt, setEvt] = useState<SpellVfxEvent | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
     const raw = new URLSearchParams(window.location.search).get("v");
-    return raw ? decodeJsonFromUrl<SpellVfxEvent>(raw) : null;
-  });
+    const decoded = raw ? decodeJsonFromUrl<SpellVfxEvent>(raw) : null;
+    if (decoded) {
+      queueMicrotask(() => setEvt(decoded));
+    }
+  }, []);
 
   const spell: SpellVfxEntry | null = useMemo(() => {
     if (!evt) return null;
@@ -44,13 +49,18 @@ export default function VfxClient() {
   useEffect(() => {
     if (!spell) return;
     let active = true;
-    const maxWaitMs = Math.max(2400, Math.min(4600, (spell.durationMs ?? 3200) + 500));
+    const beamPadding = spell.beamPath ? 1500 : 600;
+    const maxWaitMs = Math.max(2600, Math.min(6200, (spell.durationMs ?? 3200) + beamPadding));
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     void waitForObrReady(2000).then(() => {
       if (!active) return;
-      playSpellSound();
       timer = setTimeout(dismiss, maxWaitMs);
+      try {
+        playSpellSound();
+      } catch {
+        // ignore audio playback errors
+      }
     });
 
     return () => {

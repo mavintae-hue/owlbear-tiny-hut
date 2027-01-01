@@ -197,7 +197,7 @@ function rollDamageInternal(
     dieEntries.push({ count: diceToRoll, sides: g.sides, rolls });
   }
 
-  return { breakdowns, dieEntries, flatMod, total: sum, buffLabels };
+  return { breakdowns, dieEntries, flatMod, total: Math.max(0, sum), buffLabels };
 }
 
 export function buildHitRoll(
@@ -515,14 +515,18 @@ export function parseFormulaToPresetGroups(raw: string): {
     }
   }
 
-  const cleaned = lower.replace(/[^0-9d+-]/g, "");
-  const chunks = cleaned.match(/[+-]?[^+-]+/g) || [];
   const groups: DamageDiceGroup[] = [];
   let flatModifier = 0;
 
-  for (const chunk of chunks) {
-    if (chunk.includes("d")) {
-      const m = chunk.match(/^[+-]?(\d*)d(\d+)$/);
+  // Match optional sign + whitespace + dice term (e.g. "8d6", "+ 2d8", "- 1d4") or flat integer (e.g. "+ 4", "- 1"),
+  // ignoring damage-type words like "cold", "acid", "radiant", or "thunder" that contain the letter 'd'.
+  const tokenRe = /(?:^|[\s])([+-]?)\s*(\d*d\d+|\d+)(?=$|[\s+-])/g;
+  let tok: RegExpExecArray | null;
+  while ((tok = tokenRe.exec(lower)) !== null) {
+    const sign = tok[1] === "-" ? -1 : 1;
+    const body = tok[2];
+    if (body.includes("d")) {
+      const m = body.match(/^(\d*)d(\d+)$/);
       if (m) {
         const count = Math.max(1, parseInt(m[1] || "1", 10) || 1);
         const sides = parseInt(m[2], 10);
@@ -536,8 +540,8 @@ export function parseFormulaToPresetGroups(raw: string): {
         }
       }
     } else {
-      const num = parseInt(chunk, 10);
-      if (!Number.isNaN(num)) flatModifier += num;
+      const num = parseInt(body, 10);
+      if (!Number.isNaN(num)) flatModifier += sign * num;
     }
   }
 

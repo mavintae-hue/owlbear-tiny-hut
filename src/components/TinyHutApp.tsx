@@ -1075,6 +1075,9 @@ export default function TinyHutApp() {
           casterTokenId: casterTokenId ?? undefined,
           affectedTokens: partyVitals.filter((v) => v.isEnemy),
           previewItemId: null,
+          dpi: 150,
+          angleDeg: 0,
+          widthPx: 150,
         },
       });
       return;

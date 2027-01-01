@@ -148,7 +148,13 @@ export function resolveEmbersEffect(
 ): EmbersEffectSpec {
   const lower = spellName.toLowerCase();
   for (const entry of EMBERS_EFFECT_MAP) {
-    if (entry.keywords.some((kw) => lower.includes(kw))) {
+    if (
+      entry.keywords.some((kw) => {
+        if (!lower.includes(kw)) return false;
+        const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(lower);
+      })
+    ) {
       return entry.spec;
     }
   }

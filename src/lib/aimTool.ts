@@ -1,6 +1,6 @@
 "use client";
 
-import OBR, { buildShape, Vector2 } from "@owlbear-rodeo/sdk";
+import OBR, { buildCurve, buildShape, Vector2 } from "@owlbear-rodeo/sdk";
 import { detectTokensInAoE } from "./aoeSync";
 import { AoEShape } from "./jb2aIndex";
 import { TokenVitals } from "./types";
@@ -24,6 +24,9 @@ export interface AimedSpellTarget {
   casterPoint?: Vector2;
   casterTokenId?: string;
   targetTokenId?: string;
+  dpi: number;
+  angleDeg: number;
+  widthPx: number;
   affectedTokens: TokenVitals[];
   previewItemId: string | null;
 }
@@ -36,6 +39,12 @@ let cachedDpi = 150;
 let cachedCasterPos: Vector2 | undefined;
 let lastMoveTs = 0;
 let toolRegistered = false;
+
+function rotatePt(x: number, y: number, rad: number): Vector2 {
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  return { x: x * c - y * s, y: x * s + y * c };
+}
 
 async function deletePreview(): Promise<void> {
   if (!activePreviewId || !OBR.isAvailable || !OBR.isReady) return;
@@ -56,50 +65,89 @@ async function upsertLocalPreview(point: Vector2, spec: AimSessionSpec): Promise
   const isCircle = spec.aoeShape === "sphere" || spec.aoeShape === "single";
   const isCube = spec.aoeShape === "cube";
   const isCone = spec.aoeShape === "cone";
+  const isLine = spec.aoeShape === "line";
 
-  const radiusPx = spec.aoeShape === "single" ? cachedDpi * 0.55 : lengthPx;
+  const radiusPx = spec.aoeShape === "single" ? cachedDpi * 0.75 : lengthPx;
   const origin = cachedCasterPos ?? point;
   const angleDeg =
-    isCone || spec.aoeShape === "line"
+    isCone || isLine
       ? (Math.atan2(point.y - origin.y, point.x - origin.x) * 180) / Math.PI
       : 0;
+  const rad = (angleDeg * Math.PI) / 180;
 
   if (!activePreviewId) {
-    const shapeType = isCircle ? "CIRCLE" : isCone ? "TRIANGLE" : "RECTANGLE";
-    const width = isCircle
-      ? radiusPx * 2
-      : isCube || isCone
-      ? lengthPx
-      : lengthPx;
-    const height = isCircle
-      ? radiusPx * 2
-      : isCube || isCone
-      ? lengthPx
-      : cachedDpi;
-    const position = isCircle
-      ? point
-      : isCube
-      ? { x: point.x - lengthPx / 2, y: point.y - lengthPx / 2 }
-      : isCone
-      ? { x: origin.x + Math.cos((angleDeg * Math.PI) / 180) * (lengthPx / 2), y: origin.y + Math.sin((angleDeg * Math.PI) / 180) * (lengthPx / 2) }
-      : { x: origin.x, y: origin.y - cachedDpi / 2 };
+    let item;
+    if (isCone) {
+      const halfEnd = lengthPx / 2;
+      const pts = [
+        { x: 0, y: 0 },
+        rotatePt(lengthPx, -halfEnd, rad),
+        rotatePt(lengthPx, halfEnd, rad),
+        { x: 0, y: 0 },
+      ];
+      item = buildCurve()
+        .points(pts)
+        .position(origin)
+        .closed(true)
+        .tension(0)
+        .fillColor(spec.accentColor || "#BB99FF")
+        .fillOpacity(0.22)
+        .strokeColor(spec.accentColor || "#BB99FF")
+        .strokeOpacity(0.95)
+        .strokeWidth(5)
+        .strokeDash([14, 10])
+        .layer("DRAWING")
+        .disableHit(true)
+        .name(`Aim: ${spec.spellName}`)
+        .build();
+    } else if (isLine) {
+      const hw = cachedDpi / 2;
+      const pts = [
+        rotatePt(0, -hw, rad),
+        rotatePt(lengthPx, -hw, rad),
+        rotatePt(lengthPx, hw, rad),
+        rotatePt(0, hw, rad),
+        rotatePt(0, -hw, rad),
+      ];
+      item = buildCurve()
+        .points(pts)
+        .position(origin)
+        .closed(true)
+        .tension(0)
+        .fillColor(spec.accentColor || "#BB99FF")
+        .fillOpacity(0.22)
+        .strokeColor(spec.accentColor || "#BB99FF")
+        .strokeOpacity(0.95)
+        .strokeWidth(5)
+        .strokeDash([14, 10])
+        .layer("DRAWING")
+        .disableHit(true)
+        .name(`Aim: ${spec.spellName}`)
+        .build();
+    } else {
+      const shapeType = isCircle ? "CIRCLE" : "RECTANGLE";
+      const width = isCircle ? radiusPx * 2 : lengthPx;
+      const height = isCircle ? radiusPx * 2 : lengthPx;
+      const position = isCircle
+        ? point
+        : { x: point.x - lengthPx / 2, y: point.y - lengthPx / 2 };
 
-    const item = buildShape()
-      .width(width)
-      .height(height)
-      .shapeType(shapeType)
-      .position(position)
-      .rotation(isCone ? angleDeg + 90 : spec.aoeShape === "line" ? angleDeg : 0)
-      .fillColor(spec.accentColor || "#BB99FF")
-      .fillOpacity(0.22)
-      .strokeColor(spec.accentColor || "#BB99FF")
-      .strokeOpacity(0.95)
-      .strokeWidth(5)
-      .strokeDash([14, 10])
-      .layer("DRAWING")
-      .disableHit(true)
-      .name(`Aim: ${spec.spellName}`)
-      .build();
+      item = buildShape()
+        .width(width)
+        .height(height)
+        .shapeType(shapeType)
+        .position(position)
+        .fillColor(spec.accentColor || "#BB99FF")
+        .fillOpacity(0.22)
+        .strokeColor(spec.accentColor || "#BB99FF")
+        .strokeOpacity(0.95)
+        .strokeWidth(5)
+        .strokeDash([14, 10])
+        .layer("DRAWING")
+        .disableHit(true)
+        .name(`Aim: ${spec.spellName}`)
+        .build();
+    }
 
     activePreviewId = item.id;
     try {
@@ -117,16 +165,25 @@ async function upsertLocalPreview(point: Vector2, spec: AimSessionSpec): Promise
           item.position = point;
         } else if (isCube) {
           item.position = { x: point.x - lengthPx / 2, y: point.y - lengthPx / 2 };
-        } else if (isCone) {
-          const rad = (angleDeg * Math.PI) / 180;
-          item.position = {
-            x: origin.x + Math.cos(rad) * (lengthPx / 2),
-            y: origin.y + Math.sin(rad) * (lengthPx / 2),
-          };
-          item.rotation = angleDeg + 90;
-        } else {
-          item.position = { x: origin.x, y: origin.y - cachedDpi / 2 };
-          item.rotation = angleDeg;
+        } else if (isCone && "points" in item) {
+          const halfEnd = lengthPx / 2;
+          item.position = origin;
+          item.points = [
+            { x: 0, y: 0 },
+            rotatePt(lengthPx, -halfEnd, rad),
+            rotatePt(lengthPx, halfEnd, rad),
+            { x: 0, y: 0 },
+          ];
+        } else if (isLine && "points" in item) {
+          const hw = cachedDpi / 2;
+          item.position = origin;
+          item.points = [
+            rotatePt(0, -hw, rad),
+            rotatePt(lengthPx, -hw, rad),
+            rotatePt(lengthPx, hw, rad),
+            rotatePt(0, hw, rad),
+            rotatePt(0, -hw, rad),
+          ];
         }
       }
     });
@@ -180,18 +237,30 @@ async function ensureAimToolRegistered(): Promise<void> {
         session.aoeShape === "cone" || session.aoeShape === "line"
           ? Math.atan2(point.y - origin.y, point.x - origin.x) * (180 / Math.PI)
           : 0;
+      const widthPx = session.aoeShape === "line" ? cachedDpi : radiusPx;
       const affected = await detectTokensInAoE(
         session.aoeShape === "cone" || session.aoeShape === "line"
           ? origin
           : point,
         radiusPx,
         session.aoeShape,
-        session.aoeShape === "line" ? cachedDpi : radiusPx,
+        widthPx,
         aimAngleDeg
       );
 
-      // Identify closest enemy/token at click point for single-target projectile linking
-      const closestToken = affected[0];
+      // Identify closest token to click point for single-target projectile linking
+      const itemPositions = await OBR.scene.items
+        .getItems(affected.map((t) => t.tokenId))
+        .catch(() => []);
+      const posById = new Map(itemPositions.map((i) => [i.id, i.position]));
+      const sortedByDist = [...affected].sort((a, b) => {
+        const pa = posById.get(a.tokenId);
+        const pb = posById.get(b.tokenId);
+        const da = pa ? Math.hypot(pa.x - point.x, pa.y - point.y) : Infinity;
+        const db = pb ? Math.hypot(pb.x - point.x, pb.y - point.y) : Infinity;
+        return da - db;
+      });
+      const closestToken = sortedByDist[0];
       const previewId = activePreviewId;
 
       activeSession = null;
@@ -212,7 +281,10 @@ async function ensureAimToolRegistered(): Promise<void> {
         casterPoint: cachedCasterPos,
         casterTokenId: session.casterTokenId ?? undefined,
         targetTokenId: closestToken?.tokenId,
-        affectedTokens: affected,
+        dpi: cachedDpi,
+        angleDeg: aimAngleDeg,
+        widthPx,
+        affectedTokens: sortedByDist,
         previewItemId: previewId,
       });
     },
@@ -237,6 +309,12 @@ export async function startMapAim(
   onCancel?: () => void
 ): Promise<boolean> {
   if (!OBR.isAvailable || !OBR.isReady) return false;
+
+  const prevCancel = activeOnCancel;
+  activeSession = null;
+  activeOnComplete = null;
+  activeOnCancel = null;
+  prevCancel?.();
 
   await deletePreview();
   try {

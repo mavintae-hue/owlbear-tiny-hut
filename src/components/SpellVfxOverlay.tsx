@@ -53,8 +53,9 @@ export default function SpellVfxOverlay({
 
   const currentKey = `${spell?.id ?? ""}|${playKey}`;
   if (currentKey !== prevKey) {
+    const initial = spell?.path ? "loading" : "failed";
     setPrevKey(currentKey);
-    setVideoState(spell?.path ? "loading" : "failed");
+    setVideoState(initial);
     setBeamFailed(false);
     setBeamReady(false);
     setBeamDone(false);
@@ -63,7 +64,8 @@ export default function SpellVfxOverlay({
   useEffect(() => {
     finishedRef.current = false;
     canvasDoneRef.current = false;
-  }, [currentKey]);
+    videoStateRef.current = spell?.path ? "loading" : "failed";
+  }, [currentKey, spell?.path]);
 
   const markFinished = () => {
     if (finishedRef.current) return;
@@ -71,9 +73,19 @@ export default function SpellVfxOverlay({
     onFinishedRef.current?.();
   };
 
-  // Allow up to 2500ms for cold jsDelivr CDN load before falling back to procedural canvas only
+  const beamUrlForTimer = spell ? getJb2aBeamUrl(spell) : null;
+  const hasActiveBeam = Boolean(beamUrlForTimer && originRatio && targetRatio && !beamFailed && !beamDone);
+
+  // Safety timeout for Stage 1 beam so a slow/stalled beam never blocks Stage 2 impact indefinitely
   useEffect(() => {
-    if (!spell?.path) return;
+    if (!hasActiveBeam) return;
+    const timer = setTimeout(() => setBeamDone(true), 1200);
+    return () => clearTimeout(timer);
+  }, [hasActiveBeam, currentKey]);
+
+  // Allow up to 2500ms for cold jsDelivr CDN load AFTER Stage 2 video actually mounts
+  useEffect(() => {
+    if (!spell?.path || hasActiveBeam) return;
     const timer = setTimeout(() => {
       setVideoState((cur) => {
         if (cur === "loading") {
@@ -84,16 +96,7 @@ export default function SpellVfxOverlay({
       });
     }, 2500);
     return () => clearTimeout(timer);
-  }, [spell, playKey]);
-
-  // Safety timeout for Stage 1 beam so a slow/stalled beam never blocks Stage 2 impact indefinitely
-  const beamUrlForTimer = spell ? getJb2aBeamUrl(spell) : null;
-  const hasActiveBeam = Boolean(beamUrlForTimer && originRatio && targetRatio && !beamFailed && !beamDone);
-  useEffect(() => {
-    if (!hasActiveBeam) return;
-    const timer = setTimeout(() => setBeamDone(true), 1200);
-    return () => clearTimeout(timer);
-  }, [hasActiveBeam, currentKey]);
+  }, [spell, playKey, hasActiveBeam]);
 
   useEffect(() => {
     if (!spell) return;

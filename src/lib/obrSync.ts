@@ -413,15 +413,23 @@ export async function broadcastDownedEvent(event: DownedEvent): Promise<void> {
 }
 
 export async function openDownedModalInObr(event: DownedEvent): Promise<void> {
-  const encoded = encodeJsonForUrl(event);
-  await OBR.modal.open({
-    id: DOWNED_MODAL_ID,
-    url: `/downed?d=${encodeURIComponent(encoded)}`,
-    fullScreen: true,
-    hideBackdrop: true,
-    hidePaper: true,
-    disablePointerEvents: true,
-  });
+  try {
+    const safeEvent: DownedEvent =
+      event.imageUrl && event.imageUrl.startsWith("data:")
+        ? { ...event, imageUrl: undefined }
+        : event;
+    const encoded = encodeJsonForUrl(safeEvent);
+    await OBR.modal.open({
+      id: DOWNED_MODAL_ID,
+      url: `/downed?d=${encodeURIComponent(encoded)}`,
+      fullScreen: true,
+      hideBackdrop: true,
+      hidePaper: true,
+      disablePointerEvents: true,
+    });
+  } catch {
+    // ignore modal open errors
+  }
 }
 
 export async function closeDownedModalInObr(): Promise<void> {

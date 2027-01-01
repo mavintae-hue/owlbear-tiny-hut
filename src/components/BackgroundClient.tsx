@@ -63,6 +63,7 @@ export default function BackgroundClient() {
     let downedCloseTimer: ReturnType<typeof setTimeout> | null = null;
     const fallbackLogTimers = new Map<string, ReturnType<typeof setTimeout>>();
     let lastCutInAt = 0;
+    let activeArenaRollId: string | null = null;
     let cancelled = false;
 
     const seenRollIds = new Set<string>();
@@ -102,6 +103,7 @@ export default function BackgroundClient() {
         OBR.player.getRole(),
         OBR.party.getPlayers().catch(() => []),
       ]);
+      if (cancelled) return;
       const isGm = myRole === "GM";
 
       // Seed only pre-existing roll IDs on room join so historical rolls don't replay,
@@ -119,6 +121,7 @@ export default function BackgroundClient() {
       } catch {
         // ignore
       }
+      if (cancelled) return;
       void closeCombatCutInModalInObr();
 
       const handleRoll = async (payload: RollPayload | undefined, isSecret: boolean) => {
@@ -131,6 +134,7 @@ export default function BackgroundClient() {
         if (settings.enable3D) {
           pendingLogPayloads.set(effectivePayload.id, effectivePayload);
           if (claimRollDisplayLock(effectivePayload.id)) {
+            activeArenaRollId = effectivePayload.id;
             await openArenaModalInObr(effectivePayload);
           }
 
@@ -145,6 +149,7 @@ export default function BackgroundClient() {
 
           if (closeTimer) clearTimeout(closeTimer);
           closeTimer = setTimeout(() => {
+            activeArenaRollId = null;
             void closeArenaModalInObr();
           }, 6200);
         } else {
@@ -183,8 +188,10 @@ export default function BackgroundClient() {
         const landed = ev.data as RollPayload | undefined;
         if (!landed?.id) return;
         void showPostLandPopupLog(landed, isGm);
+        if (activeArenaRollId && landed.id !== activeArenaRollId) return;
         if (closeTimer) clearTimeout(closeTimer);
         closeTimer = setTimeout(() => {
+          activeArenaRollId = null;
           void closeArenaModalInObr();
         }, 2600);
       });
@@ -194,6 +201,7 @@ export default function BackgroundClient() {
         const evt = ev.data as DownedEvent | undefined;
         if (!evt?.id || seenDownedIds.has(evt.id)) return;
         seenDownedIds.add(evt.id);
+        capSet(seenDownedIds);
 
         void openDownedModalInObr(evt);
 

@@ -81,6 +81,65 @@ describe("combatSync turn order and merging", () => {
     expect(merged.combatants.find((c) => c.id === "h1")?.initiative).toBe(19);
     expect(merged.combatants.find((c) => c.id === "h2")?.initiative).toBe(14);
   });
+
+  it("ignores stale older ceremony banners and preserves newer HP edits in gm-monsters", () => {
+    const base = {
+      ...createEmptyCombatState(),
+      active: true,
+      rollInitBannerAt: 2000,
+      updatedAt: 5000,
+      ceremonyPhase: "gm-monsters" as const,
+      combatants: [
+        makeCombatant({ id: "h1", name: "A", hasRolled: true, initiative: 18, hp: 12 }),
+        makeCombatant({ id: "m1", name: "Custom", isEnemy: true, hasRolled: false, hp: 30 }),
+      ],
+    };
+    const olderBanner = { ...base, rollInitBannerAt: 1000, updatedAt: 1500 };
+    expect(mergeCombatRollUpdate(base, olderBanner).rollInitBannerAt).toBe(2000);
+
+    const staleIncoming = {
+      ...base,
+      updatedAt: 4000,
+      combatants: [makeCombatant({ id: "h1", name: "A", hasRolled: true, initiative: 18, hp: 20 })],
+    };
+    const merged = mergeCombatRollUpdate(base, staleIncoming);
+    expect(merged.combatants.find((c) => c.id === "h1")?.hp).toBe(12);
+    expect(merged.combatants.find((c) => c.id === "m1")?.name).toBe("Custom");
+  });
+
+  it("clamps invalid turnIndex and preserves economy/conditions on backward step", () => {
+    const state = {
+      ...createEmptyCombatState(),
+      active: true,
+      round: 2,
+      turnIndex: -5,
+      combatants: [
+        makeCombatant({
+          id: "h1",
+          name: "A",
+          actionUsed: true,
+          conditions: [{ id: "c1", name: "Blessed", roundsRemaining: 2 }],
+        }),
+        makeCombatant({ id: "h2", name: "B", actionUsed: true }),
+      ],
+    };
+    const fwd = advanceCombatTurn(state, 1);
+    expect(fwd.turnIndex).toBe(1);
+    expect(fwd.round).toBe(2);
+
+    const back = advanceCombatTurn({ ...state, turnIndex: 1 }, -1);
+    expect(back.turnIndex).toBe(0);
+    expect(back.combatants[0].actionUsed).toBe(true);
+    expect(back.combatants[0].conditions[0].roundsRemaining).toBe(2);
+  });
+
+  it("handles NaN initiative values cleanly in sortCombatants", () => {
+    const sorted = sortCombatants([
+      makeCombatant({ id: "bad", name: "Bad", initiative: Number.NaN, initBonus: 0 }),
+      makeCombatant({ id: "good", name: "Good", initiative: 15, initBonus: 2 }),
+    ]);
+    expect(sorted[0].id).toBe("good");
+  });
 });
 
 describe("trapSync difficulty scaling", () => {
