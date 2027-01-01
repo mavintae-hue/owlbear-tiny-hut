@@ -322,16 +322,18 @@ export async function openCombatPopoversInObr(): Promise<void> {
   }
 
   const centerX = Math.round(vw / 2);
-  // Leave >= 220px clear on both left (OBR extension dock / Tiny Hut tab) and right!
-  const safeWidth = Math.min(760, Math.max(300, vw - 440));
+  // Give the portrait track generous width across all resolutions (never crush to 300px),
+  // and position below Owlbear's top-center toolbar pill so buttons never overlap.
+  const safeWidth = Math.min(920, Math.max(360, vw - 160));
+  const safeTop = vw < 1400 ? 64 : 12;
 
   try {
     await OBR.popover.open({
       id: COMBAT_INIT_POPOVER_ID,
       url: "/combat-bar",
       width: safeWidth,
-      height: 118,
-      anchorPosition: { left: centerX, top: 8 },
+      height: 122,
+      anchorPosition: { left: centerX, top: safeTop },
       anchorOrigin: { horizontal: "CENTER", vertical: "TOP" },
       transformOrigin: { horizontal: "CENTER", vertical: "TOP" },
       anchorReference: "POSITION",

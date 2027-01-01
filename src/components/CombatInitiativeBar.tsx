@@ -99,7 +99,7 @@ export default function CombatInitiativeBar() {
   // Dynamically expand/shrink OBR popover height when monster modifier drawer toggles
   useEffect(() => {
     if (transport !== "owlbear" || !OBR.isAvailable || !OBR.isReady) return;
-    const targetH = collapsed ? 44 : monsterModalOpen ? 350 : 118;
+    const targetH = collapsed ? 48 : monsterModalOpen ? 356 : 122;
     void OBR.popover.setHeight(COMBAT_INIT_POPOVER_ID, targetH).catch(() => {
       // ignore
     });
@@ -559,8 +559,8 @@ export default function CombatInitiativeBar() {
       {/* Compact, Background-Free Floating BG3 Initiative Strip */}
       <div
         className={[
-          "flex items-center gap-2 py-1 text-[#F5ECD7]",
-          useCarousel && maxScrollPx > 0 ? "w-full max-w-[900px]" : "w-fit max-w-[900px]",
+          "flex items-center justify-center gap-2 py-1 text-[#F5ECD7]",
+          "w-full max-w-[900px]",
         ].join(" ")}
       >
         {/* Left Compact Crest Cluster: Sharp Iron Round Plaque + Dice/Collapse Controls */}
@@ -614,13 +614,13 @@ export default function CombatInitiativeBar() {
           </div>
         </div>
 
-        {/* Portrait Track: Tight Shrink-Wrap when <= 7, Clamped Sliding Carousel when > 7 */}
+        {/* Portrait Track: Tight centered when it fits, horizontally scrollable when narrower than viewport */}
         <div
           ref={trackViewportRef}
           className={
             useCarousel
-              ? "relative min-w-0 flex-1 overflow-hidden"
-              : "relative flex items-center justify-center overflow-visible px-1"
+              ? "relative min-w-[140px] flex-1 overflow-hidden"
+              : "relative flex min-w-0 items-center justify-start overflow-x-auto overflow-y-visible px-1 sm:justify-center"
           }
           style={
             useCarousel
@@ -631,7 +631,7 @@ export default function CombatInitiativeBar() {
                   WebkitMaskImage:
                     "linear-gradient(to right, black 0%, black calc(100% - 20px), transparent 100%)",
                 }
-              : { height: 108 }
+              : { height: 108, scrollbarWidth: "none" }
           }
         >
           {state.combatants.length === 0 ? (
