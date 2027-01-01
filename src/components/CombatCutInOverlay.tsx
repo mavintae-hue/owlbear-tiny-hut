@@ -297,7 +297,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
         }
       }
       if (writePrettyCounts && transport === "owlbear") {
-        void syncTurnToPrettySordid(
+        await syncTurnToPrettySordid(
           next.combatants,
           next.turnIndex,
           next.round,

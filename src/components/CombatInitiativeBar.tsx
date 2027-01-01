@@ -316,7 +316,7 @@ export default function CombatInitiativeBar() {
     setState(next);
     await publishCombatState(next, transport);
     if (transport === "owlbear") {
-      void syncTurnToPrettySordid(
+      await syncTurnToPrettySordid(
         next.combatants,
         next.turnIndex,
         next.round,
