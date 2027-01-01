@@ -155,6 +155,33 @@ describe("combatSync turn order and merging", () => {
     expect(merged.ceremonyPhase).toBe("rolling");
     expect(merged.combatants).toHaveLength(1);
   });
+
+  it("ignores stale inactive state and prevents ceremony phase/initBonus regression", () => {
+    const activeBase = {
+      ...createEmptyCombatState(),
+      active: true,
+      rollInitBannerAt: 2000,
+      updatedAt: 5000,
+      ceremonyPhase: "gm-monsters" as const,
+      combatants: [
+        makeCombatant({ id: "m1", name: "Goblin", isEnemy: true, hasRolled: false, initBonus: 5 }),
+      ],
+    };
+    const staleOff = { ...createEmptyCombatState(), active: false, updatedAt: 1000 };
+    expect(mergeCombatRollUpdate(activeBase, staleOff).active).toBe(true);
+
+    const staleRolling = {
+      ...activeBase,
+      updatedAt: 4000,
+      ceremonyPhase: "rolling" as const,
+      combatants: [
+        makeCombatant({ id: "m1", name: "Goblin", isEnemy: true, hasRolled: false, initBonus: 1 }),
+      ],
+    };
+    const merged = mergeCombatRollUpdate(activeBase, staleRolling);
+    expect(merged.ceremonyPhase).toBe("gm-monsters");
+    expect(merged.combatants.find((c) => c.id === "m1")?.initBonus).toBe(5);
+  });
 });
 
 describe("trapSync difficulty scaling", () => {

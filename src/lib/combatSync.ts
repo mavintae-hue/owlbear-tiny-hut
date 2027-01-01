@@ -48,8 +48,11 @@ export function mergeCombatRollUpdate(
   base: CombatState,
   incoming: CombatState
 ): CombatState {
-  // If combat turned off, adopt incoming wholesale.
+  // If combat turned off, only adopt if incoming is not older than current active state.
   if (!incoming.active) {
+    if (base.active && incoming.updatedAt < base.updatedAt) {
+      return base;
+    }
     return incoming;
   }
 
@@ -65,6 +68,13 @@ export function mergeCombatRollUpdate(
     return incoming;
   }
 
+  const phaseRank: Record<string, number> = {
+    rolling: 1,
+    "gm-monsters": 2,
+    monsters: 3,
+    locked: 4,
+    done: 5,
+  };
   const ceremonyPhases = new Set(["rolling", "gm-monsters", "monsters"]);
   if (
     base.ceremonyPhase &&
@@ -74,6 +84,7 @@ export function mergeCombatRollUpdate(
   ) {
     const baseById = new Map(base.combatants.map((c) => [c.id, c]));
     const incIds = new Set(incoming.combatants.map((c) => c.id));
+    const isBaseNewer = base.updatedAt > incoming.updatedAt;
     const mergedList = incoming.combatants.map((inc) => {
       const prev = baseById.get(inc.id);
       if (!prev) return inc;
@@ -82,9 +93,9 @@ export function mergeCombatRollUpdate(
         ...inc,
         hasRolled: keepPrevRoll ? true : inc.hasRolled,
         initiative: keepPrevRoll ? prev.initiative : inc.initiative,
-        initBonus: keepPrevRoll ? prev.initBonus : inc.initBonus,
+        initBonus: keepPrevRoll || isBaseNewer ? prev.initBonus : inc.initBonus,
         // Preserve newer local HP/conditions/deathSaves when incoming is older
-        ...(base.updatedAt > incoming.updatedAt
+        ...(isBaseNewer
           ? {
               hp: prev.hp,
               tempHp: prev.tempHp,
@@ -107,9 +118,14 @@ export function mergeCombatRollUpdate(
 
     const rolled = sortCombatants(mergedList.filter((c) => c.hasRolled));
     const unrolled = mergedList.filter((c) => !c.hasRolled);
+    const mergedPhase =
+      (phaseRank[base.ceremonyPhase] ?? 0) > (phaseRank[incoming.ceremonyPhase] ?? 0)
+        ? base.ceremonyPhase
+        : incoming.ceremonyPhase;
 
     return {
       ...incoming,
+      ceremonyPhase: mergedPhase,
       combatants: [...rolled, ...unrolled],
       updatedAt: Math.max(base.updatedAt, incoming.updatedAt),
     };
@@ -245,17 +261,19 @@ export async function publishCombatState(
   saveLocalCombatState(stamped);
 
   if (transport === "owlbear" && OBR.isAvailable && OBR.isReady) {
+    // Persist room metadata BEFORE broadcasting so newly opened /combat-cutin modals
+    // never read stale inactive/"done" room metadata on mount.
+    try {
+      await OBR.room.setMetadata({ [COMBAT_STATE_META_KEY]: stamped });
+    } catch {
+      // Non-GM players may lack room metadata write access; GM persists on broadcast.
+    }
     try {
       await OBR.broadcast.sendMessage(COMBAT_BROADCAST_CHANNEL, stamped, {
         destination: "ALL",
       });
     } catch {
       // ignore
-    }
-    try {
-      await OBR.room.setMetadata({ [COMBAT_STATE_META_KEY]: stamped });
-    } catch {
-      // Non-GM players may lack room metadata write access; GM persists on broadcast.
     }
     return;
   }
@@ -357,8 +375,19 @@ export async function openCombatCutInModalInObr(payload?: {
   characterName: string;
   imageUrl?: string;
   subtitle?: string;
-}): Promise<void> {
+}, bannerAt?: number): Promise<void> {
   if (!OBR.isAvailable || !OBR.isReady) return;
+
+  // Dedupe double-opens from both TinyHutApp and BackgroundClient for the same Start Combat click
+  if (typeof window !== "undefined" && bannerAt) {
+    const lockKey = `tinyhut_cutin_lock_${bannerAt}`;
+    try {
+      if (window.sessionStorage.getItem(lockKey)) return;
+      window.sessionStorage.setItem(lockKey, "1");
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   let vw = 1280;
   let vh = 720;

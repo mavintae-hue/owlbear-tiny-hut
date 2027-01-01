@@ -235,6 +235,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
 
       if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
       finishTimerRef.current = setTimeout(async () => {
+        completionSentRef.current = true;
         const doneState: CombatState = {
           ...finalState,
           round: 1,
@@ -469,7 +470,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
 
   const getEffectiveHeroBonus = (c: Combatant): number => {
     if (heroInitOverrides[c.id] !== undefined) return heroInitOverrides[c.id];
-    if (!isGm && localChar && isLocalPlayersHero(c)) {
+    if (localChar && isLocalPlayersHero(c)) {
       return localChar.initiative;
     }
     return c.initBonus;
@@ -566,7 +567,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       gmMonsterPhaseSentRef.current = true;
       setStage("gm-monsters");
       await broadcastAndSave(
-        { ...cur, ceremonyPhase: "gm-monsters", turnIndex: 0, updatedAt: Date.now() },
+        { ...cur, ceremonyPhase: "gm-monsters", turnIndex: 0 },
         true
       );
       return;
@@ -574,8 +575,9 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
 
     const gmSettings = loadSettings();
     const forcedEntries = unrolledHeroes.map((c) => {
+      const bonus = getEffectiveHeroBonus(c);
       const d20 = Math.floor(Math.random() * 20) + 1;
-      return { id: c.id, name: c.name, d20, bonus: c.initBonus, total: d20 + c.initBonus };
+      return { id: c.id, name: c.name, d20, bonus, total: d20 + bonus };
     });
 
     const forcedPayload = buildBatchInitiativeRoll(
@@ -615,7 +617,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     const updatedList = latest.combatants.map((c) => {
       const entry = byId.get(c.id);
       if (!entry || c.hasRolled) return c;
-      return { ...c, initiative: entry.total, hasRolled: true };
+      return { ...c, initBonus: entry.bonus, initiative: entry.total, hasRolled: true };
     });
 
     const rolled = sortCombatants(updatedList.filter((c) => c.hasRolled));
@@ -627,7 +629,6 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       combatants: [...rolled, ...unrolled],
       ceremonyPhase: "gm-monsters",
       turnIndex: 0,
-      updatedAt: Date.now(),
     };
     setStage("gm-monsters");
     await broadcastAndSave(next, true);

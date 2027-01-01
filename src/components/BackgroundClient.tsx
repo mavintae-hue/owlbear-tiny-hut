@@ -237,7 +237,7 @@ export default function BackgroundClient() {
           merged.rollInitBannerAt !== lastCutInAt
         ) {
           lastCutInAt = merged.rollInitBannerAt;
-          void openCombatCutInModalInObr();
+          void openCombatCutInModalInObr(undefined, merged.rollInitBannerAt);
         } else if (!merged.ceremonyPhase || merged.ceremonyPhase === "done") {
           void openCombatPopoversInObr();
         }

@@ -1717,7 +1717,7 @@ export default function TinyHutApp() {
                         setCombatActive(true);
                         await publishCombatState(nextState, identity.transport);
                         if (identity.transport === "owlbear") {
-                          await openCombatCutInModalInObr();
+                          await openCombatCutInModalInObr(undefined, nextState.rollInitBannerAt);
                         } else {
                           setStandaloneCeremony(true);
                         }
