@@ -331,9 +331,16 @@ export async function connectTinyHut(callbacks: {
       : null;
 
   const onMsg = (ev: MessageEvent) => {
-    const data = ev.data as { type: "roll"; payload: RollPayload } | { type: "clear" } | undefined;
+    const data = ev.data as
+      | { type: "roll"; payload: RollPayload }
+      | { type: "roll_settled"; payload: RollPayload }
+      | { type: "clear" }
+      | undefined;
     if (!data) return;
-    if (data.type === "roll") {
+    if (data.type === "roll_settled") {
+      callbacks.onRollLanded(data.payload);
+      callbacks.onPublicLogsChange(readLocalLogs());
+    } else if (data.type === "roll") {
       callbacks.onIncomingRoll(data.payload);
       callbacks.onPublicLogsChange(readLocalLogs());
     } else if (data.type === "clear") {
@@ -539,7 +546,7 @@ export function recordSettledLocalRoll(payload: RollPayload): void {
     if (typeof window !== "undefined" && "BroadcastChannel" in window) {
       try {
         const bc = new BroadcastChannel(LOCAL_BC_NAME);
-        bc.postMessage({ type: "roll", payload });
+        bc.postMessage({ type: "roll_settled", payload });
         bc.close();
       } catch {
         // ignore

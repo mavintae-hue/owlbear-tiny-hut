@@ -419,6 +419,7 @@ export default function TinyHutApp() {
         },
         onIncomingRoll: (payload) => {
           if (cancelled) return;
+          if (payload.inCeremony) return;
           setRollingNow(payload);
 
           if (connRef.current?.identity.transport === "local") {
