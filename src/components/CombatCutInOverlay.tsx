@@ -643,22 +643,36 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     });
   };
 
+  const clampInitBonus = (val: number) =>
+    Number.isFinite(val) ? Math.max(-10, Math.min(20, Math.trunc(val))) : 0;
+
   const handleUpdateMonsterBonus = (monsterId: string, bonus: number) => {
+    const safeBonus = clampInitBonus(bonus);
     const nextCombatants = stateRef.current.combatants.map((c) =>
-      c.id === monsterId ? { ...c, initBonus: bonus } : c
+      c.id === monsterId ? { ...c, initBonus: safeBonus } : c
     );
-    const next = { ...stateRef.current, combatants: nextCombatants, updatedAt: Date.now() };
+    const next = {
+      ...stateRef.current,
+      combatants: nextCombatants,
+      updatedAt: Math.max(Date.now(), stateRef.current.updatedAt + 1),
+    };
     stateRef.current = next;
     setState(next);
     saveLocalCombatState(next);
+    void broadcastAndSave(next, false, true);
   };
 
   const handleRemoveCeremonyMonster = (monsterId: string) => {
     const nextCombatants = stateRef.current.combatants.filter((c) => c.id !== monsterId);
-    const next = { ...stateRef.current, combatants: nextCombatants, updatedAt: Date.now() };
+    const next = {
+      ...stateRef.current,
+      combatants: nextCombatants,
+      updatedAt: Math.max(Date.now(), stateRef.current.updatedAt + 1),
+    };
     stateRef.current = next;
     setState(next);
     saveLocalCombatState(next);
+    void broadcastAndSave(next, false, true);
   };
 
   const handleAddCeremonyMonster = () => {
@@ -668,7 +682,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       id: `mon-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       name: trimmed,
       initiative: 0,
-      initBonus: newMonBonus,
+      initBonus: clampInitBonus(newMonBonus),
       hp: Math.max(1, newMonHp),
       maxHp: Math.max(1, newMonHp),
       tempHp: 0,
@@ -686,11 +700,12 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
     const next = {
       ...stateRef.current,
       combatants: [...stateRef.current.combatants, added],
-      updatedAt: Date.now(),
+      updatedAt: Math.max(Date.now(), stateRef.current.updatedAt + 1),
     };
     stateRef.current = next;
     setState(next);
     saveLocalCombatState(next);
+    void broadcastAndSave(next, false, true);
   };
 
   const handleGmConfirmAndRollMonsters = () => {
