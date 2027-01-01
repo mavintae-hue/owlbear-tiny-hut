@@ -3,7 +3,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import OBR from "@owlbear-rodeo/sdk";
 import { Dices, Plus, Shield, Skull, Swords, Trash2, X, Zap } from "lucide-react";
-import { COMBAT_BROADCAST_CHANNEL, COMBAT_STATE_META_KEY } from "@/lib/constants";
+import {
+  COMBAT_BROADCAST_CHANNEL,
+  COMBAT_STATE_META_KEY,
+  ROLL_BROADCAST_CHANNEL,
+  ROLL_LANDED_CHANNEL,
+} from "@/lib/constants";
+import DiceArenaView from "./DiceArenaView";
 import {
   closeCombatCutInModalInObr,
   mergeCombatRollUpdate,
@@ -24,7 +30,7 @@ import {
 } from "@/lib/obrSync";
 import { playInitiativeSound, playLandSound, playRollSound } from "@/lib/sfx";
 import { loadCharacter, loadSettings } from "@/lib/storage";
-import { Combatant, CombatState } from "@/lib/types";
+import { Combatant, CombatState, RollPayload } from "@/lib/types";
 
 export interface CombatCutInPayload {
   id: string;
@@ -64,6 +70,9 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   const [newMonBonus, setNewMonBonus] = useState<number>(2);
   const [newMonHp, setNewMonHp] = useState<number>(22);
   const [newMonAc, setNewMonAc] = useState<number>(13);
+  const [activeDiceRoll, setActiveDiceRoll] = useState<RollPayload | null>(null);
+  const diceLandResolverRef = useRef<((landed: RollPayload) => void) | null>(null);
+  const diceClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stateRef = useRef<CombatState>(state);
   const rollCtaRef = useRef<HTMLButtonElement | null>(null);
@@ -84,8 +93,78 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       mountedRef.current = false;
       if (flyUpTimerRef.current) clearTimeout(flyUpTimerRef.current);
       if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+      if (diceClearTimerRef.current) clearTimeout(diceClearTimerRef.current);
     };
   }, []);
+
+  const handleCeremonyDiceLanded = useCallback(
+    (landed: RollPayload) => {
+      if (transport === "owlbear" && OBR.isAvailable && OBR.isReady) {
+        void OBR.broadcast
+          .sendMessage(ROLL_LANDED_CHANNEL, landed, { destination: "LOCAL" })
+          .catch(() => {});
+      }
+      const resolver = diceLandResolverRef.current;
+      if (resolver) {
+        diceLandResolverRef.current = null;
+        resolver(landed);
+      }
+      if (diceClearTimerRef.current) clearTimeout(diceClearTimerRef.current);
+      diceClearTimerRef.current = setTimeout(() => {
+        if (mountedRef.current) {
+          setActiveDiceRoll((cur) => (cur?.id === landed.id ? null : cur));
+        }
+      }, 950);
+    },
+    [transport]
+  );
+
+  // Roll actual 3D dice directly inside the ceremony modal and resolve strictly after landing
+  const rollCeremonyDice = useCallback(
+    async (rawPayload: RollPayload, enable3D: boolean): Promise<void> => {
+      const payload: RollPayload = { ...rawPayload, inCeremony: true };
+
+      if (!enable3D) {
+        await dispatchExternalRoll(payload, transport);
+        await waitForRollLanded(payload.id, transport, false);
+        if (transport === "local") {
+          recordSettledLocalRoll(payload);
+        } else if (OBR.isAvailable && OBR.isReady) {
+          void OBR.broadcast
+            .sendMessage(ROLL_LANDED_CHANNEL, payload, { destination: "LOCAL" })
+            .catch(() => {});
+        }
+        return;
+      }
+
+      // Start listening BEFORE broadcasting so we never miss a fast landing
+      const landedPromise = new Promise<void>((resolve) => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(safety);
+          diceLandResolverRef.current = null;
+          resolve();
+        };
+        const safety = setTimeout(done, 4600);
+        diceLandResolverRef.current = () => done();
+      });
+
+      if (diceClearTimerRef.current) clearTimeout(diceClearTimerRef.current);
+      setActiveDiceRoll(payload);
+      await dispatchExternalRoll(payload, transport);
+      await landedPromise;
+
+      // Brief hold so players can see the landed 3D dice face before it registers
+      await new Promise((res) => setTimeout(res, 650));
+
+      if (transport === "local") {
+        recordSettledLocalRoll(payload);
+      }
+    },
+    [transport]
+  );
 
   useEffect(() => {
     if (state.rollInitBannerAt !== activeBannerAtRef.current) {
@@ -106,6 +185,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   useEffect(() => {
     let unsubMeta: (() => void) | null = null;
     let unsubBc: (() => void) | null = null;
+    let unsubRollBc: (() => void) | null = null;
     let cancelled = false;
 
     const init = async () => {
@@ -168,6 +248,13 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
             setHydrated(true);
           }
         });
+
+        unsubRollBc = OBR.broadcast.onMessage(ROLL_BROADCAST_CHANNEL, (ev) => {
+          const incomingRoll = ev.data as RollPayload | undefined;
+          if (incomingRoll?.inCeremony && incomingRoll.id) {
+            setActiveDiceRoll((cur) => (cur?.id === incomingRoll.id ? cur : incomingRoll));
+          }
+        });
       } else {
         setHydrated(true);
       }
@@ -178,6 +265,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       cancelled = true;
       unsubMeta?.();
       unsubBc?.();
+      unsubRollBc?.();
     };
   }, []);
 
@@ -317,15 +405,11 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
         setTumblingIds(fake);
       }, 75);
 
-      await dispatchExternalRoll(monsterRollPayload, transport);
-      await waitForRollLanded(monsterRollPayload.id, transport, gmSettings.enable3D);
+      await rollCeremonyDice(monsterRollPayload, gmSettings.enable3D);
 
       clearInterval(monTumbleInterval);
       setTumblingIds({});
       playLandSound();
-      if (transport === "local") {
-        recordSettledLocalRoll(monsterRollPayload);
-      }
 
       let working: CombatState = {
         ...baseState,
@@ -364,7 +448,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       await broadcastAndSave(lockedFinal, true);
       triggerLockAndFlyUp(lockedFinal);
     },
-    [broadcastAndSave, triggerLockAndFlyUp, myPlayerId, transport]
+    [broadcastAndSave, triggerLockAndFlyUp, myPlayerId, rollCeremonyDice]
   );
 
   // Watch CombatState:
@@ -517,8 +601,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       setTumblingIds(fake);
     }, 75);
 
-    await dispatchExternalRoll(heroRollPayload, transport);
-    await waitForRollLanded(heroRollPayload.id, transport, curSettings.enable3D);
+    await rollCeremonyDice(heroRollPayload, curSettings.enable3D);
 
     clearInterval(tumbleInterval);
     if (!mountedRef.current) return;
@@ -528,9 +611,6 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       return next;
     });
     playLandSound();
-    if (transport === "local") {
-      recordSettledLocalRoll(heroRollPayload);
-    }
 
     const cur = stateRef.current;
     const byId = new Map(rolledEntries.map((e) => [e.id, e]));
@@ -602,15 +682,11 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       setTumblingIds(fake);
     }, 75);
 
-    await dispatchExternalRoll(forcedPayload, transport);
-    await waitForRollLanded(forcedPayload.id, transport, gmSettings.enable3D);
+    await rollCeremonyDice(forcedPayload, gmSettings.enable3D);
 
     clearInterval(tumbleInterval);
     setTumblingIds({});
     playLandSound();
-    if (transport === "local") {
-      recordSettledLocalRoll(forcedPayload);
-    }
 
     const latest = stateRef.current;
     const byId = new Map(forcedEntries.map((e) => [e.id, e]));
@@ -881,6 +957,15 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       : [...rolledCards, ...pendingHeroes, ...pendingEnemies];
 
   return (
+    <>
+    {activeDiceRoll && (
+      <DiceArenaView
+        payload={activeDiceRoll}
+        localPlayerId={myPlayerId}
+        zIndexClass="z-[90]"
+        onRollLanded={handleCeremonyDiceLanded}
+      />
+    )}
     <div
       role="dialog"
       aria-modal="true"
@@ -1276,5 +1361,6 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
         )}
       </div>
     </div>
+    </>
   );
 }

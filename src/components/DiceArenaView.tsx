@@ -22,6 +22,7 @@ interface DiceArenaViewProps {
   payload: RollPayload | null;
   localPlayerId?: string;
   onRollLanded?: (payload: RollPayload) => void;
+  zIndexClass?: string;
 }
 
 interface DiceBoxInstance {
@@ -34,6 +35,7 @@ export default function DiceArenaView({
   payload,
   localPlayerId,
   onRollLanded,
+  zIndexClass = "z-50",
 }: DiceArenaViewProps) {
   const boxRef = useRef<DiceBoxInstance | null>(null);
   const currentStyleRef = useRef<string>("");
@@ -182,7 +184,7 @@ export default function DiceArenaView({
   const bottomOffsetClass = "bottom-8";
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden bg-transparent">
+    <div className={`pointer-events-none fixed inset-0 ${zIndexClass} overflow-hidden bg-transparent`}>
       <div id="tinyhut-dice-box" ref={containerRef} />
       {matchedVfx && (
         <SpellVfxOverlay

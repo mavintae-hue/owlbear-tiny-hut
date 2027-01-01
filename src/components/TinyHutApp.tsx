@@ -92,6 +92,8 @@ import {
   publishCombatState,
   LOCAL_COMBAT_BC,
   readLocalCombatState,
+  sortCombatants,
+  syncSingleInitiativeToPrettySordid,
 } from "@/lib/combatSync";
 import {
   abilitySavesEqual,
@@ -310,6 +312,43 @@ export default function TinyHutApp() {
         setPublicLogs((prev) =>
           prev.some((r) => r.id === payload.id) ? prev : [payload, ...prev].slice(0, 25)
         );
+      }
+
+      // Auto-link Initiative rolls made from the Sheet/Quick Roller to Pretty Sordid & BG3 combat bar
+      if (
+        !payload.inCeremony &&
+        !payload.isSecret &&
+        payload.kind === "check" &&
+        /^initiative\b/i.test(payload.actionName.trim()) &&
+        payload.playerId === connRef.current?.identity.playerId
+      ) {
+        const linkedTokenId = settingsRef.current.linkedTokenId;
+        const transport = connRef.current?.identity.transport ?? "local";
+        if (linkedTokenId && transport === "owlbear") {
+          void syncSingleInitiativeToPrettySordid(linkedTokenId, payload.grandTotal);
+        }
+        const curCombat = readLocalCombatState();
+        if (curCombat.active && curCombat.combatants.length > 0) {
+          const norm = (s: string) => s.trim().toLowerCase();
+          const idx = curCombat.combatants.findIndex(
+            (c) =>
+              (linkedTokenId && c.tokenId === linkedTokenId) ||
+              (!c.isEnemy && norm(c.name) === norm(payload.playerName))
+          );
+          if (idx >= 0) {
+            const updated = sortCombatants(
+              curCombat.combatants.map((c, i) =>
+                i === idx
+                  ? { ...c, initiative: payload.grandTotal, hasRolled: true }
+                  : c
+              )
+            );
+            void publishCombatState(
+              { ...curCombat, combatants: updated },
+              transport
+            );
+          }
+        }
       }
 
       if (payload.kind === "death_save" && payload.deathSaveOutcome) {

@@ -144,6 +144,7 @@ export interface RollPayload {
   splashMessage?: string;
   deathSaveOutcome?: "revive" | "success" | "fail" | "crit_fail";
   skipVfx?: boolean;
+  inCeremony?: boolean;
   timestamp: number;
 }
 

@@ -128,7 +128,19 @@ export default function BackgroundClient() {
         const effectivePayload = isSecret ? { ...payload, isSecret: true } : payload;
 
         const settings = loadSettings();
-        if (settings.enable3D) {
+        if (effectivePayload.inCeremony) {
+          // Ceremony rolls render their 3D dice directly inside /combat-cutin so
+          // opening /arena never replaces or closes the active ceremony modal.
+          pendingLogPayloads.set(effectivePayload.id, effectivePayload);
+          const prevTimer = fallbackLogTimers.get(effectivePayload.id);
+          if (prevTimer) clearTimeout(prevTimer);
+          const timer = setTimeout(() => {
+            fallbackLogTimers.delete(effectivePayload.id);
+            const p = pendingLogPayloads.get(effectivePayload.id);
+            if (p) void showPostLandPopupLog(p, isGm);
+          }, settings.enable3D ? 4500 : 2200);
+          fallbackLogTimers.set(effectivePayload.id, timer);
+        } else if (settings.enable3D) {
           pendingLogPayloads.set(effectivePayload.id, effectivePayload);
           if (claimRollDisplayLock(effectivePayload.id)) {
             activeArenaRollId = effectivePayload.id;

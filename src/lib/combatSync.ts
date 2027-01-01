@@ -566,3 +566,31 @@ export async function syncTurnToPrettySordid(
     // ignore
   }
 }
+
+/**
+ * Sync a single rolled Initiative total (e.g. from the Character Sheet tab)
+ * directly to Pretty Sordid (`com.pretty-initiative/metadata`) on that token,
+ * without overwriting the active turn or other combatants.
+ */
+export async function syncSingleInitiativeToPrettySordid(
+  tokenId: string,
+  initiative: number
+): Promise<void> {
+  if (!tokenId || !OBR.isAvailable || !OBR.isReady) return;
+  try {
+    await OBR.scene.items.updateItems([tokenId], (drafts) => {
+      for (const item of drafts) {
+        const ps = item.metadata[PRETTY_SORDID_META_KEY] as
+          | { count?: string; active?: boolean }
+          | undefined;
+        item.metadata[PRETTY_SORDID_META_KEY] = {
+          ...(ps ?? {}),
+          count: String(initiative),
+          active: Boolean(ps?.active),
+        };
+      }
+    });
+  } catch {
+    // ignore
+  }
+}
