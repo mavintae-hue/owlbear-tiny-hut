@@ -22,6 +22,7 @@ import {
   openCombatPopoversInObr,
   readLocalCombatState,
   saveLocalCombatState,
+  syncTurnToPrettySordid,
 } from "@/lib/combatSync";
 import {
   openSpellVfxModalInObr,
@@ -227,15 +228,26 @@ export default function BackgroundClient() {
         const merged = mergeCombatRollUpdate(readLocalCombatState(), incoming);
         saveLocalCombatState(merged);
 
-        // GM authoritatively persists merged player ceremony rolls to room metadata
-        if (
-          isGm &&
-          merged.active &&
-          (merged.ceremonyPhase === "rolling" || merged.ceremonyPhase === "gm-monsters")
-        ) {
-          void OBR.room
-            .setMetadata({ [COMBAT_STATE_META_KEY]: merged })
-            .catch(() => {});
+        // GM authoritatively persists merged ceremony/combat rolls to room metadata & Pretty Sordid automatically
+        if (isGm && merged.active) {
+          if (
+            merged.ceremonyPhase === "rolling" ||
+            merged.ceremonyPhase === "gm-monsters" ||
+            merged.ceremonyPhase === "locked" ||
+            merged.ceremonyPhase === "done"
+          ) {
+            void OBR.room
+              .setMetadata({ [COMBAT_STATE_META_KEY]: merged })
+              .catch(() => {});
+          }
+          if (merged.combatants.some((c) => c.hasRolled && c.tokenId)) {
+            void syncTurnToPrettySordid(
+              merged.combatants,
+              merged.turnIndex,
+              merged.round,
+              true
+            );
+          }
         }
 
         if (!merged.active) {

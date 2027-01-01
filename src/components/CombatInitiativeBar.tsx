@@ -66,6 +66,7 @@ export default function CombatInitiativeBar() {
   const rollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const trackViewportRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef<CombatState>(state);
+  const lastRollWriteAtRef = useRef<number>(0);
   const [trackWidth, setTrackWidth] = useState<number>(560);
 
   useEffect(() => {
@@ -120,16 +121,32 @@ export default function CombatInitiativeBar() {
       setState((prev) => {
         // Never resurrect combat after "End Combat" just because Pretty Sordid tokens exist on the map
         if (!prev.active) return prev;
+        // Briefly ignore stale Pretty Sordid counts right after Tiny Hut writes newly rolled initiatives
+        const protectNewRolls = Date.now() - lastRollWriteAtRef.current < 2500;
         const ps = extractPrettySordidCombatants(items, prev.combatants);
         if (ps) {
-          const psIds = new Set(ps.combatants.map((c) => c.id));
+          const prevById = new Map(prev.combatants.map((c) => [c.id, c]));
+          const psNormalized = protectNewRolls
+            ? ps.combatants.map((c) => {
+                const existing = prevById.get(c.id);
+                if (existing?.hasRolled) {
+                  return {
+                    ...c,
+                    initiative: existing.initiative,
+                    hasRolled: true,
+                  };
+                }
+                return c;
+              })
+            : ps.combatants;
+          const psIds = new Set(psNormalized.map((c) => c.id));
           // Preserve GM-added custom monsters and any existing combatants not yet tagged by Pretty Sordid
           const extras = prev.combatants.filter((c) => !c.tokenId || !psIds.has(c.id));
-          const activeId = ps.combatants[ps.turnIndex]?.id;
+          const activeId = psNormalized[ps.turnIndex]?.id;
           const combined =
-            extras.length > 0
-              ? sortCombatants([...ps.combatants, ...extras])
-              : ps.combatants;
+            extras.length > 0 || protectNewRolls
+              ? sortCombatants([...psNormalized, ...extras])
+              : psNormalized;
           const nextTurnIdx = activeId
             ? Math.max(0, combined.findIndex((c) => c.id === activeId))
             : ps.turnIndex;
@@ -258,6 +275,9 @@ export default function CombatInitiativeBar() {
             COMBAT_STATE_META_KEY
           ] as CombatState | undefined;
           if (remote) {
+            if (remote.combatants.some((c) => c.hasRolled)) {
+              lastRollWriteAtRef.current = Date.now();
+            }
             setState((prev) => {
               const merged = mergeCombatRollUpdate(prev, remote);
               saveLocalCombatState(merged);
@@ -269,6 +289,9 @@ export default function CombatInitiativeBar() {
         unsubBc = OBR.broadcast.onMessage(COMBAT_BROADCAST_CHANNEL, (ev) => {
           const remote = ev.data as CombatState | undefined;
           if (remote) {
+            if (remote.combatants.some((c) => c.hasRolled)) {
+              lastRollWriteAtRef.current = Date.now();
+            }
             setState((prev) => {
               const merged = mergeCombatRollUpdate(prev, remote);
               saveLocalCombatState(merged);
