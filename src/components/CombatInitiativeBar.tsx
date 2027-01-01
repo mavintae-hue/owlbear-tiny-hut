@@ -26,6 +26,7 @@ import {
 import {
   advanceCombatTurn,
   closeCombatPopoversInObr,
+  combatantFromTokenVitals,
   createEmptyCombatState,
   extractCharacterLayerCombatants,
   extractPrettySordidCombatants,
@@ -178,7 +179,37 @@ export default function CombatInitiativeBar() {
           return merged;
         }
         const vitals = extractVitalsFromItems(items);
-        if (vitals.length === 0 || prev.combatants.length === 0) return prev;
+        if (vitals.length === 0 && prev.combatants.length === 0) {
+          const autoTokens = extractCharacterLayerCombatants(items);
+          if (autoTokens.length > 0) {
+            const autoState: CombatState = {
+              ...prev,
+              active: true,
+              combatants: autoTokens,
+              turnIndex: 0,
+              updatedAt: Date.now(),
+            };
+            saveLocalCombatState(autoState);
+            return autoState;
+          }
+          return prev;
+        }
+        if (prev.combatants.length === 0) {
+          const autoTokens = vitals.map((v) => ({
+            ...combatantFromTokenVitals(v, v.initBonus ?? 0, 0),
+            hasRolled: false,
+          }));
+          const autoState: CombatState = {
+            ...prev,
+            active: true,
+            combatants: autoTokens,
+            turnIndex: 0,
+            updatedAt: Date.now(),
+          };
+          saveLocalCombatState(autoState);
+          return autoState;
+        }
+        if (vitals.length === 0) return prev;
         const byId = new Map(vitals.map((v) => [v.tokenId, v]));
         let changed = false;
         const updated = prev.combatants.map((c) => {
@@ -605,7 +636,7 @@ export default function CombatInitiativeBar() {
         >
           {state.combatants.length === 0 ? (
             <div className="flex h-full items-center justify-center gap-2 rounded-[2px] border border-[#3E2F25] bg-[#120E0D]/90 px-4 text-xs text-[#B5A48B] shadow-lg">
-              <span>Add combatants via Pretty Sordid or Tiny Hut → Party</span>
+              <span>No Character tokens found on this map</span>
               {isGm && transport === "owlbear" && (
                 <button
                   type="button"
@@ -634,7 +665,7 @@ export default function CombatInitiativeBar() {
                   }}
                   className="shrink-0 cursor-pointer rounded-[2px] border border-[#D9A441] bg-[#261E1A] px-2.5 py-1 text-[11px] font-bold text-[#D9A441] hover:bg-[#D9A441] hover:text-[#120E0D]"
                 >
-                  Sync Tokens
+                  Refresh
                 </button>
               )}
             </div>
