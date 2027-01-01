@@ -140,6 +140,21 @@ describe("combatSync turn order and merging", () => {
     ]);
     expect(sorted[0].id).toBe("good");
   });
+
+  it("activates fresh combat state cleanly when base is inactive/empty", () => {
+    const empty = createEmptyCombatState();
+    const fresh = {
+      ...createEmptyCombatState(),
+      active: true,
+      rollInitBannerAt: Date.now(),
+      ceremonyPhase: "rolling" as const,
+      combatants: [makeCombatant({ id: "h1", name: "Hero", hasRolled: false, initiative: 0 })],
+    };
+    const merged = mergeCombatRollUpdate(empty, fresh);
+    expect(merged.active).toBe(true);
+    expect(merged.ceremonyPhase).toBe("rolling");
+    expect(merged.combatants).toHaveLength(1);
+  });
 });
 
 describe("trapSync difficulty scaling", () => {

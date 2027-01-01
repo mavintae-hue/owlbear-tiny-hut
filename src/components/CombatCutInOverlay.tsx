@@ -49,6 +49,7 @@ type Stage = "cutin" | "rolling" | "gm-monsters" | "monsters" | "locked" | "flyu
  */
 export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverlayProps) {
   const [state, setState] = useState<CombatState>(() => readLocalCombatState());
+  const [hydrated, setHydrated] = useState<boolean>(false);
   const [stage, setStage] = useState<Stage>("cutin");
   const [transport, setTransport] = useState<"owlbear" | "local">("local");
   const [myPlayerId, setMyPlayerId] = useState<string>("local");
@@ -73,6 +74,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   const inFlightRollRef = useRef<boolean>(false);
   const mountedRef = useRef<boolean>(true);
   const activeBannerAtRef = useRef<number | undefined>(state.rollInitBannerAt);
+  const remoteReceivedRef = useRef<boolean>(false);
   const flyUpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -93,6 +95,9 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       lockSequenceStartedRef.current = false;
       completionSentRef.current = false;
       inFlightRollRef.current = false;
+    }
+    if (state.active && state.ceremonyPhase && state.ceremonyPhase !== "done") {
+      completionSentRef.current = false;
     }
     stateRef.current = state;
   }, [state]);
@@ -130,12 +135,14 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
             COMBAT_STATE_META_KEY
           ] as CombatState | undefined;
           if (remote) {
+            remoteReceivedRef.current = true;
             const merged = mergeCombatRollUpdate(stateRef.current, remote);
             setState(merged);
             saveLocalCombatState(merged);
+            setHydrated(true);
           }
         } catch {
-          // ignore
+          // wait for broadcast
         }
 
         unsubMeta = OBR.room.onMetadataChange((meta) => {
@@ -143,20 +150,26 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
             COMBAT_STATE_META_KEY
           ] as CombatState | undefined;
           if (remote) {
+            remoteReceivedRef.current = true;
             const merged = mergeCombatRollUpdate(stateRef.current, remote);
             setState(merged);
             saveLocalCombatState(merged);
+            setHydrated(true);
           }
         });
 
         unsubBc = OBR.broadcast.onMessage(COMBAT_BROADCAST_CHANNEL, (ev) => {
           const remote = ev.data as CombatState | undefined;
           if (remote) {
+            remoteReceivedRef.current = true;
             const merged = mergeCombatRollUpdate(stateRef.current, remote);
             setState(merged);
             saveLocalCombatState(merged);
+            setHydrated(true);
           }
         });
+      } else {
+        setHydrated(true);
       }
     };
 
@@ -357,6 +370,9 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
   // 1) After all heroes roll, pause in "gm-monsters" so GM can select/modify monsters before rolling.
   // 2) Sync remote stage transitions ("gm-monsters" -> "monsters" -> "locked" -> "done") for players.
   useEffect(() => {
+    if (!hydrated) return;
+    if (transport === "owlbear" && !remoteReceivedRef.current) return;
+
     if (!state.active || state.ceremonyPhase === "done") {
       if (completionSentRef.current) return;
       completionSentRef.current = true;
@@ -409,7 +425,7 @@ export default function CombatCutInOverlay({ onCompleteLocal }: CombatCutInOverl
       }, 0);
       return () => clearTimeout(t);
     }
-  }, [state, stage, isGm, transport, broadcastAndSave, triggerLockAndFlyUp, onCompleteLocal]);
+  }, [hydrated, state, stage, isGm, transport, broadcastAndSave, triggerLockAndFlyUp, onCompleteLocal]);
 
   // Escape key closes modal + auto-focus primary CTA when entering interactive stages
   useEffect(() => {
