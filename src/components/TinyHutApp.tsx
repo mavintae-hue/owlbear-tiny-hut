@@ -25,7 +25,6 @@ import PartyPanel from "./PartyPanel";
 import PresetsPanel from "./PresetsPanel";
 import QuickRollerPanel from "./QuickRollerPanel";
 import SheetPanel from "./SheetPanel";
-import SpellAoEResolver from "./SpellAoEResolver";
 import SpellVfxOverlay from "./SpellVfxOverlay";
 import {
   AimedSpellTarget,
@@ -34,7 +33,6 @@ import {
   startMapAim,
 } from "@/lib/aimTool";
 import {
-  AoeSessionState,
   broadcastSpellVfxEvent,
   SpellVfxEvent,
 } from "@/lib/aoeSync";
@@ -50,7 +48,6 @@ import {
   TrapGameType,
 } from "@/lib/trapSync";
 import {
-  AOE_BROADCAST_CHANNEL,
   COMBAT_BROADCAST_CHANNEL,
   COMBAT_STATE_META_KEY,
   DAMAGE_TYPE_META,
@@ -65,7 +62,6 @@ import {
   buildHitRoll,
   buildQuickPoolRoll,
   formatSigned,
-  parseFormulaToPresetGroups,
   RollerIdentity,
 } from "@/lib/diceEngine";
 import {
@@ -76,7 +72,6 @@ import {
   openArenaModalInObr,
   recordSettledLocalRoll,
   TinyHutConnection,
-  waitForRollLanded,
 } from "@/lib/obrSync";
 import {
   buildExportBundle,
@@ -156,8 +151,6 @@ export default function TinyHutApp() {
   const [standaloneDowned, setStandaloneDowned] = useState<DownedEvent | null>(null);
   const [standaloneCeremony, setStandaloneCeremony] = useState<boolean>(false);
   const [activeVfx, setActiveVfx] = useState<{ spell: SpellVfxEntry; key: string; angleDeg?: number } | null>(null);
-  const [aoeInitialSpellId, setAoeInitialSpellId] = useState<string | null>(null);
-  const [remoteAoeActive, setRemoteAoeActive] = useState<boolean>(false);
   const [aimedPreset, setAimedPreset] = useState<{
     presetId: string;
     target: AimedSpellTarget;
@@ -377,7 +370,6 @@ export default function TinyHutApp() {
     let unsubSceneItems: (() => void) | null = null;
     let unsubCombatBc: (() => void) | null = null;
     let unsubCombatMeta: (() => void) | null = null;
-    let unsubAoeBc: (() => void) | null = null;
 
     const init = async () => {
       const conn = await connectTinyHut({
@@ -508,12 +500,6 @@ export default function TinyHutApp() {
               setCombatActive(nextCombat.active);
             }
           });
-          unsubAoeBc = OBR.broadcast.onMessage(AOE_BROADCAST_CHANNEL, (ev) => {
-            const sess = ev.data as AoeSessionState | undefined;
-            if (!cancelled && sess?.id) {
-              setRemoteAoeActive(sess.phase !== "resolved");
-            }
-          });
         } catch {
           // ignore
         }
@@ -533,7 +519,6 @@ export default function TinyHutApp() {
       unsubSceneItems?.();
       unsubCombatBc?.();
       unsubCombatMeta?.();
-      unsubAoeBc?.();
       connRef.current?.destroy();
       connRef.current = null;
     };
@@ -1552,13 +1537,6 @@ export default function TinyHutApp() {
                   onShortRest={handleShortRest}
                   onLongRest={handleLongRest}
                   onImportPresets={handleImportPdfPresets}
-                  onStartAoEFromSpell={(spellName) => {
-                    const matched = matchSpellVfx(spellName);
-                    if (matched) {
-                      setAoeInitialSpellId(matched.id);
-                    }
-                    setActiveTab("party");
-                  }}
                   onCastUtilitySpell={(sp) => {
                     const matched = matchSpellVfx(sp.name);
                     const fallback: SpellVfxEntry = matched ?? {
@@ -1748,74 +1726,6 @@ export default function TinyHutApp() {
                     handleUpdateSettings({ linkedTokenId: tokenId })
                   }
                 />
-
-                {/* Phase 3b: AoE Spell Targeting + Save DC Flow (unlocked for BOTH Players and GM!) */}
-                <div className="mt-3" data-remote-aoe={remoteAoeActive ? "active" : "idle"}>
-                  <SpellAoEResolver
-                      key={aoeInitialSpellId ?? "aoe-default"}
-                      defaultSaveDc={character?.spellSaveDc ?? 15}
-                      partyVitals={partyVitals}
-                      transport={identity.transport}
-                      initialSpellId={aoeInitialSpellId}
-                      playerId={identity.playerId}
-                      playerName={identity.playerName}
-                      isGm={isGm}
-                      onApplyTokenVitals={(nextV) => void handleUpdateTokenVitals(nextV)}
-                      onTriggerVfxRoll={(spell, _dmg, angleDeg, originRatio, targetRatio) => {
-                        const key = `aoe-${spell.id}-${Date.now()}`;
-                        const evt: SpellVfxEvent = {
-                          id: key,
-                          spellId: spell.id,
-                          spellName: spell.name,
-                          aoeShape: spell.aoeShape,
-                          accentColor: spell.accentColor,
-                          angleDeg,
-                          originRatio,
-                          targetRatio,
-                          timestamp: Date.now(),
-                        };
-                        if (identity.transport === "owlbear") {
-                          void broadcastSpellVfxEvent(evt);
-                        } else {
-                          setActiveVfx({ spell, key, angleDeg });
-                          if (vfxTimerRef.current) clearTimeout(vfxTimerRef.current);
-                          vfxTimerRef.current = setTimeout(
-                            () => setActiveVfx((cur) => (cur?.key === key ? null : cur)),
-                            1700
-                          );
-                        }
-                      }}
-                      onRollDamageFormula={async (spell, formula) => {
-                        const { groups, flatModifier } = parseFormulaToPresetGroups(formula);
-                        const tempPreset: ActionPreset = {
-                          id: `aoe-dmg-${Date.now()}`,
-                          name: spell.name,
-                          category: "spell",
-                          range: `${spell.aoeFeet} ft. ${spell.aoeShape}`,
-                          hasHit: false,
-                          hitBonus: 0,
-                          groups,
-                          flatModifier,
-                          notes: `${spell.saveAbility ?? "DEX"} Save`,
-                          spellLevel: spell.level > 0 ? spell.level : undefined,
-                        };
-                        const roll = {
-                          ...buildDamageRoll(
-                            tempPreset,
-                            false,
-                            settings.critRule,
-                            getRollerIdentity(),
-                            settings.buffs,
-                            spell.level > 0 ? spell.level : undefined
-                          ),
-                          skipVfx: true,
-                        };
-                        await executeRoll(roll);
-                        await waitForRollLanded(roll.id, identity.transport, settings.enable3D);
-                        return roll.damageTotal ?? roll.grandTotal;
-                      }}
-                    />
-                </div>
 
                 {/* Phase 3c: Darkest Dungeon Trap Trigger */}
                 {(identity.role === "GM" || identity.transport === "local") && (

@@ -6,7 +6,6 @@ import {
   Award,
   BookOpen,
   Briefcase,
-  Crosshair,
   Eye,
   FileUp,
   Flame,
@@ -26,7 +25,6 @@ import {
 } from "lucide-react";
 import { formatSigned, parseFormulaToPresetGroups } from "@/lib/diceEngine";
 import { loadSavedPortrait } from "@/lib/imageUtils";
-import { matchSpellVfx } from "@/lib/jb2aIndex";
 import { parseDnDBeyondPdf } from "@/lib/pdfParser";
 import AssetUploaderCard from "./AssetUploaderCard";
 import {
@@ -58,7 +56,6 @@ interface SheetPanelProps {
   onImportPresets: (presets: ActionPreset[]) => void;
   onRollPresetDirect: (preset: ActionPreset) => void;
   onRollCheck: (label: string, modifier: number, mode: HitMode, kind: "check" | "save") => void;
-  onStartAoEFromSpell?: (spellName: string) => void;
   onCastUtilitySpell?: (spell: ParsedSpell) => void;
 }
 
@@ -185,7 +182,6 @@ export default function SheetPanel({
   onImportPresets,
   onRollPresetDirect,
   onRollCheck,
-  onStartAoEFromSpell,
   onCastUtilitySpell,
 }: SheetPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1080,10 +1076,6 @@ export default function SheetPanel({
                 ) : (
                   spellList.map((sp, idx) => {
                     const kind = resolveSpellKind(sp);
-                    const matchedVfx = matchSpellVfx(sp.name);
-                    const isAoESpell = Boolean(
-                      matchedVfx && (matchedVfx.aoeShape !== "single" || matchedVfx.saveAbility)
-                    );
                     const hasDice = Boolean(sp.damageDice || kind === "attack");
                     return (
                       <div
@@ -1132,17 +1124,6 @@ export default function SheetPanel({
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
-                          {isAoESpell && onStartAoEFromSpell && (
-                            <button
-                              type="button"
-                              onClick={() => onStartAoEFromSpell(sp.name)}
-                              title={`Target AoE for ${sp.name}`}
-                              className="inline-flex cursor-pointer items-center gap-0.5 rounded-[2px] border border-[var(--vtt-brass)]/70 bg-[var(--vtt-surface-alt)] px-1.5 py-1 text-[10px] font-bold text-[#D9A441] hover:bg-[#2f3946]"
-                            >
-                              <Crosshair className="h-3 w-3" />
-                              <span>AoE</span>
-                            </button>
-                          )}
                           {kind === "utility" ? (
                             <button
                               type="button"

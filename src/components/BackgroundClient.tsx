@@ -3,7 +3,6 @@
 import { useEffect } from "react";
 import OBR from "@owlbear-rodeo/sdk";
 import {
-  AOE_BROADCAST_CHANNEL,
   COMBAT_BROADCAST_CHANNEL,
   COMBAT_STATE_META_KEY,
   DOWNED_BROADCAST_CHANNEL,
@@ -25,7 +24,6 @@ import {
   saveLocalCombatState,
 } from "@/lib/combatSync";
 import {
-  AoeSessionState,
   openSpellVfxModalInObr,
   SpellVfxEvent,
 } from "@/lib/aoeSync";
@@ -57,7 +55,6 @@ export default function BackgroundClient() {
     let unsubDowned: (() => void) | null = null;
     let unsubCombat: (() => void) | null = null;
     let unsubTrap: (() => void) | null = null;
-    let unsubAoe: (() => void) | null = null;
     let unsubVfx: (() => void) | null = null;
     let closeTimer: ReturnType<typeof setTimeout> | null = null;
     let downedCloseTimer: ReturnType<typeof setTimeout> | null = null;
@@ -262,29 +259,6 @@ export default function BackgroundClient() {
         if (!vfx?.id || !vfx.spellId) return;
         void openSpellVfxModalInObr(vfx);
       });
-
-      // Notify targeted players even when their Tiny Hut popover is closed
-      unsubAoe = OBR.broadcast.onMessage(AOE_BROADCAST_CHANNEL, (ev) => {
-        const session = ev.data as AoeSessionState | undefined;
-        if (!session?.id || session.phase !== "saves") return;
-        void OBR.player
-          .getId()
-          .then((myId) => {
-            const mine = session.targets.filter(
-              (t) => t.ownerPlayerId === myId && t.status === "pending"
-            );
-            if (mine.length > 0) {
-              const names = mine.map((t) => t.name).join(", ");
-              void OBR.notification
-                .show(
-                  `${session.spellName} (${session.saveAbility} DC ${session.saveDc}) — Open Tiny Hut → Party to roll save for ${names}!`,
-                  "WARNING"
-                )
-                .catch(() => {});
-            }
-          })
-          .catch(() => {});
-      });
     };
 
     void start();
@@ -304,7 +278,6 @@ export default function BackgroundClient() {
       unsubDowned?.();
       unsubCombat?.();
       unsubTrap?.();
-      unsubAoe?.();
       unsubVfx?.();
     };
   }, []);
